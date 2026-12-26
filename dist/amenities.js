@@ -1,4 +1,4 @@
-import {T,V,group,box,oval,cyl,ring,pipe,halo,sign,mesh,panel,lit,finish,paint,rim,ink,white,ice,gold,amber,silver,ivory,PI,bake} from './art.js'
+import {T,V,group,box,oval,cyl,ring,pipe,halo,sign,mesh,panel,lit,finish,paint,rim,ink,white,ice,gold,trim,silver,ivory,PI,bake,screenColor} from './art.js'
 import {clamp,room,sites,systems} from './ship.js'
 const local=[
  // room, x, height, z, action, label, radius
@@ -55,7 +55,7 @@ export function amenities(inside,station){
  box(counter,rim,0,.59,-.25,1.14,1.05,.5)
  for(let k of [-1,1])box(counter,silver,.46*k,.5,.03,.08,.94,.46)
  box(counter,ink,0,.94,.08,1.1,.32,.56)
- cyl(counter,amber,0,.73,.23,.074,.049,.17)
+ cyl(counter,trim,0,.73,.23,.074,.049,.17)
  sign(counter,'GALLEY',0,.94,.37,.78,.19)
  box(counter,ink,0,.032,.28,1.1,.054,.55)
  cyl(counter,ivory,0,.246,.244,.15,.12,.35,24)
@@ -92,7 +92,7 @@ export function amenities(inside,station){
      float f=u.y+.035*sin(u.x*8.)+eye.y*.05;
      float b=.15*smoothstep(.98,1.,cos(f*21.))+.41*smoothstep(.991,1.,cos(f*42.));
      float edge=smoothstep(.35,.5,abs(u.y-.5));
-     gl_FragColor=vec4(.55,.79,1.,.028+.28*r+.16*edge+b*edge);
+     gl_FragColor=vec4(.55,.79,1.,.028+.28*r+.16*edge+b*edge);${screenColor}
    }`})
  for(let side of [-1,1]){
    panel(l[0],glazing,side*8.91,2.25,23,15.82,2.9,0,PI/2)

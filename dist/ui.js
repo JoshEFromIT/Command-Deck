@@ -36,7 +36,7 @@ let last='',buttons=[],prevSound,lastHeading=-1,lastSetting=-1
 $('#detents').innerHTML=Array.from({length:11},(_,i)=>'<i><span>'+(i%2?'':100-i*10)+'</span></i>').join('')
 $('#tape').innerHTML=Array.from({length:41},(_,i)=>'<i>'+(i%5===0?'<span></span>':'')+'</i>').join('')
 const tape=$('#tape'),ticks=[...tape.querySelectorAll('span')]
-const readings=[['shield','Shields','#91d4d4'],['hull','Hull','#dedacc'],['air','Oxygen','#f3b460']]
+const readings=[['shield','Shields','#91d4d4'],['hull','Hull','#c8dbe2'],['air','Oxygen','#f3b460']]
 $('#gauges').innerHTML=readings.map(([i,t,h])=>'<button data-act="diagnose-'+(i==='shield'?'field':i)+'" class="meter" style="--tone:'+h+'">'+icon(i)+'<div><label>'+t+'<strong></strong></label><div class="track"><i></i></div></div></button>').join('')
 const meters=Array.from(document.querySelectorAll('.meter'))
 $('#pause').innerHTML=icon('pause')

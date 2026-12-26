@@ -1,0 +1,146 @@
+// The ship's camera: renders the scene in linear HDR, then adds bloom, a faint
+// anamorphic streak and a vignette before tone mapping. On hardware that is too slow
+// or has no float targets, `render` draws straight to the canvas instead.
+import {T} from './art.js'
+
+const vertexShader=`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`
+const LEVELS=6
+// Ambient occlusion from the depth buffer, in view space at half resolution. This is what
+// seats furniture on the deck and separates one hull panel from the next.
+const occlusion=`varying vec2 st;uniform sampler2D source;uniform vec2 texel,project,range;uniform float radius;
+  float viewZ(vec2 at){float d=texture2D(source,at).x;return range.x*range.y/((range.y-range.x)*d-range.y);}
+  vec3 place(vec2 at){
+    // Depth is sampled per texel, so the position has to use that texel's own centre.
+    at=(floor(at/texel)+.5)*texel;float z=viewZ(at);return vec3((at*2.-1.)/project*-z,z);}
+  void main(){
+    vec3 p=place(st);
+    if(-p.z>range.y*.2){gl_FragColor=vec4(1.,-p.z,0.,1.);return;}
+    // The nearer neighbour on each axis avoids bending normals across an edge.
+    vec3 l=p-place(st-vec2(texel.x,0.)),r=place(st+vec2(texel.x,0.))-p;
+    vec3 b=p-place(st-vec2(0.,texel.y)),t=place(st+vec2(0.,texel.y))-p;
+    vec3 n=normalize(cross(abs(l.z)<abs(r.z)?l:r,abs(b.z)<abs(t.z)?b:t));
+    float reach=min(.16,radius*project.y*.5/-p.z);
+    // Sixteen rotations in a 4x4 tile, which the 4x4 blur then averages out exactly.
+    vec2 cell=mod(floor(gl_FragCoord.xy),4.);float turn=6.2831/16.*(mod(cell.x*4.+cell.y*7.+floor(cell.y*.5)*2.,16.)+.5);
+    float sum=0.;
+    for(int i=0;i<14;i++){
+      float k=(float(i)+.5)/14.,a=turn+float(i)*2.39996;
+      vec3 v=place(st+vec2(cos(a)*project.x/project.y,sin(a))*reach*sqrt(k)*k)-p;
+      float d=dot(v,v);
+      sum+=max(0.,dot(v,n)+p.z*.0012)/(d+radius*radius*.004)*pow(max(0.,1.-d/(radius*radius)),2.);
+    }
+    gl_FragColor=vec4(max(0.,1.-sum*radius*.15),-p.z,0.,1.);
+  }`
+const soften=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;
+  void main(){
+    float z=texture2D(source,st).g,sum=0.,total=0.;
+    for(int x=-2;x<2;x++)for(int y=-2;y<2;y++){
+      vec2 s=texture2D(source,st+vec2(float(x),float(y))*texel).rg;
+      float w=max(.0001,1.-abs(s.g-z)/(z*.02+.02));sum+=s.r*w;total+=w;
+    }
+    gl_FragColor=vec4(vec3(sum/total),1.);
+  }`
+const downsample=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;uniform float first;
+  vec3 at(float x,float y){return min(texture2D(source,st+texel*vec2(x,y)).rgb,vec3(48.));}
+  // Weighting by luminance on the first pass stops single bright pixels from flickering.
+  vec4 weigh(vec3 c,float w){float k=w/mix(1.,1.+dot(c,vec3(.2126,.7152,.0722)),first);return vec4(c*k,k);}
+  void main(){
+    vec3 a=at(-1.,-1.),b=at(1.,-1.),c=at(-1.,1.),d=at(1.,1.);
+    vec3 l=at(-2.,0.),r=at(2.,0.),u=at(0.,2.),v=at(0.,-2.),m=at(0.,0.);
+    vec3 p=at(-2.,-2.),q=at(2.,-2.),s=at(-2.,2.),t=at(2.,2.);
+    vec4 sum=weigh((a+b+c+d)*.25,.5)+weigh((p+l+v+m)*.25,.125)+weigh((q+r+v+m)*.25,.125)
+      +weigh((s+l+u+m)*.25,.125)+weigh((t+r+u+m)*.25,.125);
+    vec3 o=sum.rgb/sum.a;
+    if(first>.5){
+      float e=max(o.r,max(o.g,o.b)),knee=clamp(e-.72,0.,.56);
+      knee=knee*knee/1.12;
+      o*=max(knee,e-1.)/max(e,.0001);
+    }
+    gl_FragColor=vec4(o,1.);
+  }`
+const upsample=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;uniform float gain;
+  vec3 at(float x,float y){return texture2D(source,st+texel*vec2(x,y)).rgb;}
+  void main(){
+    vec3 o=at(0.,0.)*4.+(at(-1.,0.)+at(1.,0.)+at(0.,1.)+at(0.,-1.))*2.+at(-1.,-1.)+at(1.,-1.)+at(-1.,1.)+at(1.,1.);
+    gl_FragColor=vec4(o/16.*gain,1.);
+  }`
+const streakPass=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;
+  void main(){
+    vec3 o=vec3(0.);float w=0.;
+    for(int i=-14;i<=14;i++){
+      float k=exp(-abs(float(i))*.2);
+      o+=max(texture2D(source,st+vec2(texel.x*float(i)*2.6,0.)).rgb-.35,0.)*k;w+=k;
+    }
+    gl_FragColor=vec4(o/w,1.);
+  }`
+// three's own chunks do the tone mapping and encoding, so both render paths share one curve.
+const develop=`varying vec2 st;uniform sampler2D source,bloom,streak,shade;uniform float strength,strain,seed,aspect;
+  float grain(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))+seed));}
+  void main(){
+    vec2 c=st-.5;float r=dot(c*vec2(min(aspect,1.8)/1.4,1.),c*vec2(min(aspect,1.8)/1.4,1.));
+    vec3 o=texture2D(source,st).rgb;
+    if(strain>.001){
+      o.r=texture2D(source,st-c*r*strain*.05).r;
+      o.b=texture2D(source,st+c*r*strain*.05).b;
+    }
+    // Lamps and screens emit light, so occlusion fades out with brightness.
+    o*=mix(texture2D(shade,st).r,1.,smoothstep(.55,1.3,max(o.r,max(o.g,o.b))));
+    o+=texture2D(bloom,st).rgb*strength;
+    o+=texture2D(streak,st).rgb*vec3(.42,.78,1.)*strength*.55;
+    o*=1.-smoothstep(.12,.95,r)*.6;
+    gl_FragColor=vec4(o,1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    gl_FragColor.rgb+=(grain(gl_FragCoord.xy)-.5)/170.;
+  }`
+
+export function lens(renderer){
+  const supported=renderer.capabilities.isWebGL2&&(renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float'))
+  const view=new T.OrthographicCamera(-1,1,1,-1,0,1),stage=new T.Scene()
+  const screen=new T.Mesh(new T.PlaneGeometry(2,2));screen.frustumCulled=false;stage.add(screen)
+  const pass=(fragmentShader,uniforms,options)=>new T.ShaderMaterial({vertexShader,fragmentShader,depthTest:false,depthWrite:false,toneMapped:false,
+    uniforms:Object.fromEntries(Object.entries({source:null,...uniforms}).map(([k,value])=>[k,{value}])),...options})
+  const down=pass(downsample,{texel:new T.Vector2(),first:0})
+  const up=pass(upsample,{texel:new T.Vector2(),gain:1},{blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,transparent:true})
+  const smear=pass(streakPass,{texel:new T.Vector2()})
+  const crease=pass(occlusion,{texel:new T.Vector2(),project:new T.Vector2(),range:new T.Vector2(),radius:.6}),settle=pass(soften,{texel:new T.Vector2()})
+  const print=pass(develop,{bloom:null,streak:null,shade:null,strength:.5,strain:0,seed:0,aspect:1},{toneMapped:true})
+  const size=new T.Vector2(),target=(w,h,options)=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false,...options})
+  let film,chain=[],streak,shade=[]
+  function allocate(w,h){
+    release()
+    film=target(w,h,{samples:4,depthBuffer:true,depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)})
+    shade=[0,1].map(()=>target(w>>1,h>>1))
+    for(let i=0;i<LEVELS;i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);chain.push(target(w,h))}
+    streak=target(chain[2].width,chain[2].height)
+  }
+  function release(){film?.depthTexture?.dispose();film?.dispose();shade.forEach(t=>t.dispose());shade=[];streak?.dispose();chain.forEach(t=>t.dispose());film=streak=null;chain=[]}
+  function draw(material,source,output){
+    screen.material=material;material.uniforms.source.value=source.isTexture?source:source.texture
+    const {width,height}=source.isTexture?source.image:source;material.uniforms.texel?.value.set(1/width,1/height)
+    renderer.setRenderTarget(output);renderer.render(stage,view)
+  }
+  return {supported,enabled:supported,release,
+    render(scene,camera,{strength=.5,strain=0,time=0,contact=.6}={}){
+      if(!this.enabled){
+        if(film)release()
+        renderer.render(scene,camera);return
+      }
+      renderer.getDrawingBufferSize(size)
+      if(film?.width!==size.x||film?.height!==size.y)allocate(size.x,size.y)
+      renderer.setRenderTarget(film);renderer.render(scene,camera)
+      const auto=renderer.autoClear,shadows=renderer.shadowMap.needsUpdate
+      renderer.autoClear=false;renderer.shadowMap.needsUpdate=false
+      const m=camera.projectionMatrix.elements
+      crease.uniforms.project.value.set(m[0],m[5]);crease.uniforms.range.value.set(camera.near,camera.far);crease.uniforms.radius.value=contact
+      draw(crease,film.depthTexture,shade[0]);draw(settle,shade[0],shade[1])
+      chain.forEach((t,i)=>{down.uniforms.first.value=+(i===0);draw(down,i?chain[i-1]:film,t)})
+      draw(smear,chain[2],streak)
+      for(let i=LEVELS-1;i>0;i--){up.uniforms.gain.value=i===LEVELS-1?.9:1;draw(up,chain[i],chain[i-1])}
+      Object.assign(print.uniforms.bloom,{value:chain[0].texture});print.uniforms.streak.value=streak.texture;print.uniforms.shade.value=shade[1].texture
+      print.uniforms.strength.value=strength;print.uniforms.strain.value=strain
+      print.uniforms.seed.value=time%1;print.uniforms.aspect.value=size.x/size.y
+      draw(print,film,null)
+      renderer.autoClear=auto;renderer.shadowMap.needsUpdate=shadows
+    }}
+}

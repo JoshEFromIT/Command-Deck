@@ -1,6 +1,7 @@
-import {T,V,PI,tau,group,mesh,halo,paint,lit,rng} from './art.js'
+import {T,V,PI,tau,group,mesh,halo,rng,screenColor} from './art.js'
 import {smooth5,orbitHeight} from './motion.js'
 import {clamp} from './ship.js'
+import {hardpoints} from './hullform.js'
 
 const vertex=`varying vec2 st;
 void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`
@@ -31,7 +32,7 @@ export function warpEffect(scene){
  col=mix(col,vec3(1.),spark*.41);
  light=power*smoothstep(0.,.12,x)*(1.-smoothstep(.83,1.,x))*spark*(1.-end*.97);
  gl_Position=projectionMatrix*modelViewMatrix*vec4(at,1.);}`,
- fragmentShader:`varying vec3 col;varying float light;void main(){gl_FragColor=vec4(col,light);}`}))
+ fragmentShader:`varying vec3 col;varying float light;void main(){gl_FragColor=vec4(col*1.6,light);${screenColor}}`}))
  streaks.frustumCulled=false;root.add(streaks)
  const tube=mesh(root,new T.CylinderGeometry(72,115,1200,96,2,true),new T.ShaderMaterial({...glow,uniforms,vertexShader:vertex,
  fragmentShader:`uniform float power; uniform float flight;uniform float seconds;varying vec2 st;
@@ -42,7 +43,7 @@ export function warpEffect(scene){
  float rings=pow(max(0.,cos(30.*z+flight*27.+.61*sin(angle*9.))),17.);
  float a=smoothstep(.03,.35,z)*(1.-smoothstep(.86,1.,z));
  vec3 col=mix(vec3(.1,.29,.62),vec3(.31,.8,1.),n);
- gl_FragColor=vec4(col,a*power*power*(.18+.52*n+.15*rings));}`}),0,0,-514)
+ gl_FragColor=vec4(col,a*power*power*(.18+.52*n+.15*rings));${screenColor}}`}),0,0,-514)
  tube.rotation.x=-PI/2
  const flare=halo(root,0,0,-453,289,289,0xc5f5ff,0)
  const ray=halo(root,0,0,-445,971,17,0x80d6ff,0)
@@ -70,11 +71,11 @@ function plasma(hull){
     float b=.77+.13*sin(a*12.+v*7.-t*19.)+.09*sin(a*23.-v*14.+t*15.);
     float focus=pow(1.-v,1.75)*(.6+.39*pow(sin(v*19.-1.5),2.));
     vec3 color=mix(vec3(.2,.57,1.),vec3(.94,1.,1.),pow(1.-v,7.));
-    gl_FragColor=vec4(color,focus*b*power);}`})
+    gl_FragColor=vec4(color*1.35,focus*b*power);${screenColor}}`})
  const jets=[]
- // The paired exhausts share the axes and dimensions of the engine rings.
- for(let side of [-1,1])for(let [ax,y,z,r] of [[7.42,2.58,14.79,.72]]){
-   const x=ax*side,q=group(g,x,y,z);q.scale.y=.43
+ // Each plume leaves the nozzle at the end of its engine pod.
+ for(const [x,y,z] of hardpoints.jets){
+   const r=.6,q=group(g,x,y,z);q.scale.y=.68
    for(let i=0;i<2;i++){
      const o=mesh(q,new T.CylinderGeometry((i?.07:.24)*r,(i?.46:.73)*r,1,26,1,true),mat,0,0,.5)
      o.rotation.x=PI/2
@@ -101,7 +102,7 @@ function atmosphere(hull){
  void main(){float x=st.x;float z=st.y;
  float n=sin(x*142.+z*11.+time*4.)*.17+sin(x*43.+z*8.-time*9.)*.14+.68;
  float e=pow(clamp(n-z+.28,0.,1.),2.)*sin(x*3.14159);
- gl_FragColor=vec4(mix(vec3(.99,.22,.04),vec3(.99,.79,.51),e*e),heat*e*.57);}`})
+ gl_FragColor=vec4(mix(vec3(.99,.22,.04),vec3(.99,.79,.51),e*e),heat*e*.57);${screenColor}}`})
  const pos=[],uv=[],ix=[]
  for(let j=0;j<=9;j++)for(let i=0;i<=80;i++){
    const angle=(i/80-.5)*PI*1.02,u=j/9,r=4.19+u*3.38
@@ -161,6 +162,7 @@ export function filmicFX(scene,ship,space){
    for(const obj of space.world.children)obj.material.uniforms.fade.value*=hide
    space.sky.visible=space.sky.visible&&hide>.003
    space.sky.children[0].material.color.copy(backdropColor).multiplyScalar(hide)
+   space.sky.children[0].children[0].material.opacity=hide*(1-density)*.55
    for(let j=1;j<=3;j++)space.sky.children[j].material.opacity=(1-density)*hide*[0,.46,.65,.9][j]
  }}
 }

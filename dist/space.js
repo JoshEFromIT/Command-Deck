@@ -1,16 +1,20 @@
-import {T,V,group,rng,paint,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,red,blue,gold,ice,white,ivory,ink,rim,amber,black,silver,bake,PI,tau} from './art.js'
+import {T,V,group,rng,paint,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,red,blue,gold,ice,white,ivory,ink,rim,trim,black,silver,bake,PI,tau} from './art.js'
 const rand=rng(9924)
 export const home=V(-.825,.403,-.51).normalize()
 export function universe(scene){
  const sky=group(scene),loader=new T.TextureLoader()
  const nebula=loader.load('assets/starmap.jpg');nebula.colorSpace=T.SRGBColorSpace
- const backdrop=mesh(sky,new T.SphereGeometry(2800,56,40),lit(0xacbdda,{map:nebula,side:T.BackSide,depthWrite:false}))
+ const backdrop=mesh(sky,new T.SphereGeometry(2800,56,40),lit(0xb4c2dc,{map:nebula,side:T.BackSide,depthWrite:false}))
  backdrop.material.fog=false;backdrop.rotation.set(.1,1.86,-.27);backdrop.renderOrder=-5
+ // Colored gas behind the star field.
+ const gas=loader.load('vapor.jpg');gas.colorSpace=T.SRGBColorSpace
+ const nebulae=mesh(backdrop,new T.SphereGeometry(2750,48,32),lit(0x35598c,{map:gas,side:T.BackSide,depthWrite:false,transparent:true,blending:T.AdditiveBlending,fog:false}))
+ nebulae.rotation.set(.5,2.3,.6);nebulae.renderOrder=-5
  for(let i=0;i<3;i++){
    let pts=[],col=[]
    for(let j=0;j<[8200,2500,320][i];j++){
-     let v=V().randomDirection().multiplyScalar(2500),s=(.18+rand()*.8)*[.8,.85,1][i]
-     pts.push(...v.toArray());col.push(s*(.66+rand()*.42),s*.81,s)
+     let v=V().randomDirection().multiplyScalar(2500),s=(.18+rand()*.8)*[.8,1,2.6][i]
+     pts.push(...v.toArray());const heat=rand();col.push(s*(.62+heat*.5),s*(.78+.1*heat),s*(1.1-heat*.42))
    }
    let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3))
    const dots=new T.Points(g,new T.PointsMaterial({sizeAttenuation:false,size:[1,1.5,2][i],vertexColors:true,transparent:true,opacity:[.46,.65,.9][i],blending:T.AdditiveBlending,depthWrite:false}))
@@ -22,46 +26,70 @@ export function universe(scene){
  const light=right.clone().negate().addScaledVector(up,.4).addScaledVector(f,.45).normalize()
  const tex=loader.load('assets/globe.jpg'),clouds=loader.load('assets/clouds.jpg')
  tex.wrapS=clouds.wrapS=T.RepeatWrapping
+ // Linear HDR shading: sunlit surface, ocean glint, raised cloud deck, a reddened
+ // terminator, settlements on the night side and haze that thickens toward the limb.
  const mat=new T.ShaderMaterial({
- transparent:true,uniforms:{fade:{value:1},globe:{value:tex},sun:{value:light},vapor:{value:clouds},time:{value:0},lunar:{value:0}},
- vertexShader:`varying vec2 tex;varying vec3 n;varying vec3 eye;
+ transparent:true,toneMapped:true,uniforms:{fade:{value:1},globe:{value:tex},sun:{value:light},vapor:{value:clouds},time:{value:0},lunar:{value:0},ice:{value:.72}},
+ vertexShader:`varying vec2 tex;varying vec3 n,eye;
  void main(){tex=uv;n=mat3(modelMatrix)*normal;vec4 p=modelMatrix*vec4(position,1.);eye=cameraPosition-p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
- fragmentShader:`varying vec2 tex;varying vec3 n;varying vec3 eye;
- uniform sampler2D globe,vapor;uniform vec3 sun;uniform float time,lunar,fade;
- void main(){
- vec3 v=normalize(eye),N=normalize(n),d=texture2D(globe,tex).rgb;
- float l=dot(N,sun),edge=1.-clamp(dot(v,N),0.,1.);
- if(lunar>.5){
-   vec3 basalt=pow(d,vec3(1.34))*vec3(.89,.94,1.01);
-   gl_FragColor=vec4(basalt*(.055+1.2*pow(max(l,0.),.69)),fade);return;
+ fragmentShader:`varying vec2 tex;varying vec3 n,eye;
+ uniform sampler2D globe,vapor;uniform vec3 sun;uniform float time,lunar,fade,ice;
+ float hash(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.5);return fract(p.x*p.y);}
+ vec3 surface(){
+   vec3 v=normalize(eye),N=normalize(n),d=pow(texture2D(globe,tex).rgb,vec3(2.2));
+   float l=dot(N,sun),lit=max(l,0.),edge=1.-clamp(dot(v,N),0.,1.);
+   if(lunar>.5)return d*vec3(1.,.98,.95)*(.012+2.6*pow(lit,.85));
+   vec2 uv=tex+vec2(time*.00029,0.);
+   float vap=smoothstep(.06,.8,texture2D(vapor,uv).r);
+   float upwind=smoothstep(.06,.8,texture2D(vapor,uv+vec2(.0024,.0014)).r);
+   float sea=smoothstep(.004,.05,d.b-d.r*1.1);
+   float tone=dot(d,vec3(.3,.6,.1));
+   vec3 land=mix(mix(vec3(.2,.085,.04),vec3(.72,.44,.24),smoothstep(.0,.42,tone)),mix(vec3(.16,.22,.28),vec3(.78,.86,.92),smoothstep(.0,.3,tone)),ice);
+   vec3 ocean=mix(vec3(.004,.042,.072),vec3(.012,.05,.11),ice)+d*.12;
+   vec3 ground=mix(land,ocean,sea)*(1.-.6*upwind);
+   float glint=pow(max(dot(normalize(v+sun),N),0.),60.)*sea*(1.-vap);
+   vec3 c=ground*lit*1.15+vec3(1.,.82,.6)*glint*lit*1.6;
+   vec3 deck=vec3(.93,.95,1.)*lit*(.74+.8*(vap-upwind));
+   c=mix(c,deck,vap*.94);
+   float dusk=exp(-pow((l-.05)/.09,2.));
+   c*=mix(vec3(1.),vec3(1.2,.8,.62),dusk);
+   vec2 grid=tex*vec2(900.,450.);
+   float town=step(.93,hash(floor(grid)))*smoothstep(.55,.1,length(fract(grid)-.5))*smoothstep(.62,.8,hash(floor(grid/14.)));
+   c+=vec3(1.,.55,.2)*town*(1.-sea)*(1.-vap)*smoothstep(.04,-.12,l)*.9;
+   float day=smoothstep(-.16,.3,l);
+   vec3 sky=mix(vec3(.3,.1,.05),mix(vec3(.07,.24,.52),vec3(.13,.34,.55),ice),smoothstep(-.06,.2,l));
+   c=c*(1.-.6*pow(edge,3.))+sky*day*(.03+.95*pow(edge,3.));
+   return c;
  }
- float day=smoothstep(-.17,.32,l);
- vec2 uv=tex+vec2(time*.00029,0.);
- float vap=texture2D(vapor,uv).r;
- float umbra=texture2D(vapor,uv+vec2(.0028,.0018)).r;
- float sea=smoothstep(.047,.19,d.b-d.r);
- vec3 ocean=mix(d,vec3(.012,.094,.185),sea*.66);
- vec3 g=mix(ocean,vec3(dot(ocean,vec3(.21,.72,.07))),.25)*(.9-.31*umbra);
- g+=sea*.42*pow(max(dot(normalize(v+sun),N),0.),54.);
- vec3 c=mix(g,vec3(.96,.977,1.),smoothstep(.045,.97,vap));
- c*=.009+day*(.48+.62*max(0.,l));
- c+=vec3(.085,.29,.52)*(.22+pow(edge,3.))*smoothstep(-.43,.45,l);
- c+=vec3(.58,.83,.96)*pow(edge,6.)*smoothstep(-.36,.34,l);
- gl_FragColor=vec4(c,fade);}`})
+ void main(){
+   gl_FragColor=vec4(surface(),fade);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+ }`})
  const orb=mesh(world,new T.SphereGeometry(484,128,88),mat)
- const atm=mesh(world,new T.SphereGeometry(510,120,72),new T.ShaderMaterial({
-   side:T.BackSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false,
-   uniforms:{fade:{value:1},sun:{value:light}},vertexShader:`varying vec3 n;varying vec3 v;void main(){n=mat3(modelMatrix)*normal;v=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   fragmentShader:`varying vec3 n;varying vec3 v;uniform vec3 sun;uniform float fade;void main(){vec3 N=normalize(n);float e=abs(dot(N,normalize(v)));float b=smoothstep(-.58,.24,dot(N,sun));gl_FragColor=vec4(.19,.59,1.,fade*b*pow(min(1.,e/.315),5.));}`
+ mesh(world,new T.SphereGeometry(510,120,72),new T.ShaderMaterial({
+   side:T.BackSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,
+   uniforms:{fade:{value:1},sun:{value:light}},vertexShader:`varying vec3 n,v;void main(){n=mat3(modelMatrix)*normal;v=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec3 n,v;uniform vec3 sun;uniform float fade;
+   void main(){
+     vec3 N=normalize(n);float l=dot(N,sun),depth=abs(dot(N,normalize(v)))/.315;
+     // The shell also covers the disc, so it stops at the limb instead of veiling the surface.
+     float limb=pow(min(depth,1.),4.4)*smoothstep(1.12,.99,depth);
+     vec3 c=mix(vec3(1.,.34,.12),vec3(.2,.52,1.),smoothstep(-.14,.24,l));
+     gl_FragColor=vec4(c*1.1,fade*smoothstep(-.3,.35,l)*limb);
+     #include <colorspace_fragment>
+   }`
  }))
  const moon=group(sky,-182,98,-970)
  const moonBall=mesh(moon,new T.SphereGeometry(137,80,50),mat.clone());moonBall.material.uniforms.globe.value=loader.load("assets/moon.jpg");moonBall.material.uniforms.lunar.value=1;moonBall.material.uniforms.vapor.value=clouds;moonBall.material.uniforms.sun.value=V(.74,.58,.24).normalize()
  moonBall.rotation.y=2.24
  let source=group(sky)
  source.position.copy(f.clone().addScaledVector(right,-.31).addScaledVector(up,.159).normalize().multiplyScalar(1700))
- halo(source,0,0,0,420,420,0xffebda,.28);halo(source,0,0,0,230,230,0xffdcb6,1)
- halo(source,0,0,0,83,83,0xfff9ed,1);halo(source,0,0,0,240,2,0xffdec4,.16);oval(source,white,0,0,0,9,9,9)
- halo(sky,350,90,-900,300,300,0x99ceff,.8);halo(sky,350,90,-900,60,60,0xffedd7,1)
+ // The disc is far brighter than the screen can show; the lens turns the excess into glare.
+ halo(source,0,0,0,520,520,0xbcd8ff,.16);halo(source,0,0,0,170,170,0xe6f0ff,.7)
+ halo(source,0,0,0,60,60,0xf6faff,1).material.color.multiplyScalar(5)
+ oval(source,lit(0xfffaf0),0,0,0,10,10,10).material.color.multiplyScalar(22)
+ halo(sky,350,90,-900,150,150,0x7fbcff,.5);halo(sky,350,90,-900,34,34,0xdcecff,1).material.color.multiplyScalar(5)
  let drift=[]
  for(let i=0;i<450;i++)drift.push(rand()*240-120,rand()*140-70,rand()*340-170)
  const cloud=new T.BufferGeometry();cloud.setAttribute('position',new T.Float32BufferAttribute(drift,3))
@@ -75,25 +103,21 @@ export function universe(scene){
 }
 import {warhead,platePoint,effects} from './ordnance.js'
 import {kestrel,fragments} from './kestrel.js'
-import {gunPorts,tubes} from './meridian.js'
+import {hardpoints} from './hullform.js'
 export {cruiser} from './meridian.js'
 
 export function weaponry(scene,hull){
+ // Flush mounts: a lens at each wing root for the beams, a shutter under the prow per tube.
  const mount=group(hull)
- const origin=gunPorts.map(v=>v.clone()),launch=tubes.map(v=>v.clone())
+ const origin=hardpoints.guns.map(p=>V(...p)),launch=hardpoints.tubes.map(p=>V(...p))
  for(const p of origin){
-   for(let i of [-1,1]){
-     cyl(mount,rim,p.x+.108*i,p.y,p.z+.45,.081,.058,1.02,12,PI/2)
-     cyl(mount,ice,p.x+.108*i,p.y,p.z-.072,.037,.037,.029,12,PI/2)
-   }
-   box(mount,ink,p.x,p.y-.07,p.z+.86,.53,.32,.65)
-   p.z-=.09
+   oval(mount,rim,p.x,p.y,p.z+.1,.2,.09,.34);oval(mount,ice,p.x,p.y,p.z-.12,.075,.045,.14)
+   p.z-=.28
  }
- for(const m of launch){
-   box(mount,rim,m.x,m.y,m.z+.39,.62,.4,.73)
-   cyl(mount,ink,m.x,m.y,m.z+.02,.158,.158,.06,16,PI/2)
-   ring(mount,amber,m.x,m.y,m.z-.01,.156,.022,0,tau,24)
-   m.z-=.12
+ for(const p of launch){
+   cyl(mount,ink,p.x,p.y+.1,p.z+.62,.15,.19,1.3,20,-PI/2)
+   ring(mount,trim,p.x,p.y+.1,p.z-.04,.145,.018,0,tau,24)
+   p.y+=.1;p.z-=.12
  }
  bake(mount)
  const fx=group(scene)

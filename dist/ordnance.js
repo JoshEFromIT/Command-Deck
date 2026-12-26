@@ -1,15 +1,15 @@
-import {T,V,PI,tau,group,ring,cyl,box,halo,ink,silver,amber,lit,finish,rng,bake,mesh} from './art.js'
+import {T,V,PI,tau,group,ring,cyl,box,halo,ink,silver,trim,lit,finish,rng,bake,mesh,screenColor} from './art.js'
 import {clamp} from './ship.js'
+import {hardpoints} from './hullform.js'
 
 // Strike locations are in hull space and shared by incoming fire and repair scars.
-export const plates={air:[6.39,1.45,-7.87,.05],guns:[-3.93,1.32,-12.05,-.13],hull:[-6.89,1.38,-4.46,.03],field:[2.1,1.54,-10.24,-.09],drive:[7.42,3.67,7.6,.058]}
-export const platePoint=k=>V(...(plates[k]||plates.guns).slice(0,3))
+export const platePoint=k=>V(...(hardpoints.plates[k]||hardpoints.plates.guns).p)
 
 export function warhead(parent,hostile){
  const g=group(parent),body=group(g),glow=hostile?0xff4e29:0xffb044
  cyl(body,silver,0,0,0,.204,.195,1.68,16)
  cyl(body,ink,0,1.05,0,.041,.204,.43,16)
- for(let y of [-.71,-.58,.37,.56,.77])ring(body,y<0?amber:ink,0,y,0,.199,.021,PI/2,tau,16)
+ for(let y of [-.71,-.58,.37,.56,.77])ring(body,y<0?trim:ink,0,y,0,.199,.021,PI/2,tau,16)
  for(let j=0;j<4;j++){
    const q=group(body);q.rotation.y=PI*j/2
    box(q,ink,0,-.67,.25,.039,.49,.22,-.23)
@@ -65,7 +65,7 @@ function detonation(parent,seed){
      vec3 c=mix(vec3(.71,.049,.006),vec3(1.,.45,.063),smoothstep(.09,.64,k));
      c=mix(c,vec3(1.,.99,.83),smoothstep(.74,1.,k));
      c=mix(c,vec3(.43,.87,.99),shield);
-     gl_FragColor=vec4(c,k*smoothstep(.0,.46,face));
+     gl_FragColor=vec4(c*1.5,k*smoothstep(.0,.46,face));${screenColor}
    }`
  }))
  const count=38,chip=new T.InstancedMesh(new T.BoxGeometry(),finish(0x453c36,.61,.53),count)

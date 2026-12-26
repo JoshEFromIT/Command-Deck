@@ -8,8 +8,8 @@ export function consoleView(s,p,row,col){
  '<svg viewBox="0 0 700 285" aria-label="Select a section to diagnose it">'+
  '<path d="M0 151H700 M350 0V285" stroke="#5592aa60" stroke-dasharray="5 9"/>'+
  Object.entries(profile).map(([k,path])=>'<path data-zone="'+k+'" d="'+path+'"/>').join('')+
- '<path class="drawing" d="'+detail.join(' ')+'" fill="none" stroke="#152817" stroke-width="3"/>'+
- keys.map((k,i)=>'<g data-zone="'+k+'" transform="translate('+markers[k].join(' ')+')"><circle r="34" fill="transparent"/><circle class="mark" r="19" fill="#102018" stroke="#b8ecb6" stroke-width="2"/><text y="9" text-anchor="middle" font-size="25" fill="white">'+(i+1)+'</text></g>').join('')+
+ '<path class="drawing" d="'+detail.join(' ')+'" fill="none" stroke="#13202a" stroke-width="3"/>'+
+ keys.map((k,i)=>'<g data-zone="'+k+'" transform="translate('+markers[k].join(' ')+')"><circle r="34" fill="transparent"/><circle class="mark" r="19" fill="#0e1922" stroke="#aae3f8" stroke-width="2"/><text y="9" text-anchor="middle" font-size="25" fill="white">'+(i+1)+'</text></g>').join('')+
  '</svg><canvas id="trace" width="768" height="156" aria-label="24-second system history"></canvas><div class="telemetry"><span>PRESS <b id="pressure"></b></span><span>O₂ <b id="airNow"></b></span><span>HEAT <b id="heat"></b></span></div></div>'
  const rows='<div class="channels">'+keys.map((k,i)=>'<button data-act="select-'+k+'"><i>0'+(i+1)+'</i>'+systems[k]+'<span></span><em><b></b></em></button>').join('')+'</div>'
  const storage='<div class="stock">'+[['parts','Spares','08'],['reserve','O₂ tanks','02'],['cells','Shield energy','120'],['missiles','Missiles','24'],['tubes','Torpedoes','04'],['berth','Haven packs','02']].map(([k,label,num])=>'<div><label>'+label+'</label><strong id="bin-'+k+'"></strong><em> / '+num+'</em></div>').join('')+'</div>'
@@ -66,6 +66,6 @@ export function drawConsole(s,p){
  const need=Math.min(28,s.pressure-s.o2)
  text('[data-act="reserve"] span',!s.reserve?'Empty':need<1?s.leak?'Seal hull':'At capacity':'1 tank → +'+Math.round(need)+'%')
  text('[data-act="boost"] span',!s.cells?'Battery empty':s.boost?'On':'Off')
- $('#condition').style.color=h<50?'#ff8d6a':h>=limit[id]&&!working?'#a6e4a2':'#ffc577'
+ $('#condition').style.color=h<50?'#ff8d6a':h>=limit[id]&&!working?'#93d9f3':'#ffc577'
  text('#feedback',s.t<s.until&&s.message?s.message:s.repair?'Repair active · '+systems[s.repair]:s.assist?'Auto repair spends one spare below 55%':'Select a channel or tap the ship diagram')
 }

@@ -2,6 +2,7 @@ import {group,T,V,oval,halo,mesh,paint,rng,lit,PI,tau} from './art.js'
 import {clamp} from './ship.js'
 import {smooth,entryTrip,portTrip,dockingState} from './harbor.js'
 import {smooth5,orbitHeight,skyState} from './motion.js'
+import {hardpoints} from './hullform.js'
 export function startApproach(p,type){
   const duration={jump:6.9,land:24,cruise:15,launch:19,climb:14,return:14,dock:13,undock:9}[type]
   p.trip={type,duration,t:0,fraction:0,start:{...p.air},label:'',phase:-1}
@@ -127,11 +128,11 @@ export function atmosphericFX(scene,land,hull){
  }
  // Vapor trails and a warm re-entry rim stay attached to the hull.
  const trails=group(hull)
- for(let side of [-1,1]){
+ for(const [x,y,z] of hardpoints.jets){
    for(let k=0;k<4;k++){
-      const g=halo(trails,side*5.25,.06,14.04+k*1.92,2.9-k*.25,2.8-k*.23,0x6acaff,.66-k*.13)
+      const g=halo(trails,x,y,z+.1+k*1.92,2.9-k*.25,2.8-k*.23,0x6acaff,.66-k*.13)
    }
-   halo(trails,side*2.92,.66,-8.26,6,3.3,0xff822d,.49)
+   halo(trails,Math.sign(x)*2.92,.3,-13.4,6,3.3,0xff822d,.49)
  }
  const guide=group(land.land)
  const beam=mesh(guide,new T.CylinderGeometry(.25,1.4,58,20),lit(0x3ef5ff,{transparent:true,opacity:.35,blending:T.AdditiveBlending,depthWrite:false}),0,29,0)

@@ -1,4 +1,4 @@
-import {paint,panel,T,PI,tau,V,group,rng,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,bake} from './art.js'
+import {paint,panel,T,PI,tau,V,group,rng,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,bake,screenColor} from './art.js'
 export function landscape(parent){
  const land=group(parent),seed=rng(4703)
  const sky=mesh(land,new T.SphereGeometry(2350,44,32),new T.ShaderMaterial({
@@ -11,7 +11,7 @@ export function landscape(parent){
    vec3 edge=mix(vec3(.055,.137,.25),vec3(.93,.76,.55),air);
    c=mix(vec3(.012,.029,.09)+edge*exp(-abs(d.y)*8.),c,air);
    c+=vec3(1.,.77,.4)*(pow(s,38.)*.54+pow(s,1900.));
-   gl_FragColor=vec4(c,fade);}`
+   gl_FragColor=vec4(c,fade);${screenColor}}`
  }))
  sky.renderOrder=-4
  let moon=oval(land,lit(0xd5efff,{transparent:true,opacity:.56,fog:false}),165,255,430,68,68,68)
@@ -63,7 +63,7 @@ export function landscape(parent){
     vec3 water=mix(vec3(.073,.285,.348),vec3(.55,.77,.88),grazing);
     water+=vec3(.89,.75,.46)*shine+.022*z;
     float haze=1.-exp(-pow(length(toEye)*.0053,2.));
-    gl_FragColor=vec4(mix(water,vec3(.88,.78,.73),haze),fade);
+    gl_FragColor=vec4(mix(water,vec3(.88,.78,.73),haze),fade);${screenColor}
    }`}),0,-4.43,0)
  water.rotation.x=-PI/2;water.renderOrder=-3
  const pad=group(land)

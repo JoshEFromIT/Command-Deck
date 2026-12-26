@@ -1,194 +1,178 @@
-// ESV-07 Meridian. The bow points along -Z. Distances are local hull units.
-import {T,V,group,rng,paint,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,ink,rim,silver,bake,PI,tau} from './art.js'
-export const gunPorts=[-1,1].map(s=>V(s*4.21,1.18,-13.62))
-export const tubes=[-1,1].map(s=>V(s*1.92,.62,-14.20))
-const {sin,cos,abs}=Math
-const pattern=paint(1536,768,(a,w,h)=>{
- const random=rng(221)
- a.fillStyle='#535456';a.fillRect(0,0,w,h)
- for(let y=0;y<h;y+=48)for(let x=0;x<w;){
-   let b=24*(1+Math.floor(random()*5)),v=173+random()*56
-   a.fillStyle='rgb('+v+','+v+','+(v+2)+')';a.fillRect(x+1,y+1,b-1,47)
-   a.fillStyle='#ffffff5e';a.fillRect(x+1,y+1,b-1,1)
-   a.fillStyle='#10141b85'
-   if(random()<.09)for(let k=0;k<6;k++)a.fillRect(x+4,y+6+k*3,13,1.5)
-   if(random()<.15){a.strokeStyle='#20212963';a.strokeRect(x+4,y+24,b-8,18)}
-   for(let i=0;i<13;i++)a.fillRect(x+random()*b,y+random()*45,random()*2,1)
-   x+=b
- }
- for(let i=0;i<7000;i++){a.fillStyle=i%2?'#ffffff0d':'#0000000c';a.fillRect(random()*w,random()*h,random()*45,1)}
-})
-pattern.wrapS=pattern.wrapT=T.RepeatWrapping
-// Sweep beveled sections. Duplicate the corner normals across the section
-// but interpolate along the spine so the chamfers hold their highlights.
-export function sweep(parent,mat,rows,closed=true,cap=true,reverse=false){
- const pos=[],uv=[],idx=[],m=rows[0].length
- function tri(a,b,c){if(reverse)idx.push(c,b,a);else idx.push(a,b,c)}
- const dist=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]))
- for(let j=0;j<(closed?m:m-1);j++){
-   let u=0
-   rows.forEach((row,i)=>{
-     const a=row[j],b=row[(j+1)%m],k=pos.length/3
-     if(i)u+=dist(a,rows[i-1][j])
-     pos.push(...a,...b);uv.push(u/9,j*.11,u/9,j*.11+dist(a,b)/4.5)
-     if(i){tri(k-2,k,k+1);tri(k-2,k+1,k-1)}
-   })
- }
- if(closed&&cap)for(const end of [0,1]){
-   const row=rows[end?rows.length-1:0],k=pos.length/3
-   row.forEach(([x,y,z])=>{pos.push(x,y,z);uv.push((x+z)/9,y/4.5)})
-   for(let i=1;i<m-1;i++)end?tri(k,k+i+1,k+i):tri(k,k+i,k+i+1)
- }
- const g=new T.BufferGeometry()
- g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
- g.setIndex(idx);g.computeVertexNormals();mesh(parent,g,mat)
-}
-export function cruiser(scene){
- const hull=group(scene),fixed=group(hull),rand=rng(214),jets=[],lamps=[]
- const plate=(color,metalness=.53,roughness=.55)=>finish(color,metalness,roughness,{map:pattern,bumpMap:pattern,bumpScale:.011,roughnessMap:pattern,envMapIntensity:.44})
- const iron=plate(0x48505a),slate=plate(0x313943),edge=plate(0x737b81,.6,.43),keel=plate(0x242b32),carbon=finish(0x0e141b,.35,.55,{envMapIntensity:.22})
- const bronze=finish(0x967457,.68,.39),al=finish(0x858e92,.62,.37),pane=lit(0x8bb6ca),pilot=lit(0xcde7ec)
- const drive=lit(0x80c1ef),windows=[lit(0xe2d1b4),lit(0x78919e),lit(0xb2bfc2),lit(0x4a5f72)]
- const contour=[[-.59,1],[.59,1],[.93,.51],[1,.07],[.92,-.58],[.56,-1],[-.56,-1],[-.92,-.58],[-1,.07],[-.93,.51]]
- // [station, half beam, half depth, waterline, optional lateral offset]
- const spine=(mat,x,stations)=>sweep(fixed,mat,stations.map(([z,w,h,y,dx=0])=>contour.map(([a,b])=>[x+dx+a*w,y+b*h,z])))
- const cz=-6.05
- function polar(a,r,y){return [sin(a)*r,y,cz-.83*r*cos(a)]}
- const inner=a=>4.79-1.27*cos(a)
- function arc(mat,a,b,section,n=6,full=false){
-   const rows=Array.from({length:n+1},(_,i)=>{
-     const t=i/n,angle=a+t*(b-a)
-     return section(angle,t).map(([r,y])=>polar(angle,r,y))
-   })
-   sweep(fixed,mat,rows,true,!full)
- }
- const band=(m,profile)=>arc(m,0,tau,typeof profile==='function'?profile:()=>profile,160,true)
- // Two open bays, an armored toroidal rim, inset trench and a ventral lip.
- band(slate,a=>[[inner(a),1.21],[inner(a)+.28,1.55],[7.59,1.17],[9.27,.94],[9.41,.81],[9.41,.42],[9.2,.27],[6.45,-.32],[inner(a)+.31,-.45],[inner(a),-.21]])
- band(carbon,[[9.26,.81],[9.48,.81],[9.48,.43],[9.26,.43]])
- band(edge,[[9.25,.95],[9.54,.85],[9.53,.79],[9.25,.78]])
- band(iron,[[9.18,.46],[9.54,.44],[9.5,.35],[9.16,.24]])
- band(keel,a=>[[inner(a)-.07,1.22],[inner(a)+.03,1.26],[inner(a)+.03,-.06],[inner(a)-.07,-.04]])
- for(let j=0;j<48;j++){
-   const a=(j-.5)*tau/48,b=(j+.5)*tau/48
-   const lift=j%4===0?.048:0
-   arc(j%4===0?edge:iron,a+.003,b-.003,t=>[[inner(t)+.02,1.28],[inner(t)+.28,1.64+lift],[7.34,1.32+lift],[7.52,1.23],[7.52,1.13],[inner(t)+.04,1.1]])
-   arc(j%3?slate:iron,a+.003,b-.003,()=>[[7.7,1.13],[7.81,1.27],[9.14,1.05],[9.36,.91],[9.26,.86],[7.72,1.1]])
-   arc(j%3?iron:slate,a+.002,b-.002,t=>[[inner(t)+.23,-.3],[9.21,.33],[9.21,.23],[6.5,-.42],[inner(t)+.38,-.53]])
-   // Segmented inner tracks and recessed service bays.
-   arc(j%6?al:bronze,a+.011,b-.011,t=>[[inner(t)-.11,1.13],[inner(t)+.02,1.13],[inner(t)+.02,1.03],[inner(t)-.11,1.03]],4)
-   if(j%4===2){
-     arc(carbon,a+.013,b-.013,()=>[[7.92,1.27],[8.91,1.12],[8.9,1],[7.92,1.16]],4)
-     for(let k=0;k<7;k++){
-       const r=8.01+k*.13
-       box(fixed,edge,...polar((a+b)/2,r,1.28-(r-7.92)*.16),.69,.045,.046,0,-(a+b)/2)
-     }
-   }
-   for(let i=0;i<9;i++){
-     let angle=a+.014+i*.0126
-     const yaw=-Math.atan2(.83*sin(angle),cos(angle))
-     if(j%6===0&&i<3)continue
-     for(let row of [0,1])if(rand()>.39)box(fixed,windows[Math.floor(rand()*4)],...polar(angle,9.489,.55+row*.135),.058,.036,.022,0,yaw)
-     if(i%2&&j%4)box(fixed,windows[j%4],...polar(angle,inner(angle)-.085,.58),.04,.04,.035,0,yaw)
-   }
- }
- // The registration follows the curved forward plating.
- const id=paint(768,96,(a,w,h)=>{
-   a.fillStyle='#c5c8c4';a.textAlign='center';a.font='bold 46px Arial';a.fillText('M E R I D I A N',w/2,44)
-   a.font='bold 26px monospace';a.fillText('E S V   /   0 7',w/2,81)
- })
- const letters=new T.PlaneGeometry(1,1,48,1),attr=letters.attributes.position
- for(let i=0;i<attr.count;i++){
-    const r=8.45-attr.getY(i)*.96
-    attr.setXYZ(i,...polar(-attr.getX(i)*.86,r,1.285-(r-7.81)*.1654))
- }
- letters.computeVertexNormals()
- mesh(fixed,letters,finish(0xffffff,.17,.56,{map:id,alphaTest:.44,side:T.DoubleSide}))
- // Narrow bridge truss. The deck is open to space on both sides.
- spine(iron,0,[[-11.2,.69,.19,1.41],[-9.1,1.23,.65,1.21],[-7.4,1.32,.94,1.04],[-4.2,1.16,.97,.92],[-2.2,1.85,.85,.85],[.82,2.42,.77,.64],[3.3,1.31,.67,-.33]])
- spine(keel,0,[[-10,.33,.12,1.76],[-7.5,1.01,.32,1.89],[-4.8,.99,.39,1.85],[-.95,.52,.09,1.58]])
- for(let [y,r,m,h] of [[2.12,.96,edge,.18],[2.25,.82,carbon,.16],[2.36,.79,iron,.10],[2.47,.54,slate,.16],[2.57,.33,al,.045]]){
-   cyl(fixed,m,0,y,-6.68,r*.91,r,h,48).scale.z=1.49
- }
- for(let i=-15;i<=15;i++)box(fixed,i%5?pane:pilot,.806*sin(i*.115),2.26,-6.68-1.2*cos(i*.115),.054,.045,.042,0,-i*.115)
- // Low keel, secondary hull and forward sensor aperture.
- spine(slate,0,[[-6.66,.92,.55,-1.21],[-5.95,1.44,.87,-1.28],[-3.1,2.05,1.26,-1.32],[.8,2.35,1.55,-1.49],[4.8,2.03,1.35,-1.49],[7.42,1.56,.94,-1.19],[9.68,.73,.57,-.87]])
- spine(iron,0,[[-4.6,.69,.24,-.62],[-2.46,1.37,.79,-.22],[.24,2.31,.92,-.22],[4,1.45,.84,-.66],[8.85,.47,.31,-.54]])
- spine(keel,0,[[-5.7,.91,.16,-1.96],[-2,1.41,.35,-2.46],[1.5,1.35,.29,-2.94],[6.1,.91,.22,-2.41],[8.93,.38,.09,-1.47]])
- for(let [r,z,m] of [[1.02,-6.64,edge],[.87,-6.72,carbon],[.64,-6.76,bronze],[.56,-6.79,carbon],[.33,-6.82,pane],[.19,-6.84,pilot]]){
-   cyl(fixed,m,0,-1.2,z,r,r,.08,48,PI/2).scale.z=.49
- }
- for(let side of [-1,1]){
-   const x=side*7.42,y=2.58
-   // Reverse winding on port; the struts have a structural core and two skins.
-   function strut(m,stations){
-     sweep(fixed,m,stations.map(([r,h,z,w,d])=>contour.map(([a,b])=>[side*r,h+b*d,z-a*w])),true,true,side<0)
-   }
-   strut(iron,[[1.18,-1.47,3.65,2.71,.81],[2.8,-1.14,4.76,2.05,.53],[4.7,.38,6.3,1.67,.34],[6.38,2.06,7.81,1.66,.39],[7.4,2.55,8.35,2.22,.55]])
-   strut(slate,[[1.32,-1.01,4,1.23,.66],[2.93,-.82,5.3,1.18,.34],[5.91,1.94,7.97,.83,.27],[7.32,2.84,9.15,1.33,.33]])
-   strut(edge,[[1.7,-1.1,1.65,.22,.22],[2.86,-1.02,2.9,.24,.2],[6.62,2.34,6.52,.21,.23]])
-   for(let i=0;i<10;i++)box(fixed,i%3?keel:edge,side*(2.88+i*.316),-.62+i*.294,5.27+i*.281,.074,.066,1.43,0,0,side*.76)
-   // Separate nacelle shoulder, channel, heat vanes and aft exhaust.
-   const shape=[[1.05,.64,.58],[1.73,1.21,1.05],[3.14,1.46,1.19],[6.72,1.34,1.11],[11.87,1.13,.84],[14.51,.83,.58]]
-   spine(carbon,x,shape.map(([z,w,h])=>[z,w*.96,h*.81,y]))
-   for(const dir of [-1,1]){
-     spine(dir>0?iron:slate,x,shape.map(([z,w,h])=>[z+(dir>0?-.12:.16),w,h*.44,y+dir*h*.61]))
-     spine(edge,x,shape.map(([z,w,h])=>[z,w*.56,h*.13,y+dir*h*.973]))
-     for(let k=0;k<shape.length-1;k++){
-       let [a,w]=shape[k],[b,v]=shape[k+1]
-       const dx=dir*(v-w)*.955
-       box(fixed,drive,x+dir*(w+v)*.478,y,(a+b)/2,.058,.064,Math.hypot(b-a,dx),0,Math.atan2(dx,b-a))
-     }
-     for(let i=0;i<26;i++){
-       let z=3.22+i*.31,w=1.46-(z-3.14)*.037
-       box(fixed,i%9===0?bronze:keel,x+dir*w*.96,y,z,.064,.43,.062,.32)
-     }
-   }
-   for(let k=0;k<12;k++)box(fixed,slate,x,y+1.318-.025*k,3.42+k*.294,1.14,.07,.092,.085)
-   for(let [z,w,h,m] of [[1.04,.65,.43,edge],[.97,.59,.34,carbon],[.91,.46,.116,drive],[14.54,.8,.45,edge],[14.61,.71,.39,carbon],[14.69,.54,.152,drive],[14.73,.43,.054,pilot]]){
-     spine(m,x,[[z-.046,w,h,y],[z+.046,w,h,y]])
-   }
-   jets.push(halo(hull,x,y,14.86,3.88,1.76,0x76bcff),halo(hull,x,y,.78,1.84,.87,0x79baff))
-   lamps.push(halo(hull,9.57*side,.71,cz,.69,.69,side<0?0xff483a:0x61e4cb))
-   for(let i=0;i<3;i++){
-     let a=side*[.46,1.09,1.94][i],pos=polar(a,8.62,1.18)
-     cyl(fixed,keel,...pos,.34,.45,.18,16)
-     cyl(fixed,iron,pos[0],1.299,pos[2],.22,.29,.12,12)
-   }
-   for(let j=0;j<2;j++){
-     let z=j?3.56:.42
-     for(let k=0;k<9;k++)box(fixed,k%4?al:pane,side*(j?2.05:2.29),-1.35,z+k*.13,.06,.05,.058)
-   }
-   for(let k=0;k<4;k++)box(fixed,k===2?pane:carbon,side*.86,-.64+k*.105,8.78,.6,.048,.09)
- }
- bake(fixed)
- const gear=group(hull)
- for(let s of [-1,1])for(let z of [-5,5]){
-   pipe(gear,silver,[s*(z<0?5.75:1.18),z<0?.55:-2,z],[s*4,-4.48,z],.36,.19)
-   const rootY=z<0?.13:-2.11,rootX=z<0?5.88:1.22
-   for(let side of [-1,1]){
-     pipe(gear,ink,[s*rootX,rootY,z+side*.94],[s*4,-4.22,z+side*.27],.159,.118)
-     pipe(gear,iron,[s*rootX,rootY,z+side*.94],[s*(rootX*.36+2.56),rootY*.36-2.70,z+side*.51],.222,.187)
-   }
-   cyl(gear,rim,s*4,-4.22,z,.24,.4,.49)
-   cyl(gear,ink,s*4,-4.56,z,.58,.85,.27)
-   for(let j=0;j<4;j++)ring(gear,silver,s*4,-4.35+.065*j,z,.36-j*.021,.024)
+// ESV-07 Meridian: a ring hull around two open bays, a bridge truss, and twin engine pods.
+// hullform.js owns the shape; this module chooses materials and fits the details.
+import {T,V,group,rng,paint,lit,finish,mesh,oval,box,cyl,ring as hoop,pipe,halo,ink,rim,silver,bake,PI,tau} from './art.js'
+import {ring,ringAt,trench,truss,crown,drum,fairing,pod,strut,mirrored,frame,hardpoints} from './hullform.js'
+import {skin,cap,decalGeometry} from './skin.js'
+import {plated,vanes} from './plating.js'
 
-   ring(gear,pane,s*4,-4.45,z,.61,.047)
- }
- bake(gear)
- const shield=oval(hull,new T.ShaderMaterial({
-   transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-   uniforms:{opacity:{value:0},blocked:{value:1}},
-   vertexShader:`varying vec3 N;varying vec3 E;varying vec3 P;void main(){P=position;N=normalMatrix*normal;vec4 v=modelViewMatrix*vec4(position,1.);E=-v.xyz;gl_Position=projectionMatrix*v;}`,
-   fragmentShader:`varying vec3 N;varying vec3 E;varying vec3 P;uniform float opacity;uniform float blocked;
-   void main(){float f=1.-max(dot(normalize(N),normalize(E)),0.);float c=pow(f,2.)+.09+.065*sin(P.y*114.);
-   gl_FragColor=vec4(mix(vec3(1.,.25,.08),vec3(.13,.75,1.),blocked),opacity*c);}`
- }),0,0,0,14.1,7.8,20.5)
- return {hull,gear,update(s){
-   shield.visible=s.hit>0;shield.material.uniforms.opacity.value=s.hit;shield.material.uniforms.blocked.value=+(s.blocked)
-   lamps.forEach(o=>o.material.opacity=.15+.85*Math.pow(Math.max(0,Math.cos(s.t*4)),14))
-   drive.color.set(0x90ceff).multiplyScalar((.45+s.speedNow*.007)*s.hp.drive/100)
-   jets.forEach(o=>o.material.opacity=(.23+s.speedNow*.007)*s.hp.drive/100)
- }}
+const glowing=(color,gain)=>{const m=lit(color);m.color.multiplyScalar(gain);return m}
+
+// One instanced quad per lit window, oriented to the hull beneath it.
+function windows(parent,sites,w,h){
+  const o=new T.InstancedMesh(new T.PlaneGeometry(w,h),lit(0xffffff),sites.length),m=new T.Matrix4(),c=new T.Color()
+  sites.forEach(({s,u,v,gap=.012,color,gain},i)=>{
+    const {p,n,along}=frame(s,u,v),z=V(...n),x=V(...along).normalize(),y=z.clone().cross(x).normalize()
+    x.crossVectors(y,z)
+    o.setMatrixAt(i,m.makeBasis(x,y,z).setPosition(...p.map((q,k)=>q+n[k]*gap)))
+    o.setColorAt(i,c.set(color).multiplyScalar(gain))
+  })
+  o.userData.keep=true;o.frustumCulled=false;parent.add(o)
+}
+function cabinLights(){
+  const rand=rng(214),sites=[],warm=[0xffe2b0,0xfff1d6,0xffd394,0xcfe9ff]
+  // Lit cabins come in runs, the way occupied sections do, rather than as even noise.
+  const row=(s,u0,u1,v,count,density)=>{
+    let on=true
+    for(let i=0;i<count;i++){
+      if(rand()<.16)on=rand()<density
+      if(on&&rand()<.93)sites.push({s,u:u0+(u1-u0)*(i+.5)/count,v,color:warm[Math.floor(rand()*4)],gain:.6+rand()*1.3})
+    }
+  }
+  for(const v of [.3,.68])row(trench,.004,.996,v,330,.62)
+  for(const [v,n,k] of [[.545,190,.5],[.6,190,.36]])row(ring,.02,.98,v,n,k)
+  for(const v of [.03,.47])row(crown,.16,.72,v,38,.7)
+  for(const v of [.02,.48,-.035,.535])row(drum,.13,.86,v,70,.55)
+  for(const v of [.075,.425])row(truss,.14,.62,v,48,.5)
+  return sites
+}
+const wordmark=(w,h,lines)=>paint(w,h,(a,W)=>{
+  a.fillStyle='#fff';a.textAlign='center';a.textBaseline='middle'
+  for(const [str,size,y,spacing] of lines){a.letterSpacing=spacing;a.font='600 '+size+'px Chakra, sans-serif';a.fillText(str,W/2,y)}
+})
+
+export function cruiser(scene){
+  const hull=group(scene),fixed=group(hull),jets=[],lamps=[],strobes=[]
+  const iron=plated({color:0x48505a,metalness:.62,roughness:.4,contrast:.5}),slate=plated({color:0x313943,metalness:.6,roughness:.44,contrast:.5,scale:.86})
+  const keel=plated({color:0x21456f,metalness:.6,roughness:.34,contrast:.3,scale:.7}),edge=plated({color:0x8793a0,metalness:.62,roughness:.36,contrast:.2,scale:2})
+  const recess=finish(0x080c11,.5,.5),glass=finish(0x07111b,.7,.08),trim=finish(0xb9c6d2,.9,.3),steel=finish(0x3a424c,.85,.36)
+  const channel=vanes(),thrust=glowing(0x90ceff,1.6),seam=glowing(0x9fe4ff,1.5),amber=glowing(0xffb65e,1.5),core=glowing(0xd9f4ff,2.4)
+  const lay=(geo,mat)=>mesh(fixed,geo,mat)
+  const stripe=(s,u,v,mat,nu=90)=>lay(skin(s,{u,v,nu,nv:1,gap:.009}),mat)
+
+  // Ring: upper and lower shells meet the dark rim trench, with open bays inside.
+  lay(skin(ring,{v:[0,.5],nu:220,nv:46}),iron)
+  lay(skin(ring,{v:[.5,.635],nu:180,nv:8}),steel)
+  lay(skin(ring,{v:[.635,1],nu:200,nv:30}),slate)
+  // The trench surface faces outward with v rising, opposite in sense to the ring.
+  lay(skin({...trench,flip:true},{nu:200,nv:2}),recess)
+  stripe(ring,[0,1],[.026,.034],trim,200);stripe(ring,[0,1],[.449,.457],trim,200)
+  for(const side of [-1,1]){
+    // Blue inlays between the floodlit name and the airlocks.
+    const band=(a,b)=>[ringAt(side*(side>0?a:b),0)[0],ringAt(side*(side>0?b:a),0)[0]]
+    lay(skin(ring,{u:band(.86,1.42),v:[.13,.27],nu:56,nv:10,gap:.014,lip:.03,round:.3}),keel)
+    lay(skin(ring,{u:band(1.98,2.5),v:[.13,.27],nu:56,nv:10,gap:.014,lip:.03,round:.3}),keel)
+    lay(skin(ring,{u:band(.5,2.5),v:[.3,.306],nu:90,nv:1,gap:.012}),seam)
+    for(const a of [.7,1.7,2.62]){const {p,n}=frame(ring,...ringAt(side*a,.36)),o=oval(fixed,edge,...p,.27,.07,.27);o.quaternion.setFromUnitVectors(V(0,1,0),V(...n))}
+  }
+
+  // Bridge truss, crown and dome.
+  lay(skin(truss,{nu:110,nv:44}),iron)
+  lay(skin(crown,{nu:80,nv:36}),edge)
+  const [bx,by,bz]=hardpoints.bridge
+  oval(fixed,edge,bx,by,bz,.84,.42,1.26)
+  const visor=mesh(fixed,new T.SphereGeometry(1,72,10,0,tau,PI*.33,PI*.09),glass,bx,by,bz);visor.scale.set(.85,.428,1.272)
+  oval(fixed,edge,bx,by+.34,bz+.08,.36,.12,.54)
+  mesh(fixed,new T.SphereGeometry(1,24,10),seam,bx,by+.46,bz+.08).scale.set(.06,.035,.1)
+  stripe(crown,[.52,.94],[.24,.26],seam,40)
+
+  // Engineering drum with a trim survey aperture.
+  lay(skin(drum,{nu:120,nv:56}),slate);lay(skin(fairing,{nu:100,nv:44}),iron)
+  for(const v of [[.058,.063],[.437,.442]])stripe(drum,[.06,.94],v,trim)
+  for(const v of [[.6,.68],[.82,.9]])lay(skin(drum,{u:[.3,.78],v,nu:50,nv:8,gap:.014,lip:.03,round:.3}),keel)
+  stripe(drum,[.2,.8],[.745,.755],amber,50)
+  ;[[1,0,trim],[.92,-.02,recess],[.76,-.03,trim],[.7,-.04,recess],[.54,-.05,amber],[.44,-.06,recess],[.24,-.07,core]].forEach(([k,dz,m])=>lay(cap(drum,0,k,dz,false),m))
+  lay(cap(drum,1,1),recess);lay(cap(drum,1,.66,.02),thrust)
+
+  for(const side of [1,-1]){
+    const arm=side>0?strut:mirrored(strut),b=side>0?pod:mirrored(pod)
+    lay(skin(arm,{nu:60,nv:56}),iron)
+    lay(skin(arm,{u:[.3,.86],v:[.15,.36],nu:56,nv:10,gap:.014,lip:.03,round:.3}),keel)
+    lay(skin(arm,{u:[.3,.86],v:[.64,.85],nu:56,nv:10,gap:.014,lip:.03,round:.3}),keel)
+    stripe(arm,[.2,.9],[-.022,.022],trim,50)
+    // Engine pod: a closed intake cowl, then two shells around the luminous channel.
+    lay(skin(b,{u:[0,.17],nu:26,nv:56}),edge)
+    lay(skin(b,{u:[.17,1],v:[.045,.455],nu:80,nv:34,lip:.12}),iron)
+    lay(skin(b,{u:[.17,1],v:[.545,.955],nu:80,nv:34,lip:.12}),slate)
+    lay(skin(b,{u:[.164,.172],nu:1,nv:56,gap:.013}),trim)
+    for(const v of [[.44,.56],[-.06,.06]])lay(skin(b,{u:[.17,.95],v,nu:80,nv:6,gap:-.09}),channel)
+    lay(skin(b,{u:[.95,1],nu:4,nv:56,gap:-.06}),recess)
+    lay(skin(b,{u:[.27,.82],v:[.2,.3],nu:44,nv:8,gap:.014,lip:.03,round:.3}),keel)
+    // Slab-nosed cowl with a wide lit intake, as on the original pods.
+    ;[[1,0,trim],[.93,-.012,recess]].forEach(([k,dz,m])=>lay(cap(b,0,k,dz,false),m))
+    lay(cap({...b,point:(u,v)=>{const [x,y,z]=b.point(u,v);return [x,2.58+(y-2.58)*.3,z]}},0,.8,-.024,false),channel)
+    lay(cap(b,1,1),recess);lay(cap(b,1,.74,.02),channel);lay(cap(b,1,.42,.035),core)
+
+    const [jx,jy,jz]=hardpoints.jets[side>0?1:0]
+    jets.push(halo(hull,jx,jy,jz+.2,3.2,2.4,0x6cc4ff))
+    const tip=trench.point(ringAt(side*1.5,0)[0],.5)
+    lamps.push(halo(hull,tip[0]+side*.2,tip[1],tip[2],.9,.9,side<0?0xff4238:0x4dffb0))
+    const top=b.point(.93,.25);strobes.push(halo(hull,top[0],top[1]+.06,top[2],1.6,1.6,0xf2fbff))
+  }
+  bake(fixed)
+  windows(hull,cabinLights(),.082,.05)
+
+  // Ship's name across the bow, hull number on the flank of each pod.
+  const paintwork=map=>new T.MeshStandardMaterial({map,color:0xb9c5cf,metalness:.2,roughness:.5,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2})
+  const name=paintwork(wordmark(1536,256,[['MERIDIAN',132,86,'.34em'],['ESV – 07',74,198,'.3em']])),number=paintwork(wordmark(512,96,[['ESV–07',84,50,'.12em']]))
+  const mark=(s,o,m)=>{const q=mesh(hull,decalGeometry(s,o),m);q.castShadow=false}
+  mark(ring,{u:.5,v:.185,w:7.6,h:1.27,right:-1,up:1,nu:60,nv:10},name)
+  mark(pod,{u:pod.u(5.6),v:.11,w:2.4,h:.45,right:-1,up:1},number)
+  mark(mirrored(pod),{u:pod.u(5.6),v:.11,w:2.4,h:.45,right:1,up:1},number)
+
+  const gear=group(hull)
+  hardpoints.gear.forEach((root,i)=>{
+    const [x,y,z]=hardpoints.feet[i],k=y+.36
+    pipe(gear,silver,root,[x,k,z],.24,.13)
+    for(const e of [-1,1])pipe(gear,rim,[root[0],root[1],root[2]+e*.8],[(root[0]+x)/2,(root[1]+k)/2,(root[2]+z)/2+e*.12],.13,.09)
+    cyl(gear,rim,x,y+.42,z,.17,.3,.34);cyl(gear,ink,x,y+.15,z,.5,.76,.3)
+    hoop(gear,trim,x,y+.3,z,.5,.03)
+  })
+  bake(gear)
+  const shield=deflector(hull)
+  return {hull,gear,
+    // Exterior surfaces reflect whichever light rig surrounds the ship.
+    update(s){
+      const drive=s.hp.drive/100
+      shield.update(s)
+      const flash=(offset,rate,sharp)=>Math.pow(Math.max(0,Math.cos(s.t*rate+offset)),sharp)
+      lamps.forEach(o=>o.material.opacity=.3+.7*flash(0,2.4,6))
+      strobes.forEach((o,i)=>o.material.opacity=flash(i*.5,3.1,60))
+      channel.uniforms.power.value=(.28+s.speedNow*.0085)*drive
+      channel.uniforms.flow.value=s.t*(1.5+s.speedNow*.03)
+      thrust.color.set(0x90ceff).multiplyScalar((.5+s.speedNow*.024)*drive)
+      jets.forEach(o=>o.material.opacity=(.16+s.speedNow*.0042)*drive)
+    }}
+}
+
+// Shield envelope. A hexagonal lattice lights up around the point of impact and a
+// wavefront spreads from it; the rest of the envelope shows only at grazing angles.
+function deflector(hull){
+  const uniforms={opacity:{value:0},blocked:{value:1},origin:{value:V(0,0,-1)}}
+  const o=oval(hull,new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`varying vec3 N,E,P;void main(){P=position;N=normalMatrix*normal;vec4 v=modelViewMatrix*vec4(position,1.);E=-v.xyz;gl_Position=projectionMatrix*v;}`,
+    fragmentShader:`varying vec3 N,E,P;uniform float opacity,blocked;uniform vec3 origin;
+      float cells(vec2 p){
+        const vec2 r=vec2(1.,1.7320508);
+        vec2 a=mod(p,r)-r*.5,b=mod(p-r*.5,r)-r*.5,g=dot(a,a)<dot(b,b)?a:b;g=abs(g);
+        return smoothstep(.4,.5,max(dot(g,normalize(r)),g.x));
+      }
+      void main(){
+        float rim=pow(1.-abs(dot(normalize(N),normalize(E))),2.6);
+        float d=distance(normalize(P),origin),age=1.-opacity;
+        float wave=exp(-pow((d-age*1.7)*7.,2.));
+        float near=exp(-d*d*3.2);
+        float grid=cells(vec2(atan(P.x,-P.z)*13.,P.y*15.));
+        vec3 c=mix(vec3(1.,.32,.1),vec3(.2,.82,1.),blocked);
+        float a=near*(.3+1.5*grid)+wave*(.35+.8*grid)+rim*.3;
+        gl_FragColor=vec4(c*1.7,min(1.,a*opacity));
+        #include <colorspace_fragment>
+      }`
+  }),0,.6,0,13.2,6.4,18.6)
+  return {update(s){
+    o.visible=s.hit>0
+    if(!o.visible)return
+    uniforms.opacity.value=Math.min(1,s.hit*(s.blocked?2:1));uniforms.blocked.value=+!!s.blocked
+    const plate=hardpoints.plates[s.lastHit]||hardpoints.plates.guns
+    uniforms.origin.value.set(...plate.p).sub(o.position).divide(o.scale).normalize()
+  }}
 }

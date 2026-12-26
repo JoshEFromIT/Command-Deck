@@ -3,13 +3,15 @@ import {rescuePod} from './rescue.js'
 import {installGlass,updateGlass} from './glass.js'
 import {drawConsole} from './engineering.js'
 import {filmicFX} from './cinema.js'
+import {lens} from './lens.js'
+import {reflections} from './rigs.js'
 import {damageArt} from './faults.js'
 import {plan,endpoint,route,approachAngle,floorMap} from './passage.js'
 import {skyState,orbitHeight,cruise,motionState,viewDynamics,flySpace,smooth5,ease} from './motion.js'
 import {startApproach,advance,atmosphericFX} from './approach.js'
 import {dockingState,portTrip,entryTrip,harbor,smooth} from './harbor.js'
 import {amenities} from './amenities.js'
-import {T,PI,V,group,paint,mesh,lit} from './art.js'
+import {T,PI,V} from './art.js'
 import {Ship,clamp,room,entries,sites,systems,decks,places,limit} from './ship.js'
 import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
@@ -38,18 +40,12 @@ renderer.shadowMap.autoUpdate=false
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 const sun=new T.DirectionalLight(0xfff2d8,3.1),ambient=new T.HemisphereLight(0xe1efff,0x7a91b4,1.47),bounce=new T.DirectionalLight(0xd6e1da,1.36)
 scene.add(sun,ambient,bounce,sun.target)
-sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.027;sun.shadow.bias=-.00022
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.027;sun.shadow.bias=-.00022
 bounce.position.set(3,4,9)
 const shine=new T.PointLight(0xff4830,0,24)
 scene.add(shine)
-const env=paint(512,256,(a,w,h)=>{
-  let g=a.createLinearGradient(0,0,0,h)
-  ;['#87bde7','#dff4ff','#516a89','#9fabb4','#203049','#101625'].forEach((c,i)=>g.addColorStop(i/5,c))
-  a.fillStyle=g;a.fillRect(0,0,w,h)
-  for(let i=0;i<4;i++){a.fillStyle=i%2?'#fffefa':'#152942';a.fillRect(13+i*128,56,70,34)}
-})
-env.mapping=T.EquirectangularReflectionMapping
-scene.environment=env
+const rigs=reflections(renderer),camera=lens(renderer)
+scene.environment=rigs.space
 if(document.fonts)await document.fonts.load('22px Chakra').catch(()=>{})
 const space=universe(scene),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull),warp=warpEffect(scene)
 installGlass(station)
@@ -507,18 +503,22 @@ function lighting(exterior){
    const r=exterior?22:13
    Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:.1,far:142});sun.shadow.camera.updateProjectionMatrix()
  }
+ scene.environment=!exterior?rigs.cabin:p.landed||p.airborne&&p.air.h<200?rigs.day:rigs.space
  if(exterior){
    sun.target.position.set(0,ship.hull.position.y,0)
    sun.position.copy(sun.target.position).add(V(-14,25,-29))
-   renderer.toneMappingExposure=.91;sun.intensity=3.65;bounce.intensity=.31;ambient.intensity=p.landed?1.15:.39
+   renderer.toneMappingExposure=.91;sun.intensity=2.75;bounce.intensity=1.15;ambient.intensity=p.landed?1.15:.1
    ambient.color.set(0xdce6ee);ambient.groundColor.set(0x667482)
    shine.position.set(-3,ship.hull.position.y+2,-10)
+   // In orbit the visible star rims the hull; the key light stands off the bow.
+   if(p.landed||p.airborne)bounce.position.set(3,4,9)
+   else space.source.getWorldPosition(bounce.position).normalize().multiplyScalar(40)
  }else{
    sun.target.position.copy(cam.position);sun.position.copy(cam.position).add(V(1.5,5.85,-2))
    // Broad indirect light keeps the occupied decks legible behind opaque bulkheads.
-   renderer.toneMappingExposure=1.055;sun.intensity=.67;bounce.intensity=.28;ambient.intensity=p.deck===2?1.05:1.38
-   ambient.color.set(0xfff6df);ambient.groundColor.set(0xa6a89b)
-   shine.position.copy(cam.position);shine.position.y+=1.54
+   renderer.toneMappingExposure=1.05;sun.intensity=1.15;bounce.intensity=.25;ambient.intensity=p.deck===2?.34:.46
+   ambient.color.set(0xeaf3ff);ambient.groundColor.set(0x8a9ab0)
+   shine.position.copy(cam.position);shine.position.y+=1.54;bounce.position.set(3,4,9)
  }
  shine.intensity=s.hit*195+(s.alert?(1+Math.sin(s.t*5))*13:0)
 }
@@ -635,7 +635,8 @@ function draw(dt){
    renderer.shadowMap.needsUpdate=true
    shadowKey=change
  }
- renderer.render(scene,cam)
+ camera.enabled=camera.supported&&p.graphics!=='Performance'&&quality>.7
+ camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.5})
  hud(s,p);updateGlass(s,p)
 }
 let last=0,consoleFrame=0

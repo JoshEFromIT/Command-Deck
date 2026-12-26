@@ -1,8 +1,9 @@
-import {T,V,PI,tau,group,box,pipe,cyl,halo,lit,paint,finish,mesh,sign,panel,ring,oval,ice,silver,ink,rim,amber,gold,red,bake,rng} from './art.js'
+import {T,V,PI,tau,group,box,pipe,cyl,halo,lit,paint,finish,mesh,sign,panel,ring,oval,ice,silver,ink,rim,trim,gold,red,bake,rng} from './art.js'
 import {sites,systems,clamp} from './ship.js'
 
 // The impact sites follow the segmented armor and starboard engine housing.
-import {plates} from './ordnance.js'
+import {hardpoints} from './hullform.js'
+import {decalGeometry} from './skin.js'
 function scarMap(rand){
  return paint(512,512,(c,w,h)=>{
    let f=c.createRadialGradient(256,256,10,256,256,245)
@@ -45,7 +46,7 @@ export function damageArt(inside,hull){
    box(body,rim,0,1.56,.135,1.22,1.22,.048)
    for(let i=0;i<10;i++){
      const x=i*.107-.48
-     box(body,i%4?ink:amber,x,1.57,.177,.072,1.03,.039)
+     box(body,i%4?ink:trim,x,1.57,.177,.072,1.03,.039)
      box(body,silver,x,1.89,.22,.065,.089,.06)
    }
    for(let side of [-1,1]){
@@ -68,7 +69,7 @@ export function damageArt(inside,hull){
        const end=V(x+rand()*.067,v*(.048+rand()*.135),.22+rand()*.11)
        let curve=new T.CatmullRomCurve3([V(x,v*.48,.047),V(x+.034,v*.37,.09),V(x-.021,v*.32,.164),end])
        mesh(bits,new T.TubeGeometry(curve,9,.011+rand()*.008,7,false),n%2?ink:buckled)
-       pipe(bits,amber,end.toArray(),[end.x-.01,end.y-v*.037,end.z+.03],.007)
+       pipe(bits,trim,end.toArray(),[end.x-.01,end.y-v*.037,end.z+.03],.007)
      }
      const blade=box(bits,buckled,v*.18,v*.403,.11,.49,.185,.016,-v*.767,v*.2,-.14)
      box(bits,blackened,-v*.211,-v*.375,.088,.359,.128,.085,.31,v*.11,.03)
@@ -85,16 +86,16 @@ export function damageArt(inside,hull){
    bake(repair)
    const floor=panel(root,ash,0,.059,.91,2.19,1.78,-PI/2)
    const flare=halo(burn,0,.094,.22,2.9,2.9,0xff9236)
-   const [a,b,c,r]=plates[k]
-   const outer=group(hull,a,b+.046,c)
-   outer.rotation.x=r
-   outer.rotation.z=(k==='drive'?0:-a*.014)
-   panel(outer,ash,0,0,0,k==='drive'?1.48:3.45,2.91,-PI/2)
-   const vent=halo(outer,0,.12,0,2.1,2.1,0xff772e)
+   // Scorching wraps the plating; the debris stands along the surface normal.
+   const {s:surface,u,v,p:at,n:normal}=hardpoints.plates[k]
+   const outer=group(hull,...at)
+   mesh(outer,decalGeometry(surface,{u,v,w:k==='drive'?2.1:2.7,h:k==='drive'?.95:1.7,nu:18,nv:10,gap:.05},at),ash)
    const flecks=group(outer)
+   flecks.quaternion.setFromUnitVectors(V(0,1,0),V(...normal))
+   const vent=halo(outer,...normal.map(q=>q*.12),1.7,1.7,0xff772e)
    for(let j=0;j<12;j++){
      const t=j*tau/12
-     box(flecks,j%4?rim:amber,Math.sin(t)*.36,.083+rand()*.09,Math.cos(t)*.35,.068+rand()*.16,.08,.23,rand(),t,.37)
+     box(flecks,j%4?rim:trim,Math.sin(t)*.36,.083+rand()*.09,Math.cos(t)*.35,.068+rand()*.16,.08,.23,rand(),t,.37)
    }
    bake(flecks)
    const gas=[]

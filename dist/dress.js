@@ -20,6 +20,8 @@ function instance(parent,name,x,y,z,size,yaw=0,part=''){
    root.scale.setScalar(scale);root.add(object)
  }).catch(e=>console.warn('Prop unavailable',name,e.message))
 }
+// The same photographed plant everywhere, turned so no two read as copies.
+export const potted=(parent,x,z,size=1)=>instance(parent,'plant',x,.03,z,size*1.12,x*2.4+z*1.7)
 export function dress(levels,rooms,block){
  const med=rooms[4],garden=rooms[5],lounge=rooms[3],eng=levels[2],cmd=levels[0]
  // No downloaded scene defines a collision or mission boundary.

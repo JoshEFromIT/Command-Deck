@@ -1,49 +1,46 @@
-import {dress} from './dress.js'
-import {veneer,upholsteryM,serviceDeck,mapped,bulkhead,headliner,floorM,doorM,cloth} from './materials.js'
+import {dress,potted} from './dress.js'
+import {veneer,upholsteryM,serviceDeck,mapped,bulkhead,headliner,floorM,doorM,cloth,pile} from './materials.js'
 import {tailoring} from './crew.js'
 import {portrait,identity,boots,sleeve,roster} from './faces.js'
 import {annex} from './annex.js'
-import {T,PI,tau,V,group,rng,paint,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,red,blue,gold,ice,white,ivory,ink,rim,amber,black,silver,bake,rounded,sign,panel} from './art.js'
+import {T,PI,tau,V,group,rng,paint,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,red,blue,gold,ice,white,ivory,ink,rim,trim,black,silver,bake,rounded,creased,sign,panel} from './art.js'
 import {clamp,places,room,decks} from './ship.js'
 const rand=rng(135)
-const upholstery=upholsteryM,pearl=finish(0xdbdcd2,.12,.42),alloy=finish(0x7e877c,.28,.48),ash=finish(0xacc0d0,.1,.75),blanket=cloth(0x637e61,true),oak=finish(0xc69163,.2,.65)
-const plantColors=[0x537642,0x6ea561,0x21695b,0x98bc57].map(c=>finish(c,.01,.6))
+const upholstery=upholsteryM,pearl=finish(0xc6d0da,.03,.32),alloy=silver,ash=finish(0x93a3b1,.05,.6),blanket=cloth(0x3f5a70,true),oak=finish(0xc69163,.2,.65)
+
 const deckSurface=floorM
 const walnut=veneer
-const lightStrip=lit(0xe6fdff)
-const glowLine=lit(0x9feaa5)
+const lightStrip=lit(0xf4faff)
+const glowLine=lit(0x62b6ff)
+const gloss=finish(0x0a1118,.25,.12)
+const runner=pile(0x4c6690)
 function plant(p,x,z,size=1){
  shadow(p,x,z,1.77*size,1.77*size,shadowMat)
- const g=group(p,x,0,z);g.scale.setScalar(size)
- cyl(g,pearl,0,.34,0,.44,.3,.68,20);cyl(g,ink,0,.692,0,.405,.405,.03,20)
- for(let i=0;i<13;i++){
-   let a=i*2.4,h=.38+rand()*.32,r=.06+.32*rand()
-   let leaf=oval(g,plantColors[i%4],r*Math.cos(a),.66+h*.8,r*Math.sin(a),.108,h,.029)
-   leaf.geometry=leaf.geometry.clone()
-   const v=leaf.geometry.attributes.position
-   for(let k=0;k<v.count;k++){
-     let t=v.getY(k)
-     v.setXYZ(k,v.getX(k)*(1-t*.53),t,v.getZ(k)+1.8*t*t-.73*Math.abs(v.getX(k)))
-   }
-   leaf.geometry.computeVertexNormals()
-   leaf.rotation.set(0,-a,-r*1.91,'YXZ')
- }
+ potted(p,x,z,size)
 }
+// Contoured seat: a side profile swept across its width, narrowed toward the headrest and
+// wrapped around the sitter. The shell and its cushion share the same sweep.
+function sweepSeat(points,width,wrap){
+ const side=new T.Shape();side.moveTo(...points[0]);side.splineThru(points.slice(1).map(q=>new T.Vector2(...q)));side.closePath()
+ const g=new T.ExtrudeGeometry(side,{depth:width-.08,steps:12,bevelThickness:.04,bevelSize:.028,bevelSegments:3,curveSegments:26})
+ g.translate(0,0,.04-width/2);g.rotateY(-PI/2)
+ const v=g.attributes.position
+ for(let i=0;i<v.count;i++){
+   const y=v.getY(i),rise=Math.min(1,Math.max(0,(y-.62)/1.05)),x=v.getX(i)*(1+.1*Math.sin(rise*PI)-.36*rise**3)
+   v.setXYZ(i,x,y+(1-rise)*wrap*.45*x*x,v.getZ(i)-wrap*rise**.5*x*x)
+ }
+ return creased(g)
+}
+const shellShape=sweepSeat([[-.46,.5],[-.2,.41],[.2,.44],[.4,.66],[.47,1.1],[.6,1.72],[.53,1.76],[.39,1.12],[.26,.66],[.1,.55],[-.44,.57]],.92,.62)
+const cushionShape=sweepSeat([[-.42,.57],[.1,.555],[.25,.67],[.37,1.12],[.5,1.68],[.41,1.67],[.26,1.13],[.17,.77],[.05,.67],[-.4,.665]],.72,.6)
 function seat(p,x,z,turn=0,mat=upholstery){
- shadow(p,x,z,2.7,2.5,shadowMat)
- shadow(p,x,z,1.37,1.37,shadowMat)
- let g=group(p,x,0,z);g.rotation.y=turn
- cyl(g,rim,0,.05,0,.28,.42,.10,20);cyl(g,silver,0,.28,0,.095,.15,.4,16)
- rounded(g,pearl,0,.48,0,.86,.18,.79,.08)
- rounded(g,mat,0,.61,0,.78,.16,.74,.07)
- rounded(g,pearl,0,1.04,.36,.88,1.13,.22,.1).rotation.x=.12
- rounded(g,alloy,0,1.06,.483,.62,.82,.065,.03).rotation.x=.12
- for(let j=0;j<5;j++)box(g,rim,0,.89+j*.049,.528,.43,.015,.018)
- for(let s of [-1,1]){pipe(g,silver,[.37*s,.55,.37],[.34*s,1.49,.487],.023);pipe(g,amber,[.36*s,.7,.47],[.34*s,1.46,.56],.011)}
- rounded(g,mat,0,1.01,.235,.76,.97,.15,.072).rotation.x=.12
- rounded(g,mat,0,1.55,.33,.64,.29,.29,.1)
- for(let s of [-1,1]){rounded(g,rim,.44*s,.92,.03,.14,.11,.59,.05);box(g,silver,.44*s,.74,.11,.085,.34,.09)}
- box(g,glowLine,0,1.32,.557,.51,.027,.016)
+ shadow(p,x,z,1.7,1.7,shadowMat)
+ const g=group(p,x,0,z);g.rotation.y=turn
+ cyl(g,rim,0,.035,0,.3,.36,.07,40);cyl(g,silver,0,.25,0,.05,.075,.4,24)
+ mesh(g,shellShape,pearl);mesh(g,cushionShape,mat)
+ // Spine light on the back of the shell, and slim armrests on swept brackets.
+ pipe(g,trim,[0,.78,.452],[0,1.2,.522],.02);pipe(g,glowLine,[0,1.26,.532],[0,1.46,.572],.011)
+ for(let s of [-1,1]){rounded(g,ink,.47*s,.9,-.06,.085,.055,.5,.026);pipe(g,trim,[.45*s,.6,.2],[.47*s,.88,.08],.024)}
 }
 function sofa(p,x,z,yaw){
  shadow(p,x,z,6,2.96,shadowMat)
@@ -55,14 +52,44 @@ function sofa(p,x,z,yaw){
  }
  for(let s of [-1,1]){rounded(q,ash,s*1.69,.71,0,.32,.73,1.18,.125);rounded(q,pearl,s*1.13,1.0,.08,.65,.56,.22,.1).rotation.z=s*.25}
 }
+// Structural frame against one side of a passage: an upright that sweeps into the ceiling
+// through a continuous fillet, with a light line following the same curve.
+function arch(p,mat,side,{x=0,z=0,half,wide=.24,deep=.4,top=4.6,drop=.34,radius=1.1,glow=lightStrip,yaw=0}){
+ const g=group(p,x,0,z);g.rotation.y=yaw
+ const inner=half-wide,low=top-drop,sh=new T.Shape()
+ sh.moveTo(0,top);sh.lineTo(half,top);sh.lineTo(half,0);sh.lineTo(inner,0);sh.lineTo(inner,low-radius)
+ sh.absarc(inner-radius,low-radius,radius,0,PI/2,false);sh.lineTo(0,low);sh.closePath()
+ const geo=new T.ExtrudeGeometry(sh,{depth:deep-.05,bevelThickness:.025,bevelSize:.025,bevelSegments:2,curveSegments:14})
+ geo.translate(0,0,-(deep-.05)/2);creased(geo)
+ // Mirror by turning the frame around; its section is symmetric front to back.
+ mesh(g,geo,mat).rotation.y=side>0?0:PI
+ if(!glow)return
+ const line=new T.CurvePath(),at=(a,b)=>V(side*a,b,0),e=inner-.03
+ line.add(new T.LineCurve3(at(e,.12),at(e,low-radius)))
+ line.add(new T.QuadraticBezierCurve3(at(e,low-radius),at(e-.02,low-.05),at(inner-radius,low-.03)))
+ line.add(new T.LineCurve3(at(inner-radius,low-.03),at(.02,low-.03)))
+ mesh(g,new T.TubeGeometry(line,40,.018,6,false),glow)
+}
+// Console body: one side profile, extruded across its width with softened ends.
+const consoleShape=new T.Shape()
+consoleShape.moveTo(.1,0);consoleShape.lineTo(-.34,0);consoleShape.quadraticCurveTo(-.46,.5,-.5,1.02);consoleShape.quadraticCurveTo(-.5,1.2,-.36,1.2)
+consoleShape.lineTo(.46,.98);consoleShape.quadraticCurveTo(.6,.93,.56,.84);consoleShape.quadraticCurveTo(.2,.74,.1,0)
+function consoleBody(p,width,mat){
+ const geo=new T.ExtrudeGeometry(consoleShape,{depth:width-.12,bevelThickness:.06,bevelSize:.045,bevelSegments:4,curveSegments:18})
+ geo.translate(0,0,-(width-.12)/2);geo.rotateY(-PI/2);creased(geo)
+ return mesh(p,geo,mat)
+}
 function desk(p,x,z,yaw,screen){
  const g=group(p,x,0,z);g.rotation.y=yaw
- rounded(g,alloy,0,.52,0,1.58,1.04,.65,.12)
- rounded(g,pearl,0,.93,0,2.44,.28,1.03,.115)
- rounded(g,ink,0,1.11,0,2.26,.11,.96,.052).rotation.x=-.13
- for(let i=-10;i<11;i++)box(g,i%5?glowLine:gold,i*.1,1.19,.19,.063,.012,.043)
- rounded(g,rim,0,1.56,-.27,2.14,1.12,.106,.05).rotation.x=-.19
- panel(g,screen,0,1.56,-.21,2.02,1.01,-.19)
+ consoleBody(g,2.36,pearl);consoleBody(g,.1,trim).scale.set(1,.999,1.004)
+ // Touch surface: a sheet of dark glass over the live display, following the slope.
+ const slope=-.262
+ rounded(g,gloss,0,1.135,.02,2.12,.035,.8,.016).rotation.x=-slope
+ const keys=panel(g,screen,0,1.158,.035,1.5,.62);keys.rotation.set(-PI/2-slope,0,0)
+ for(let s of [-1,1])for(let i=0;i<5;i++){const k=box(g,i===4?ice:glowLine,s*.92,1.2-i*.032,-.21+i*.12,.1,.004,.018);k.rotation.x=-slope}
+ for(let s of [-1,1])pipe(g,silver,[s*.7,1.1,-.42],[s*.7,1.34,-.45],.028)
+ rounded(g,gloss,0,1.76,-.44,2.14,1.08,.05,.024).rotation.x=-.12
+ panel(g,screen,0,1.76,-.409,2.04,1.0,-.12)
 }
 function ground(p,x,z,w,d,y=0,surface=deckSurface){
  // A perimeter contact shadow anchors the room trims and floor panels.
@@ -81,13 +108,10 @@ function ground(p,x,z,w,d,y=0,surface=deckSurface){
  mesh(p,g,surface,x,y,z).rotation.x=-PI/2
  box(p,pearl,x,4.7,z,w,.25,d)
  mapped(p,headliner,x,4.56,z,w,d,Math.max(1,Math.round(w/3.6)),Math.max(1,Math.round(d/3.6)),PI/2)
- for(let sign of [-1,1]){
-   box(p,rim,x+sign*w*.28,4.52,z,.06,.09,d)
-   box(p,amber,x+sign*(w*.5-.36),.025,z,.025,.028,d)
- }
+ for(let sign of [-1,1])box(p,trim,x+sign*(w*.5-.36),.012,z,.018,.028,d)
  for(let s of [-1,1]){
-   box(p,alloy,x+s*w*.36,4.5,z,.72,.14,d)
-   box(p,lightStrip,x+s*w*.36,4.416,z,.44,.038,d)
+   box(p,pearl,x+s*w*.36,4.51,z,.6,.12,d)
+   box(p,lightStrip,x+s*w*.36,4.446,z,.2,.02,d)
    box(p,ink,x+s*(w*.5-.13),.009,z,.135,.012,d)
  }
 }
@@ -98,29 +122,28 @@ function wall(p,x,z,w,yaw=0,window=false){
    const times=Math.max(1,Math.round(w/3.5))
    mapped(q,bulkhead,0,2.14,.103,w,4.28,times,1)
    mapped(q,bulkhead,0,2.14,-.103,w,4.28,times,1).rotation.y=PI
+   // Handrail on stand-offs.
    for(let side of [-1,1]){
-     box(q,silver,0,1.27,.137*side,w,.086,.065)
-     box(q,amber,0,1.31,.17*side,w,.015,.013)
-     box(q,rim,0,3.67,.125*side,w,.075,.068)
+     box(q,trim,0,1.19,.165*side,w,.06,.03);box(q,silver,0,1.145,.158*side,w,.012,.02)
+     for(let k=0;k<times*2;k++)box(q,silver,w*((k+.5)/times/2-.5),1.19,.125*side,.05,.035,.06)
    }
  }
  else{
    box(q,ivory,0,.38,0,w,.76,.2);box(q,ivory,0,4.19,0,w,.9,.2)
    for(let y of [.78,3.76])box(q,ink,0,y,0,w,.15,.23)
  }
- box(q,rim,0,.16,0,w,.32,.24);box(q,lightStrip,0,.3,0,w,.024,.255)
- box(q,silver,0,4.24,0,w,.52,.39)
- box(q,lightStrip,0,3.99,0,w,.09,.42)
+ box(q,rim,0,.075,0,w,.15,.24);box(q,glowLine,0,.162,0,w,.012,.236)
+ // Ceiling cove: a shallow shelf with the light concealed above its edge.
+ box(q,pearl,0,4.32,0,w,.36,.46);box(q,lightStrip,0,4.128,0,w,.02,.4)
  const n=Math.max(1,Math.round(w/3.7))
  for(let j=0;j<=n;j++){
    let xx=w*(j/n-.5)
-   if(!window)box(q,alloy,xx,2.18,.1,.023,4,.029)
-   if(window){box(q,pearl,xx,2.15,.1,.17,4.1,.3);box(q,rim,xx,2.4,.26,.1,3,.03)}
+   if(window)oval(q,pearl,xx,2.2,.1,.085,2.3,.17)
  }
 }
 function instrument(p,x,z,turn,w,screen){
  let g=group(p,x,0,z);g.rotation.y=turn
- rounded(g,ink,0,2.11,0,w+.17,w*.5+.17,.17,.079)
+ rounded(g,gloss,0,2.11,0,w+.12,w*.5+.12,.1,.045)
  panel(g,screen,0,2.11,.09,w,w*.5)
 }
 function shadow(p,x,z,w,h,mat){
@@ -147,20 +170,17 @@ export function interior(scene,screens){
  const block=(d,x,z,w,h)=>obstacles.push([d,x,z,w/2+.28,h/2+.28])
  function gate(d,p,x,z,rot,str,lift=false){
    const g=group(p,x,0,z);g.rotation.y=rot
-   box(g,ivory,0,3.88,0,3.78,1.48,.37)
    for(let s of [-1,1]){
-     box(g,rim,s*1.77,1.64,0,.22,3.27,.41);box(g,glowLine,s*1.635,1.54,0,.035,2.91,.415)
-     sign(g,str,0,3.57,.205*s,3.25,.45,s===1?0:PI)
+     arch(g,ivory,s,{half:1.92,wide:.26,deep:.42,top:4.6,drop:1.36,radius:.42,glow:glowLine})
+     sign(g,str,0,3.66,.226*s,2.5,.3,s===1?0:PI)
    }
    const q=group(levels[d],x,0,z);q.rotation.y=rot
    let leaves=[-1,1].map(s=>{
      let o=group(q,s*.805,0,0)
-     box(o,silver,0,1.55,0,1.605,3.13,.116)
+     box(o,silver,0,1.6,0,1.605,3.22,.116)
      for(let face of [-1,1]){
-       mapped(o,doorM,0,1.58,.076*face,1.51,2.92,1,1).rotation.y=face>0?0:PI
-       box(o,rim,-s*.675,1.55,.082*face,.116,2.96,.014)
-       box(o,glowLine,-s*.671,1.6,.098*face,.038,1.3,.016)
-       box(o,alloy,0,.56,.079*face,1.5,.035,.017)
+       mapped(o,doorM,0,1.6,.062*face,1.58,3.18,1,1).rotation.y=face>0?0:PI
+       box(o,glowLine,-s*.755,1.6,.064*face,.014,2.6,.01)
      }
      bake(o);return o
    })
@@ -169,14 +189,13 @@ export function interior(scene,screens){
  function end(p,d,z,w,title){
    for(let s of [-1,1])wall(p,s*(w/4+.89),z,(w-3.56)/2,PI)
    gate(d,p,0,z,0,title)
-   sign(p,'TRANSIT    /    LIFT',0,3.57,z-.22,3.25,.45,PI)
  }
  for(let d=0;d<decks.length;d++){
    let p=group(levels[d]),start=[31,7][d]??29,length=39-start
    ground(p,0,start+length/2,5.5,length,0,d===2?serviceDeck:deckSurface)
+   if(d!==2)box(p,runner,0,.006,start+length/2,2.9,.012,length)
    for(let s of [-1,1]){
-     box(p,alloy,1.49*s,.012,start+length/2,.084,.018,length)
-     box(p,glowLine,1.56*s,.018,start+length/2,.044,.023,length)
+     box(p,glowLine,1.52*s,.004,start+length/2,.02,.01,length)
      const port=d===0&&s===1
      if(port){
        wall(p,2.75,32.08,2.16,-PI/2);wall(p,2.75,37.92,2.16,-PI/2)
@@ -186,13 +205,7 @@ export function interior(scene,screens){
      for(let z=38.4;z>start;z-=4){
        if(port&&Math.abs(z-35)<2)continue
        if(d===1&&Math.abs(z-15)<2||d===1&&Math.abs(z-31)<2)continue
-       box(p,alloy,2.52*s,2.2,z,.36,4.42,.45)
-       box(p,ivory,2.33*s,2.09,z,.17,4.28,.37)
-       for(let k=0;k<5;k++)box(p,rim,2.22*s,.64+k*.061,z,.08,.023,.24)
-       box(p,amber,2.22*s,3.64,z,.098,.083,.25)
-       box(p,lightStrip,2.23*s,2.17,z,.025,3.5,.14)
-       box(p,ivory,2.09*s,4.03,z,.38,1.38,.45,0,0,s*.92)
-       box(p,rim,0,4.39,z,4,.14,.34)
+       arch(p,ivory,s,{z,half:2.72,wide:.3,deep:.46})
      }
      if(d!==1&&!port)instrument(p,2.55*s,start+length/2,-s*PI/2,2.66,d===2?screens.engine:screen)
      if(d===1){
@@ -223,7 +236,7 @@ export function interior(scene,screens){
    box(panel,cover,0,1.61,0,1.73,3.24,.103)
    mapped(panel,doorM,0,1.56,.058,1.63,3.11,1,1)
    box(panel,ink,side*-.79,1.6,.066,.13,3.17,.02)
-   box(panel,amber,side*-.79,1.6,.082,.035,2.94,.01)
+   box(panel,trim,side*-.79,1.6,.082,.035,2.94,.01)
    bake(panel);return panel
  })
  box(cab,cover,0,3.89,-2.31,3.6,1.42,.14)
@@ -243,26 +256,26 @@ export function interior(scene,screens){
    const lip=new T.CubicBezierCurve3(V(s*8.22,.45,15.7),V(s*8.16,4.07,15.43),V(s*6.24,3.78,15.46),V(0,3.78,15.54))
    mesh(b,new T.TubeGeometry(lip,52,.043,8,false),lightStrip)
    const rail=new T.CubicBezierCurve3(V(s*7.87,.96,19.27),V(s*7.94,.96,15.74),V(s*5.24,.98,15.65),V(0,.96,15.65))
-   mesh(b,new T.TubeGeometry(rail,50,.052,10,false),walnut)
+   mesh(b,new T.TubeGeometry(rail,50,.036,10,false),trim)
    for(let k=0;k<8;k++){
      const v=rail.getPoint(k*.125)
      cyl(b,silver,v.x,.47,v.z,.024,.041,.95,12)
    }
-   box(b,walnut,s*5.12,.014,23,.94,.022,15.73)
-   box(b,amber,s*5.62,.022,23,.028,.028,15.73)
+   box(b,trim,s*5.62,.022,23,.028,.028,15.73)
    box(b,rim,s*5.8,4.41,23,.047,.06,15.55)
  }
  const helmPanel=group(b,0,.946,25.23)
  rounded(helmPanel,ivory,0,-.51,0,.936,.96,.44,.155)
- rounded(helmPanel,walnut,0,.026,.021,1.77,.28,.22,.09).rotation.x=-.63
- rounded(helmPanel,ink,0,.155,.056,1.684,.623,.109,.051).rotation.x=-.64
+ rounded(helmPanel,ivory,0,.026,.021,1.77,.28,.22,.09).rotation.x=-.63
+ rounded(helmPanel,gloss,0,.155,.056,1.684,.623,.09,.04).rotation.x=-.64
  panel(helmPanel,screens.flight,0,.173,.136,1.107,.546,-.64)
  for(let s of [-1,1])for(let j=0;j<5;j++){
-   box(helmPanel,j===4?gold:glowLine,s*.68,.02+j*.078,.052+j*.055,.145,.026,.043,-.68)
+   box(helmPanel,j===4?ice:glowLine,s*.7,.05+j*.062,.075+j*.044,.075,.008,.02,-.68)
  }
  block(0,0,25.23,1.76,.62)
  shadow(b,0,25.23,2.42,1.8,shadowMat)
  ground(b,0,23,18,16)
+ box(b,runner,0,.005,23,8.6,.01,15.6)
  for(let s of [-1,1]){
    wall(b,s*9,23,16,-s*PI/2,true)
    box(b,pearl,5.96*s,2.24,15.21,.38,5,.52,0,0,-.33*s)
@@ -308,7 +321,7 @@ export function interior(scene,screens){
    for(let side of [-1,1]){
       box(p,ash,x+side*4.38,.027,z,.063,.007,12.22)
       box(p,ash,x,.027,z+side*6.08,8.79,.007,.056)
-      box(p,amber,x+side*4.25,.025,z,.026,.004,12.1)
+      box(p,trim,x+side*4.25,.025,z,.026,.004,12.1)
    }
    for(let dir of [-1,1]){plant(p,s*13.79,z+6.7*dir,1.53);block(1,s*13.79,z+6.7*dir,1.3,1.3)}
    if(j===2){
@@ -344,7 +357,7 @@ export function interior(scene,screens){
      }
      for(let i=0;i<3;i++){
        box(p,walnut,-5.18,1+i*.54,12,3.7,.075,.4,0,PI/2)
-       for(let j=0;j<11;j++)box(p,[cover,amber,blanket,ash][j%4],-5.18,1.23+i*.54,10.6+.25*j,.3,.32+.08*rand(),.2)
+       for(let j=0;j<11;j++)box(p,[cover,trim,blanket,ash][j%4],-5.18,1.23+i*.54,10.6+.25*j,.3,.32+.08*rand(),.2)
      }
      box(p,cover,-5.18,1.38,12,.36,2.76,3.7);block(1,-5.18,12,.58,3.7)
      desk(p,-5.8,21.67,PI,screens.habitat);
@@ -364,7 +377,7 @@ export function interior(scene,screens){
      block(1,6,10.7,5.19,2.47)
      for(let i=0;i<4;i++){
        box(p,oak,6,.78+i*.49,7.44,5.4,.064,.62)
-       for(let k=0;k<12;k++)cyl(p,[pearl,amber,ink,blanket][(k+i)%4],3.78+k*.39,.99+i*.49,7.46,.065,.099,.33,9)
+       for(let k=0;k<12;k++)cyl(p,[pearl,trim,ink,blanket][(k+i)%4],3.78+k*.39,.99+i*.49,7.46,.065,.099,.33,9)
      }
      sign(p,'ORBIT     /     MESS',6,3.12,7.17,4.32,.6)
      plant(p,5,21,1.8);block(1,5,21,1.56,1.56)
@@ -410,7 +423,7 @@ export function interior(scene,screens){
          box(p,cover,x+side*1.12,3.74,zz,.16,.24,4.9)
          box(p,coolant,x+side*1.32,.72,zz,.05,.055,4.82)
          pipe(p,alloy,[x+side*.47,2.7,zz-2.23],[x+side*.47,2.7,zz+2.23],.034)
-         for(let k=-2;k<=2;k++)cyl(p,amber,x+side*.47,2.62,zz+k,.05,.08,.12,9)
+         for(let k=-2;k<=2;k++)cyl(p,trim,x+side*.47,2.62,zz+k,.05,.08,.12,9)
        }
      }
    }
@@ -445,15 +458,15 @@ export function interior(scene,screens){
    block(2,x,20.5,2.96,16.71)
    for(let k=0;k<5;k++){
      const a=6.05+.29*k
-     pipe(e,k%2?amber:alloy,[s*a,4.13,12.3],[s*a,4.13,28.68],.11)
-     pipe(e,k%2?amber:alloy,[s*a,4.13,12.3],[s*a,.17,12.3],.11)
+     pipe(e,k%2?trim:alloy,[s*a,4.13,12.3],[s*a,4.13,28.68],.11)
+     pipe(e,k%2?trim:alloy,[s*a,4.13,12.3],[s*a,.17,12.3],.11)
    }
    for(let k=0;k<3;k++){
      box(e,cover,s*6.67,.74+k*.15,20.5,.12,.113,15.1)
      box(e,k===2?coolant:silver,s*6.58,.74+k*.15,20.5,.06,.053,15.1)
    }
    for(let j=0;j<9;j++)cyl(e,alloy,s*6.63,.55,13.1+1.85*j,.048,.084,1.15,8)
-   for(let j=0;j<41;j++)box(e,j%5?cover:amber,s*6.48,.036,12.68+j*.39,.21,.015,.143,0,.57*s)
+   for(let j=0;j<41;j++)box(e,j%5?cover:trim,s*6.48,.036,12.68+j*.39,.21,.015,.143,0,.57*s)
    const yaw=-s*.31
    desk(e,4.99*s,23.54,yaw,screens.engine);block(2,4.99*s,23.54,2.6,1.53)
    sign(e,s<0?'PORT   /   COOLANT':'STBD   /   PURGE',4.99*s,2.31,23.26,2.85,.36,yaw)
@@ -471,7 +484,7 @@ export function interior(scene,screens){
    rotors.push(rot)
    for(let j=0;j<28;j++){
      let a=j*tau/28
-     box(rot,j%7===0?amber:cover,1.61*Math.sin(a),0,1.61*Math.cos(a),.29,.72,.19,0,a,.18)
+     box(rot,j%7===0?trim:cover,1.61*Math.sin(a),0,1.61*Math.cos(a),.29,.72,.19,0,a,.18)
    }
    for(let k of [-1,1])ring(rot,alloy,0,k*.398,0,1.65,.095)
    bake(rot)
@@ -519,7 +532,7 @@ export function interior(scene,screens){
      let x=26+6.4*Math.sin(angle),z=35+6.4*Math.cos(angle)
      if(s===1){
        cyl(pier,ivory,x,2.27,z,.52,.37,4.54)
-       ring(pier,amber,x,1.27,z,.429,.049)
+       ring(pier,trim,x,1.27,z,.429,.049)
        cyl(pier,ink,x,.32,z,.48,.61,.64)
        block(0,x,z,1,1)
      }
@@ -531,7 +544,7 @@ export function interior(scene,screens){
  doors.at(-1).berth=true;doors.at(-1).station=true
  for(let i=0;i<3;i++){
    ring(pier,[silver,ink,ice][i],26,4.29,35,6.63-i*.27,.194-i*.067)
-   ring(pier,[ink,amber,lightStrip][i],26,.047,35,4.24-i*.12,.038)
+   ring(pier,[ink,trim,lightStrip][i],26,.047,35,4.24-i*.12,.038)
  }
  rounded(pier,rim,31.25,.62,35,1.5,1.15,4.5,.23)
  rounded(pier,walnut,31.25,1.21,35,1.66,.16,4.64,.07)
@@ -584,8 +597,8 @@ export function interior(scene,screens){
      cabinLight.color.set(deck===2?0xc9f0c3:deck===1?0xffdec0:0xffebd6)
      cabinLight.intensity=(visible===2&&s.shade?2.8:deck===2?7.4:9.6)*(1-s.blackout*.8)
      cabinLight.position.set(x,p.levelY+3.5,z-1.65)
-     lightStrip.color.set(s.alert?0xff9976:0xfff6df).multiplyScalar(1-s.blackout*(.64+.27*Math.cos(s.t*23)))
-     glowLine.color.set(s.alert?0xff5726:0x98dc9a).multiplyScalar(s.alert?.71+.27*Math.cos(s.t*4.8):1)
+     lightStrip.color.set(s.alert?0xff8b66:0xeef7ff).multiplyScalar(1.7*(1-s.blackout*(.64+.27*Math.cos(s.t*23))))
+     glowLine.color.set(s.alert?0xff5726:0x62b6ff).multiplyScalar(s.alert?.71+.27*Math.cos(s.t*4.8):1)
      for(let d=0;d<decks.length;d++)levels[d].visible=d===deck
      for(let j=2;j<=5;j++)rooms[j].visible=deck===1&&(visible===j||visible===1||visible===9||Math.abs(x)<6)
      cab.visible=z>32;cab.position.y=p.levelY;const seal=lift?.seal??0
@@ -607,8 +620,8 @@ export function interior(scene,screens){
          o.visible=t>=0&&t<2.1
          if(o.visible){o.position.y=3.78-t*.98;o.scale.set(2+t,3+t,1);o.material.opacity=Math.sin(t*PI/2.1)*.69}
        })
-       coil.color.set(s.heat>=85?0xff6c35:s.hp.drive<50?0xffb254:0x99e9a9).multiplyScalar(.69+.15*Math.sin(s.t*4)+s.speedNow*.003)
-       coolant.color.set(s.cooling?0xb4ffa0:0x5d9cb4)
+       coil.color.set(s.heat>=85?0xff6c35:s.hp.drive<50?0xffb254:0x7fe3f2).multiplyScalar(.69+.15*Math.sin(s.t*4)+s.speedNow*.003)
+       coolant.color.set(s.cooling?0x9ff2ff:0x4f93b4)
        rotors.forEach((g,j)=>g.rotation.y+=dt*(j===1?-1:1)*(.16+s.speedNow*.009)*s.hp.drive/100)
      }
      pier.visible=!!p.docked
@@ -627,7 +640,7 @@ export function interior(scene,screens){
 }
 
 function populate(levels){
- const uniforms=[0x364437,0x6f8f6b,0x2d3330,0x948970,0x454d42].map(c=>cloth(c))
+ const uniforms=[0x1c2c44,0x3f5f84,0x9fadbb,0x2c3641,0x2b4a6c].map(c=>cloth(c))
  const assignment=[1,3,7,4,2,5,6,2,7,4,1,0,5,6,3,1,5,4,1,6,0,3,5]
  let walkers=[],all=[]
  function member(d,x,z,i,path=null,rot=0){
@@ -659,7 +672,7 @@ function populate(levels){
    pipe(chest,gold,[.07,.36,.12],[.142,.36,.095],.009)
    const head=group(body,0,1.54,.01)
    portrait(head,id)
-   const division=[gold,ice,white,amber,glowLine][i%5]
+   const division=[white,ice,trim,ice,white][i%5]
    tailoring(chest,arms,division,i)
    for(let side of [-1,1]){
      let leg=group(body,side*.089,.89,0),shin=group(leg,0,-.426,0)

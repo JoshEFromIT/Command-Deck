@@ -1,5 +1,6 @@
-import {T,group,mesh,paint,lit,finish,box,oval,pipe,cyl,ring,halo,ivory,ice,amber,ink,gold,silver,red,white,rim,PI,tau,bake,rng} from './art.js'
+import {T,group,mesh,paint,lit,finish,box,oval,pipe,cyl,ring,halo,ivory,ice,trim,ink,gold,silver,red,white,rim,PI,tau,bake,rng} from './art.js'
 import {clamp} from './ship.js'
+import {hardpoints} from './hullform.js'
 export const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
 export const portTrip=t=>t==='dock'||t==='undock'
 export const entryTrip=t=>['land','launch','cruise','return','climb'].includes(t)
@@ -11,8 +12,10 @@ export function dockingState(p){
  const dx=67*(1-close),dz=108*(1-smooth(stage/.61)),dy=9*(1-close)
  return {stage,close,extend,dx,dz,dy,gap:Math.hypot(3.8*(1-extend)+dx,dz,dy)}
 }
+// Distance from the airlock collar to the centre of the station's rotor.
+const reach=34.73,[lockX,lockY,lockZ]=hardpoints.dock
 export function harbor(scene,hull){
- const port=group(scene),rotor=group(port),core=group(port),coupling=group(port),socket=group(hull,9.12,.62,-4.12),rand=rng(7934)
+ const port=group(scene),rotor=group(port),core=group(port),coupling=group(port),socket=group(hull,lockX-.16,lockY,lockZ),rand=rng(7934)
  socket.rotation.z=-PI/2
  cyl(socket,ink,0,.03,0,.66,.95,.35)
  cyl(socket,ivory,0,.2,0,.62,.62,.16)
@@ -57,7 +60,7 @@ export function harbor(scene,hull){
    const a=tau*j/4
    const rail=group(core);rail.rotation.y=a
    pipe(rail,ivory,[0,-6,4.1],[0,-27,2.4],.47,.26)
-   pipe(rail,amber,[0,-7,4.56],[0,-27,2.77],.106,.083)
+   pipe(rail,trim,[0,-7,4.56],[0,-27,2.77],.106,.083)
    box(rail,ink,0,-30.3,1.69,.48,3.2,.5)
    box(rail,ice,0,-31.91,1.69,.37,.1,.33)
  }
@@ -77,7 +80,7 @@ export function harbor(scene,hull){
      cyl(q,ivory,0,-2.79,18,1.56,1.69,.65,24)
    }
    box(q,silver,0,0,17.26,.6,1,6.89)
-   box(q,amber,0,0,20.54,1.51,1.62,1.03)
+   box(q,trim,0,0,20.54,1.51,1.62,1.03)
    if(j%2){
      box(q,ink,0,0,22.5,.27,.36,4.66)
      for(let k of [-1,1]){
@@ -106,13 +109,9 @@ export function harbor(scene,hull){
    port.visible=active
    if(!active)return
    let {stage,extend,dx,dy,dz}=dockingState(p)
-   const near=43.85+dx
-   port.position.set(near,dy+.62,-4.12-dz)
-   if(!p.out){
-     port.position.z+=25
-     port.position.x+=47
-     port.position.y+=p.levelY
-   }
+   port.position.set(lockX+reach+dx,dy+lockY,lockZ-dz)
+   // Seen from indoors, Haven stands off the atrium windows on deck 01.
+   if(!p.out)port.position.set(90.85+dx,dy+.62+p.levelY,20.88-dz)
    rotor.rotation.y=s.t*.042
    coupling.position.x=-30.45
    coupling.scale.y=.8+3.18*extend

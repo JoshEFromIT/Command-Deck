@@ -1,4 +1,4 @@
-import {T,PI,tau,group,mesh,oval,lit,paint,finish,rng,pipe,box,ink,rim,silver,amber,ivory} from './art.js'
+import {T,PI,tau,group,mesh,oval,lit,paint,finish,rng,pipe,box,ink,rim,silver,trim,ivory} from './art.js'
 
 // Each face uses separate camera landmarks and a curved, indexed mesh. Back,
  // temples, ears and hair are fully three dimensional from all directions.
