@@ -24,11 +24,14 @@ try{
  page.on('response',r=>{if(r.status()>399&&!r.url().endsWith('favicon.ico'))faults.push(r.status()+' '+r.url())})
  await page.goto('http://127.0.0.1:'+server.address().port+base)
  await page.waitForFunction(()=>document.getElementById('load').hidden,null,{timeout:120000})
- const press=async key=>{await page.keyboard.press(key);await page.waitForTimeout(1300);assert.deepEqual(faults,[],'after pressing '+key)}
- const body=name=>page.evaluate(name=>document.body.dataset[name],name)
+ // A machine without a graphics card may need seconds for one picture, so wait for pictures and not for the clock.
+ const drawn=n=>page.evaluate(n=>new Promise(done=>{const next=()=>n--?requestAnimationFrame(next):done();next()}),n)
+ const press=async key=>{await page.keyboard.press(key);await drawn(2);await page.waitForTimeout(250);assert.deepEqual(faults,[],'after pressing '+key)}
+ const becomes=async(name,now)=>{await page.waitForFunction(([name,now])=>document.body.dataset[name]===now,[name,now],{timeout:60000}).catch(()=>{});assert.equal(await page.evaluate(name=>document.body.dataset[name],name),now)}
+ const wheel=state=>page.waitForSelector('#wheel',{state,timeout:60000})
  // Bridge, every display setting, the orders wheel, on foot, map, back to the chair, settings, exterior.
- await press('v');for(const now of ['clear','full','quiet']){await press('i');assert.equal(await body('display'),now)}
- await press('Tab');assert.ok(await page.isVisible('#wheel'),'Tab opens the orders wheel');await press('r');await press('Tab');assert.ok(!await page.isVisible('#wheel'))
- await press('b');assert.equal(await body('now'),'foot');for(const key of ['m','m','Escape','Escape','v'])await press(key)
+ await press('v');for(const now of ['clear','full','quiet']){await press('i');await becomes('display',now)}
+ await press('Tab');await wheel('visible');await press('r');await press('Tab');await wheel('hidden')
+ await press('b');await becomes('now','foot');for(const key of ['m','m','Escape','Escape','v'])await press(key)
  console.log('The game starts, draws and answers in a browser')
 }finally{await browser.close();server.close()}
