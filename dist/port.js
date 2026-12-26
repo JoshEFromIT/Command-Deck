@@ -1,7 +1,7 @@
 // Pad 07 and the ground of its port: a landing deck in the lagoon, a causeway to the quay, and what
 // lies about on the quay. The buildings there belong to the city's plan (capital.js), so they are
 // drawn, hit and brought down like all the others.
-import {T,PI,tau,group,mesh,box,cyl,ring,pipe,oval,rng,paint,ice,ivory,ink,rim,silver,trim,lit,finish} from './art.js'
+import {T,PI,tau,group,mesh,box,cyl,ring,pipe,rng,paint,ice,ivory,ink,rim,silver,trim,lit,finish} from './art.js'
 import {surface,battered} from './masonry.js'
 import {port as plan,degree as rad} from './capital.js'
 const {sin,cos}=Math

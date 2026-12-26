@@ -1,6 +1,6 @@
 // The ship's joinery: viewports, pocket doors, control plates, service hatches and lockers.
 // Detail is let into a surface rather than stuck on it, which is what makes it look built.
-import {T,V,PI,group,mesh,box,rounded,creased,cyl,ring,pipe,panel,sign,lit,paint,molded,ivory,ink,rim,trim,silver,ice} from './art.js'
+import {T,PI,group,mesh,box,rounded,creased,cyl,ring,pipe,panel,sign,lit,paint,molded,ivory,ink,rim,trim,silver} from './art.js'
 import {doorM,mapped} from './materials.js'
 import {coat} from './livery.js'
 

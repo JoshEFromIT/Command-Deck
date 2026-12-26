@@ -1,5 +1,5 @@
 import {stars} from './stars.js'
-import {T,V,group,rng,paint,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,red,blue,gold,ice,white,ivory,ink,rim,trim,black,silver,bake,PI,tau} from './art.js'
+import {T,V,group,rng,lit,mesh,oval,box,cyl,ring,halo,ice,ivory,ink,rim,trim,bake,PI,tau} from './art.js'
 const rand=rng(9924)
 export const home=V(-.825,.403,-.51).normalize()
 export function universe(scene){

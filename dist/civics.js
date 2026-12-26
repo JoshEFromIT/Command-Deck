@@ -1,11 +1,10 @@
 // What stands in the districts of Concord and nowhere on the ship: the light models of the city
 // and the stars, the yard's arms and the hull they are building, the great telescope, market
 // stalls. Same form as outfit.js: one builder per kind of thing, drawn at the origin.
-import {T,V,PI,tau,group,mesh,box,rounded,cyl,ring,pipe,oval,panel,halo,lit,finish,paint,ivory,ink,rim,trim,silver,ice,gold,sign,bake,rng} from './art.js'
-import {furnish} from './dress.js'
+import {T,V,PI,tau,group,mesh,box,rounded,cyl,ring,pipe,oval,panel,halo,lit,finish,paint,ivory,ink,rim,silver,sign,bake,rng} from './art.js'
 import {cloth,serviceDeck} from './materials.js'
 import {walnut,pearl,ash,gloss,glowLine,lightStrip,shadow,shadowMat} from './joinery.js'
-import {lathe,curve,screenOn,rubber,brass,steel,warm,glass,gravel,tan} from './props.js'
+import {lathe,curve,screenOn,rubber,brass,steel,warm,gravel,tan} from './props.js'
 import {meadow,bed} from './flora.js'
 import {dress} from './gallery.js'
 import {hoops,discs,hoop,core,gate,R,plots,frameOf,add,berth} from './concord.js'

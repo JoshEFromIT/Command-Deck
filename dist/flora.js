@@ -1,5 +1,5 @@
 // Living things and water: trees grown from a seed, lawns, planting and pools you can see into.
-import {T,V,PI,tau,group,mesh,tile,finish,rng,screenColor} from './art.js'
+import {T,V,PI,tau,group,mesh,tile,finish,rng} from './art.js'
 const breeze={value:0}
 export const air=t=>{breeze.value=t}
 

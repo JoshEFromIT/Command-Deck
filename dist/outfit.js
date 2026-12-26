@@ -1,10 +1,9 @@
 // What stands on the larger decks. One builder per kind of thing; the plan says where each goes.
 // A builder draws at the origin with its front toward +z, except seats and desks, which face -z.
-import {T,V,PI,tau,group,mesh,box,rounded,cyl,ring,pipe,oval,panel,halo,lit,finish,molded,ivory,ink,rim,trim,silver,ice,gold,red,creased,sign,bake,rng} from './art.js'
+import {T,V,PI,tau,group,mesh,box,rounded,cyl,ring,pipe,oval,panel,halo,lit,finish,ivory,ink,rim,trim,silver,gold,red,creased,sign,bake,rng} from './art.js'
 import {furnish,potted} from './dress.js'
-import {upholsteryM,serviceDeck,cloth,hide,mapped,bulkhead} from './materials.js'
-import {seat,desk,consoleBody,bottle,walnut,pearl,alloy,ash,gloss,glowLine,lightStrip,shadow,shadowMat,blanket,sheet} from './joinery.js'
-import {coat} from './livery.js'
+import {serviceDeck,cloth} from './materials.js'
+import {seat,desk,bottle,walnut,pearl,ash,gloss,glowLine,lightStrip,shadow,shadowMat,blanket,sheet} from './joinery.js'
 import {build,glassPane,stone,springing} from './shells.js'
 import {tree,meadow,bed,water,soil,air} from './flora.js'
 import {rooms,deckOf,footprint,rise,FIRST,ashore} from './floors.js'

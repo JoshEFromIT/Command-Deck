@@ -1,6 +1,6 @@
 // Draws a battle: the attacking ships and everything in flight. Models are built the first time
 // they are needed and then reused, so no battle allocates while it is being fought.
-import {T,V,PI,tau,group,rng,lit,finish,mesh,box,cyl,ring,oval,halo,bake,screenColor} from './art.js'
+import {T,V,PI,tau,group,rng,lit,finish,mesh,box,cyl,ring,halo,bake,screenColor} from './art.js'
 import {sweep} from './skin.js'
 import {plated} from './plating.js'
 import {kestrel} from './kestrel.js'

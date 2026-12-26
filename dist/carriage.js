@@ -1,6 +1,6 @@
 // The transit car that runs between the districts of Concord, and the column of light of the
 // transfer pad. You sit in the car while the city goes by; see transit.js for the line it takes.
-import {T,PI,tau,group,mesh,box,paint,rounded,pipe,ring,cyl,lit,ivory,ink,rim,trim,silver,bake,rng} from './art.js'
+import {T,PI,tau,group,mesh,box,paint,rounded,pipe,lit,ivory,ink,rim,silver,bake,rng} from './art.js'
 import {upholsteryM,serviceDeck} from './materials.js'
 import {pearl,gloss,glowLine} from './joinery.js'
 import {glassPane} from './shells.js'

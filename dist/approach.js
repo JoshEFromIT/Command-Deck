@@ -1,4 +1,4 @@
-import {group,T,V,oval,halo,mesh,paint,rng,lit,PI,tau} from './art.js'
+import {group,T,halo,mesh,paint,rng,lit,PI,tau} from './art.js'
 import {clamp} from './ship.js'
 import {smooth,entryTrip,portTrip,dockingState} from './harbor.js'
 import {smooth5,orbitHeight,skyState} from './motion.js'

@@ -1,7 +1,7 @@
 // Deck 1 forward: the bridge. The captain sits at the centre with helm and operations ahead,
 // a curved viewer fills the bow, and duty stations line both sides behind lit rails.
 // Dark, polished structure carries white ribs; the light is drawn as lines.
-import {T,V,PI,group,mesh,box,rounded,creased,cyl,ring,pipe,panel,sign,lit,finish,molded,ivory,rim,trim,silver} from './art.js'
+import {T,V,PI,group,mesh,box,rounded,creased,cyl,ring,pipe,panel,lit,finish,molded,trim,silver} from './art.js'
 import {hide,floorM,headliner} from './materials.js'
 import {coat} from './livery.js'
 import {viewer,wireShip} from './viewer.js'

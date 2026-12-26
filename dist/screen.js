@@ -7,7 +7,7 @@ import {prompt} from './prompts.js'
 import {icon} from './icons.js'
 import {planCard} from './hullplan.js'
 import {flightInfo} from './approach.js'
-import {following,trouble} from './trouble.js'
+import {following} from './trouble.js'
 import {battleSpool} from './battle.js'
 import {installBoard,drawBoard} from './board.js'
 

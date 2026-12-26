@@ -1,4 +1,4 @@
-import {T,V,group,rng,lit,finish,mesh,oval,box,cyl,ring,halo,silver,rim,ink,bake,PI,tau,screenColor} from './art.js'
+import {T,V,group,rng,lit,finish,oval,box,cyl,ring,halo,silver,rim,bake,PI,tau,screenColor} from './art.js'
 import {sweep} from './skin.js'
 
 // Kestrel heavy interceptor, facing +Z. Weapon origins are defined in the

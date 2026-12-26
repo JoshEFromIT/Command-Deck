@@ -1,5 +1,5 @@
 import {openings,torn} from './rooms.js'
-import {T,V,group,box,oval,cyl,ring,pipe,halo,sign,mesh,panel,lit,finish,paint,rim,ink,white,ice,gold,trim,silver,ivory,PI,bake,screenColor} from './art.js'
+import {T,V,group,box,cyl,ring,pipe,halo,sign,panel,lit,finish,rim,ink,ice,gold,trim,silver,ivory,PI,bake,screenColor} from './art.js'
 import {clamp,room,sites,systems} from './ship.js'
 import {points,plan,FIRST} from './floors.js'
 const local=[

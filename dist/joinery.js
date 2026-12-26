@@ -1,9 +1,9 @@
 // The ship's joinery: seats, consoles, floors, walls and frames that every deck is built from.
 import {potted,furnish} from './dress.js'
-import {veneer,upholsteryM,serviceDeck,mapped,bulkhead,headliner,floorM,cloth,pile} from './materials.js'
+import {veneer,upholsteryM,mapped,bulkhead,headliner,floorM,cloth,pile} from './materials.js'
 import {viewport} from './fittings.js'
 import {coat} from './livery.js'
-import {T,PI,V,group,paint,lit,finish,molded,mesh,box,cyl,pipe,ice,ivory,ink,rim,trim,silver,rounded,creased,panel} from './art.js'
+import {T,PI,V,group,paint,lit,finish,molded,mesh,box,cyl,pipe,ice,ink,rim,trim,silver,rounded,creased,panel} from './art.js'
 export const upholstery=upholsteryM,pearl=coat(molded(0xffffff,.36),0x6d7985,0xc4ced8),alloy=silver,ash=coat(molded(0xffffff,.55),0x4c5762,0x8d99a6),blanket=pile(0x51677d,3),sheet=cloth(0xc9d3dc,2.5)
 
 export const deckSurface=floorM

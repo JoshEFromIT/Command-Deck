@@ -1,6 +1,6 @@
 // The planet's surface: sky, ground, sea and the places people have built on it.
 // Heights come from world.js, so the mesh and the flight model can never disagree.
-import {paint,panel,tile,T,PI,tau,V,group,rng,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,trim,bake,screenColor} from './art.js'
+import {paint,panel,tile,T,PI,tau,V,group,rng,lit,mesh,oval,box,cyl,ring,pipe,halo,ice,ivory,ink,rim,silver,trim,bake,screenColor} from './art.js'
 import {terrain,elevation,relief,ground as floorAt,sites,reach,horizon} from './world.js'
 import {bend,level,falls,heaven,heavens,sunward,skyShare} from './air.js'
 import {grove,wild,woodland} from './woods.js'
@@ -9,7 +9,7 @@ import {toTown,outline,bed} from './capital.js'
 import {downtown} from './downtown.js'
 import {shared as town,daylight} from './masonry.js'
 import {scarred} from './scars.js'
-import {sea,crushDepth} from './aero.js'
+import {sea} from './aero.js'
 
 const noise=`
 float hash2(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}

@@ -1,4 +1,4 @@
-import {T,V,PI,tau,group,box,pipe,cyl,halo,paint,sign,ice,silver,ink,rim,trim,gold,red,bake,rng} from './art.js'
+import {T,V,PI,group,box,pipe,halo,sign,ice,silver,ink,rim,trim,gold,red,bake,rng} from './art.js'
 import {sites,systems,clamp,room} from './ship.js'
 import {openings,opening,torn,housing} from './rooms.js'
 import {cut,wear,wound,wreckage,closure,flame,film,LIMIT} from './rupture.js'

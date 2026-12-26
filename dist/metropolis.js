@@ -1,8 +1,8 @@
 // Concord as built: the glass, the great hoops, the gate, the docks and everything that moves.
 // The plan is in concord.js and the surfaces are in facade.js; this file only makes shapes.
 // It is loaded the first time a voyage comes near the station.
-import {T,V,PI,tau,finish,rng,lit} from './art.js'
-import {R,hoop,gate,core,discs,hoops,pier,berth,frameOf,add,unit,gardens,built,sunward} from './concord.js'
+import {T,V,PI,tau,rng,lit} from './art.js'
+import {R,hoop,gate,core,discs,hoops,pier,berth,frameOf,add,unit,built,sunward} from './concord.js'
 import {hall} from './districts.js'
 import {city,civic,canopy,curtain,tube,lamps} from './facade.js'
 import {skyline} from './skyline.js'

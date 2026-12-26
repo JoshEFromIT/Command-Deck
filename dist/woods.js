@@ -1,7 +1,7 @@
 // Woodland over the hills. A disc of cells rides along with the ship and the graphics card does
 // the planting: each cell looks up its own ground in the survey and decides whether a tree
 // stands there, how tall, and of which kind. Nothing is stored, however far the ship flies.
-import {T,V,rng,tau} from './art.js'
+import {T,rng} from './art.js'
 import {terrain,reach,cells,sites} from './world.js'
 import {bend,skyShare} from './air.js'
 import {shapes} from './capital.js'

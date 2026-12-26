@@ -1,7 +1,6 @@
 // The transit lines of Concord: how a car gets from one district to another without going
 // through a building. Pure arithmetic in the city's own frame, so the route can be tested.
 import {core,discs,pier,berth,add,dot,unit,cross} from './concord.js'
-import {districts} from './districts.js'
 const {hypot,min,max}=Math,smooth=x=>{x=min(1,max(0,x));return x*x*(3-2*x)}
 export const harbourStop={name:'Meridian · Berth 07',note:'Back aboard through the airlock',site:{at:[4,-10,166],up:[0,1,0],look:[0,0,1]}}
 const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k)

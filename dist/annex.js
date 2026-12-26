@@ -1,5 +1,5 @@
-import {T,PI,tau,V,group,paint,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,red,blue,gold,ice,white,ivory,ink,rim,trim,silver,bake,rounded,sign,panel,rng} from './art.js'
-import {clamp,decks,places} from './ship.js'
+import {T,PI,tau,group,lit,finish,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,bake,rounded,sign,rng} from './art.js'
+import {clamp,decks} from './ship.js'
 const glass=finish(0x0c2f4b,.59,.13)
 const violet=lit(0xc5aeff)
 const sand=finish(0xe7af6c,.44,.47)

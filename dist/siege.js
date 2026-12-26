@@ -2,7 +2,7 @@
 // this draws it: it moves falling floors, throws smoke, dust and chunks, lays craters and heaps,
 // and keeps a list of sounds that arrive when they would have travelled this far.
 import {T,V,group,mesh,halo,lit,cyl,ink,silver} from './art.js'
-import {plan,turn as heading,toTown,without,within,avenue,storey} from './capital.js'
+import {plan,turn as heading,toTown,without,avenue} from './capital.js'
 import {ruins,occupy,step,fires,harmOf,fallingOf,pose,craters,crater,blast} from './ruin.js'
 import {matrixOf,lookOf} from './downtown.js'
 import {view,marks,shared} from './masonry.js'

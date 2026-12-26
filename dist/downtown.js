@@ -4,7 +4,7 @@
 // falls off is drawn by the same material with the cut turned round.
 import {T,group} from './art.js'
 import {forms,block,slab,round} from './skyline.js'
-import {plan,shapes,shapesOf,dry,level,bed,bounds,bridges,channel,turn as heading,toWorld,standing,dice} from './capital.js'
+import {plan,shapes,shapesOf,dry,level,bed,bounds,bridges,channel,turn as heading,toWorld,standing} from './capital.js'
 import {walls,broken,carved,sliced,paving,fitting,shared,picture,view,marks,daylight} from './masonry.js'
 import {bend} from './air.js'
 import {traffic,flow} from './traffic.js'

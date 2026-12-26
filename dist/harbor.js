@@ -1,4 +1,4 @@
-import {T,group,mesh,paint,lit,finish,box,oval,pipe,cyl,ring,halo,ivory,ice,trim,ink,gold,silver,red,white,rim,PI,tau,bake,rng} from './art.js'
+import {T,group,mesh,paint,lit,finish,box,pipe,cyl,ring,halo,ivory,ice,trim,ink,gold,silver,red,rim,PI,tau,bake,rng} from './art.js'
 import {clamp} from './ship.js'
 import {hardpoints} from './hullform.js'
 export const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}

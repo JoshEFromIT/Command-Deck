@@ -1,4 +1,4 @@
-import {T,V,PI,tau,group,box,mesh,halo,paint,finish,rng} from './art.js'
+import {T,V,PI,tau,group,mesh,halo,paint,finish,rng} from './art.js'
 import {clamp} from './ship.js'
 import {dangling,flame} from './rupture.js'
 import {volume,sectionOf,HEIGHT} from './rooms.js'
