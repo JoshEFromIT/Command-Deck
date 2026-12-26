@@ -148,8 +148,8 @@ export function shipAudio(p){
       break
     case 'alarm':
       // Three blasts, then a gap so orders can be heard.
-      if(sample('klaxon',p.out?.34:.46)){nextAlarm=now+6.6;break}
-      for(let j=0;j<3;j++){tone(96,387,.74,.12,'sawtooth',j*1.12,.08);tone(192,774,.72,.05,'square',j*1.12,.08)}
+      if(sample('klaxon',p.out?.4:.56)){nextAlarm=now+7.2;break}
+      for(let j=0;j<3;j++){tone(52,180,.94,.14,'sawtooth',j*1.36,.08);tone(104,360,.92,.06,'square',j*1.36,.08)}
       nextAlarm=now+6;break
     case 'oxygen':
       for(let i=0;i<3;i++)tone(900,862,.173,.107,'sine',.23*i,.022)
@@ -157,7 +157,7 @@ export function shipAudio(p){
       nextAlarm=now+3.3;break
     case 'hull':
       // The hull is going: the same horn, lower and with less rest between.
-      if(sample('klaxon',p.out?.36:.5,.8)){nextAlarm=now+5.6;break}
+      if(sample('klaxon',p.out?.42:.6,.82)){nextAlarm=now+6.2;break}
       tone(230,127,.64,.18,'triangle',0,.065);tone(210,109,.77,.125,'triangle',.46,.061)
       nextAlarm=now+3.4;break
     case 'warn':
