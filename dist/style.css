@@ -235,7 +235,7 @@ nav #torpedo.loading:after{content:"";position:absolute;bottom:0;left:0;height:3
 @media(max-height:480px) and (min-width:590px){.pilot #event{bottom:calc(var(--bt) + min(15vw,23.8vh) + 92px)}.pilot #throttle{bottom:var(--bt)}.battle #hostile{top:calc(var(--y) + 44px);padding:4px 6px}.battle #hostile small{display:none}.pilot.battle #hostile{display:none}}
 
 .roster{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-#content .portrait{display:block;flex-shrink:0;width:60px;height:67px;margin:0;background-image:url('./officers.png');background-size:400% 200%;border-radius:8px;background-color:#506378}
+#content .portrait{display:block;flex-shrink:0;width:60px;height:67px;margin:0;background-image:url('./officers.webp');background-size:400% 200%;border-radius:8px;background-color:#506378}
 #content .roster button{padding:6px;min-width:0;gap:11px}
 .roster em{display:block;font-size:12px;font-weight:500;color:#466477;font-style:normal;margin-top:3px}
 .officer{display:flex;gap:18px;align-items:center;padding:8px 0 18px}

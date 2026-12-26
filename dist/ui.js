@@ -1,5 +1,5 @@
 import {dispatch} from './missions.js'
-import {roster} from './faces.js'
+import {roster} from './crew.js'
 import {distance} from './passage.js'
 import {flightInfo} from './approach.js'
 import {systems,places,decks,room,entries,sites,limit} from './ship.js'

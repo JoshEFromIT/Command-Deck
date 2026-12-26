@@ -1,14 +1,164 @@
-import {T,V,mesh,oval,pipe,finish,ink,ivory,silver,gold,trim,box,PI,tau} from './art.js'
-export function tailoring(chest,arms,division,i){
- pipe(chest,division,[-.15,.456,-.085],[.15,.456,-.085],.011)
- for(let j of [-1,1]){
-   pipe(chest,division,[.056*j,.526,.06],[.156*j,.455,.092],.011)
-   pipe(chest,division,[.056*j,.526,-.06],[.156*j,.455,-.092],.011)
+// The ship's company. Bodies are scanned people with motion-captured movement (see credits.txt).
+// Paths and posts are plain data, so routes and doors work before any model has loaded.
+import {T,V,PI,group,rng} from './art.js'
+import {GLTFLoader} from './assets/loader.js'
+import {clamp,room} from './ship.js'
+
+export const roster=[
+ ['Elias Vale','Chief engineer','Engines','drive',6],
+ ['Nia Okafor','Flight director','Navigation','nav',0],
+ ['Mara Ellis','Medical officer','Life support','air',4],
+ ['Arun Desai','Weapons officer','Weapons','guns',16],
+ ['Hana Park','Science officer','Survey','science',14],
+ ['Jon Bell','Chief of security','Shield grid','field',16],
+ ['Freya Byrne','Hangar chief','Shuttles','bay',15],
+ ['Mateo Cruz','First officer','Hull','hull',0]
+]
+const women=new Set([1,2,4,6])
+const strideSpeed={walk:1.34,run:2.36}      // metres per second the clips were captured at
+const walkClip=speed=>speed>1.8?'run':'walk'
+
+// Where everyone is. A post has a clip and a heading; a round has waypoints.
+export const posts=[
+ // deck, x, z, officer, {clip, yaw} or {round}
+ [0,-3.65,21,1,{clip:'desk',yaw:PI-.39}],
+ [0,3.62,21,3,{clip:'desk',yaw:PI+.38}],
+ [0,5.4,25.21,7,{clip:'work',yaw:PI-.6}],
+ [0,-5.49,25.25,4,{clip:'work',yaw:PI+.65}],
+ [0,-1,27,2,{round:[[-2,28],[-4.6,28.86],[-2,28.26],[-1,27],[-1,22.5],[.99,22.5],[1.4,28],[.58,31.5],[.58,35],[-.6,35],[-.6,31.4],[-1,28]]}],
+ [0,4.55,18,5,{round:[[1.35,18],[-5.9,18],[-7,19],[-5.9,18],[4.55,18]]}],
+ [1,1,11,6,{round:[[.82,15],[6,15],[8.75,15],[5,15],[.81,15],[.81,31],[6.4,31],[10.8,31],[.8,31],[.81,11]]}],
+ [1,-.71,33,2,{round:[[-.7,31],[-9,31],[-4.5,31],[-.71,31],[-.71,9],[-.71,36]]}],
+ [1,11,15,7,{round:[[13,15],[10,15],[8,14],[8,16],[10,15]]}],
+ [1,8.8,27,4,{round:[[9.22,27],[9.22,35],[9.22,31],[12,31],[9.22,31]]}],
+ [1,-9,29,1,{round:[[-9,25],[-9,34],[-9,31],[-13,31],[-9,31]]}],
+ [2,1,27,0,{round:[[4.71,25],[6.47,21],[4,15],[0,14.53],[-4,15],[-6.49,21],[-4.9,25],[1,27],[.71,35],[.72,27]]}],
+ [2,-3.56,24.45,5,{clip:'work',yaw:PI-.35}],
+ [2,3.92,24.92,6,{clip:'work',yaw:PI+.42}],
+ [0,30.4,37.77,3,{clip:'idle',yaw:-1.68}],
+ [0,24,32,1,{round:[[23,35],[25,38],[29,38],[29,32],[24,32]]}],
+ [0,23.5,36,5,{round:[[23.6,39],[23.6,32],[28,32],[23.5,32]]}]
+]
+const spine=[[.7,28],[1.94,24.4],[2.24,14.5],[-2.24,14.5],[-2.24,25],[-.7,28],[-.7,37],[.7,37]]
+const aisle=[[8.23,25],[8.23,14],[8.23,20]]
+for(const [deck,a,b] of [[3,4,1],[4,6,0],[5,3,5]]){
+ posts.push([deck,1,34,a,{round:spine}],[deck,8.23,16.3,b,{round:aisle}])
+}
+
+const loader=new GLTFLoader(),files=new Map()
+const fetchOnce=path=>files.get(path)??files.set(path,loader.loadAsync('assets/crew/'+path+'.glb')).get(path)
+
+// SkinnedMesh.clone keeps the original skeleton. Each copy needs its own bones to move alone.
+function cloneRig(source){
+ const copy=source.clone(true),twin=new Map(),from=[],to=[]
+ source.traverse(o=>from.push(o));copy.traverse(o=>to.push(o))
+ from.forEach((o,i)=>twin.set(o,to[i]))
+ to.forEach((o,i)=>{if(o.isSkinnedMesh)o.bind(new T.Skeleton(from[i].skeleton.bones.map(b=>twin.get(b)),from[i].skeleton.boneInverses),from[i].bindMatrix)})
+ return copy
+}
+// The clips were captured on one skeleton. Scale the hip height so other people's feet stay down.
+function fitted(clip,ratio){
+ const copy=clip.clone()
+ for(const t of copy.tracks)if(t.name.endsWith('.position'))t.values=t.values.map(v=>v*ratio)
+ return copy
+}
+
+class Actor{
+ constructor(level,[d,x,z,id,{clip='idle',yaw=0,round=null}],random){
+   Object.assign(this,{d,id,path:round,rest:clip,i:0,wait:0,pace:0,turn:0,nod:0,adrift:0,name:roster[id][0],home:[x,z,yaw]})
+   this.g=group(level,x,0,z);this.g.rotation.y=yaw
+   this.g.scale.setScalar(.985+random()*.03)
+   this.offset=random()*9
+   Promise.all([fetchOnce('crew-'+id),fetchOnce('moves-'+(women.has(id)?'f':'m'))]).then(([body,moves])=>this.dress(body.scene,moves)).catch(e=>console.warn('Crew model unavailable',e.message))
  }
- pipe(chest,ink,[0,.07,.113],[0,.51,.101],.005)
- pipe(chest,silver,[0,.174,.119],[0,.42,.139],.002)
- box(chest,trim,0,.043,.131,.062,.044,.01)
- box(chest,ink,-.074,.374,.123,.079,.05,.018)
- box(chest,silver,-.074,.382,.135,.062,.012,.005)
- for(let j=0;j<=i%3;j++)box(chest,division,-.094+.016*j,.362,.134,.009,.01,.004)
+ dress(scene,moves){
+   const body=cloneRig(scene);body.scale.setScalar(.01)
+   body.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.material.envMapIntensity=.6}})
+   const hip=o=>o.getObjectByName('Bip01').position.y||1
+   const ratio=hip(scene)/hip(moves.scene)
+   this.mixer=new T.AnimationMixer(body);this.clips={}
+   for(const c of moves.animations)this.clips[c.name]=this.mixer.clipAction(fitted(c,ratio))
+   this.bones=Object.fromEntries(['Neck','Head','Spine1','L_UpperArm','R_UpperArm','L_Thigh','R_Thigh','L_Calf','R_Calf'].map(n=>[n,body.getObjectByName('Bip01_'+n)]))
+   this.g.add(body);this.body=body
+   this.play(this.rest,0);this.mixer.update(this.offset)
+ }
+ play(name,fade=.32){
+   const next=this.clips[name];if(this.now===next)return
+   next.reset().setEffectiveWeight(1).play()
+   if(this.now&&fade)next.crossFadeFrom(this.now,fade,false);else this.now?.stop()
+   this.now=next
+ }
+ // Move along the round. Returns the speed reached this frame.
+ walk(dt,s,prox,near){
+   const at=this.g.position,[px,pz]=this.path[this.i],dx=px-at.x,dz=pz-at.z,r=Math.hypot(dx,dz)
+   if(near&&prox<1.66&&!s.alert){this.wait=.23;return 0}
+   if(this.wait>0){this.wait-=dt;return 0}
+   if(r<.08){this.i=(this.i+1)%this.path.length;if(this.i%3===0&&!s.alert)this.wait=1.5+3*((this.offset*7+this.i*.37)%1);return 0}
+   const speed=(s.alert?2.3:1.18)*(1-.49*s.hit*s.energy),step=Math.min(speed*dt,r)
+   const swing=Math.atan2(dx,dz)-this.g.rotation.y
+   this.g.rotation.y+=Math.atan2(Math.sin(swing),Math.cos(swing))*-Math.expm1(-dt*7)
+   at.x+=dx/r*step;at.z+=dz/r*step
+   return speed
+ }
+ // Turn the head toward the captain, and brace the body when the ship is hit.
+ pose(dt,watch,turn,brace,t){
+   const k=-Math.expm1(-dt*5),{Neck,Head,Spine1}=this.bones
+   this.turn+=((watch?clamp(turn,-1.1,1.1):0)-this.turn)*k
+   // Bip bones point along X, so a yaw is a rotation about their local X axis.
+   Neck.rotateX(-this.turn*.4);Head.rotateX(-this.turn*.55)
+   if(brace>.01)Spine1.rotateZ(brace*(.24+.06*Math.sin(t*31)))
+ }
+ // Weightless and pulled along: arms and legs trail and grasp.
+ flail(t){
+   const b=this.bones,k=Math.min(1,this.adrift*3),w=t*7+this.offset
+   b.L_UpperArm.rotateY(k*(.9+.5*Math.sin(w)));b.R_UpperArm.rotateY(-k*(.9+.5*Math.cos(w*1.1)))
+   b.L_Thigh.rotateZ(k*(.5+.45*Math.sin(w*.8)));b.R_Thigh.rotateZ(k*(.2-.5*Math.sin(w*.9)))
+   b.L_Calf.rotateZ(-k*(.6+.3*Math.cos(w)));b.R_Calf.rotateZ(-k*(.7+.3*Math.sin(w)))
+ }
+ update(dt,s,p,deck){
+   const at=this.g.position,dx=p.x-at.x,dz=p.z-at.z,prox=Math.hypot(dx,dz)
+   if(this.lost){this.g.visible=false;return}
+   this.g.visible=prox>.42||this.adrift>0
+   let speed=0,near=false,turn=0
+   if(!this.adrift){
+     near=prox<3.5&&p.walk&&room(p.x,p.z,deck)===room(at.x,at.z,deck)
+     const face=Math.atan2(dx,dz)-this.g.rotation.y
+     turn=Math.atan2(Math.sin(face),Math.cos(face))
+     if(this.path)speed=this.walk(dt,s,prox,near&&Math.abs(turn)<1.6)
+   }
+   if(!this.mixer)return
+   const talking=p.menu==='officer'&&p.officer===this.id&&prox<4.5
+   const name=this.adrift?'idle':speed>.05?walkClip(speed):talking?'talk':this.path?(near?'listen':'look'):s.alert&&this.rest==='idle'?'look':this.rest
+   this.play(name)
+   if(strideSpeed[name])this.now.timeScale=speed/strideSpeed[name]
+   this.mixer.update(dt)
+   if(this.adrift)this.flail(s.t)
+   else this.pose(dt,near&&Math.abs(turn)<2.3,turn,s.hit*s.energy,s.t)
+ }
+}
+
+export function populate(levels){
+ const random=rng(135),all=posts.map(post=>new Actor(levels[post[0]],post,random))
+ const walkers=all.filter(a=>a.path)
+ return {all,walkers,closest(p,camera){
+   if(!p.walk||p.ground||p.out||p.route||p.seat||p.lift)return null
+   let best=null,score=99
+   for(const a of all){
+     if(!a.g.visible||a.d!==p.deck||a.adrift)continue
+     const {x,z}=a.g.position,dist=Math.hypot(x-p.x,z-p.z)
+     if(dist>3.85||room(x,z,p.deck)!==room(p.x,p.z,p.deck))continue
+     const at=V(x,p.levelY+1.52*a.g.scale.y,z).project(camera)
+     if(at.z<0||at.z>=1||Math.abs(at.x)>.55||Math.abs(at.y)>.72)continue
+     const rank=dist+Math.abs(at.x)*2
+     if(rank<score){score=rank;best={action:'officer',id:room(x,z,p.deck),officer:a.id,name:'Talk to '+a.name.split(' ')[0],active:true,u:(at.x+1)*.5,v:(1-at.y)*.5}}
+   }
+   return best
+ },update(deck,s,dt,p){
+   for(const a of all){
+     if(a.d!==deck)continue
+     // Haven's people are only there while the ship is alongside.
+     if(a.d===0&&a.g.position.x>17&&!p.docked){a.g.visible=false;continue}
+     a.update(dt,s,p,deck)
+   }
+ }}
 }

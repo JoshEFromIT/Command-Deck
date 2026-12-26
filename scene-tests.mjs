@@ -12,6 +12,8 @@ globalThis.self=globalThis
 globalThis.THREE=T
 globalThis.createImageBitmap=async()=>({width:512,height:512,close(){}})
 globalThis.Path2D=class{}
+// The model loader decodes a one pixel image to find out whether WebP is supported.
+globalThis.Image=class{set src(_){this.height=1;queueMicrotask(()=>this.onload?.())}}
 const ctx=new Proxy({},{get:(o,k)=>o[k]??(()=>ctx)})
 globalThis.document={createElement:()=>({getContext:()=>ctx}),createElementNS:()=>({addEventListener(){},removeEventListener(){}})}
 const {GLTFLoader}=await import('./dist/assets/loader.js')
@@ -34,7 +36,7 @@ const scene=new T.Scene(),s=new Ship(),panels=displays(),inside=interior(scene,p
 const hull=cruiser(scene),fx=weaponry(scene,hull.hull),sky=universe(scene),cinema=filmicFX(scene,hull,sky),warp=warpEffect(scene)
 const station=harbor(scene,hull.hull),faults=damageArt(inside,hull.hull),facilities=amenities(inside,panels),rescue=rescuePod(scene,inside)
 await Promise.all(loads)
-assert.equal(loads.length,7)
+assert.equal(loads.length,17)
 let p={deck:0,x:0,z:41.5,look:0,levelY:0,docked:false,air:skyState(),sector:'Vesper',planet:'Caldera',missions:new Missions(),walk:true,scan:-99,filter:-99,coffee:-99,bay:-99,survey:-99}
 p.motion=motionState({orbit:0,elev:.2})
 for(let d=0;d<decks.length;d++){
@@ -64,7 +66,7 @@ for(let i=0;i<275;i++){
 }
 scene.updateMatrixWorld(true)
 scene.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite),'invalid transform '+o.type))
-console.log('All six decks, service paths, Haven, seven GLBs, animated crew, combat and ship transforms passed')
+console.log('All six decks, service paths, Haven, seventeen models, animated crew, combat and ship transforms passed')
 
 import {flySpace,ease} from './dist/motion.js'
 const {startApproach,advance}=await import('./dist/approach.js')
