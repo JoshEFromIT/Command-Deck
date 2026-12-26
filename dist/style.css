@@ -199,7 +199,7 @@ h1{font:26px/1.1 var(--title);margin:5px 0 0;text-transform:uppercase;letter-spa
 @media(max-width:710px) and (min-height:481px){
  :root{--gwidth:69px;--gheight:clamp(203px,31vh,262px)}
  .pilot #glass{width:min(calc(100vw - var(--x)*2 - var(--gwidth) - 7px),49vh);left:calc(50% - var(--gwidth)*.5 - 4px);bottom:calc(var(--bt) + 57px)}
- #glass{flex-wrap:wrap;gap:6px}#glass .holo{flex:1;transform:none}#glass .holo:has(.face:not([hidden])){order:0}
+ #glass{flex-wrap:wrap;gap:6px}#glass .holo{flex:1;transform:none}
  .fold-engine #mfd-engine,.fold-flight #mfd-flight,.fold-tactical #mfd-tactical{order:-1}
  body:not(.fold-engine) #mfd-engine,body:not(.fold-flight) #mfd-flight,body:not(.fold-tactical) #mfd-tactical{flex:1 0 100%}
  .pilot #event,.pilot #stick{bottom:calc(var(--bt) + min(42vw,24.5vh) + 164px)}
@@ -482,3 +482,10 @@ button.meter{padding:0;background:none;border:0;min-height:0;box-shadow:none;tex
 .fold-all #glass{display:none}
 html{font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){.face,.tab i{transition:none}.tab.urgent{animation:none!important}}
+#rack>.fold{left:auto;right:-34px;bottom:50%;margin:0 0 -8px;width:30px}
+@media(max-width:710px){
+ #rack>.fold{left:50%;right:auto;bottom:calc(100% + 1px);width:58px;margin:0 0 0 -29px}
+ .pilot #glass{bottom:calc(var(--bt) + 72px)}
+ #throttle .nameplate{font-size:11px;letter-spacing:.06em}#throttle{padding-inline:4px}
+ #throttle .pair{gap:3px}#idle,#burn{padding:0;font-size:10px;letter-spacing:0;min-height:28px;border-radius:3px 7px 3px 7px}
+}
