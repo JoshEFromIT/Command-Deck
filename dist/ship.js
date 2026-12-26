@@ -1,5 +1,5 @@
 import {Structure,sections,severities} from './structure.js'
-import {Battle,scenarios} from './battle.js'
+import {Battle,scenarios,dodge} from './battle.js'
 import {Habitat,quarters,orders} from './habitat.js'
 import {FIRST,ASHORE,ashore,names,plan,rooms as larger,roomAt,entry} from './floors.js'
 export const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(n,b))
@@ -37,7 +37,7 @@ export const stores={parts:8,reserve:2,cells:120,missiles:24,tubes:4,berth:2,pod
 const cycle=['field','drive','air','guns','hull']
 export class Ship {
   constructor(sound=()=>{}){
-    this.sound=sound
+    this.sound=sound;this.sliding=[0,0];this.slid=0
     this.volleyId=0;this.duelStart=0;this.auto=false;this.boost=false;this.assist=false;this.kills=0
     this.sequence=0;this.shots=0;this.t=0;this.speed=0;this.bearing=0;this.angle=0
     this.level='Standard';this.message='';this.log=[];this.hab=new Habitat();this.until=0;this.restored()
@@ -63,6 +63,8 @@ export class Ship {
     if(report)this.say('Drill ended · Damage retained')
   }
   get running(){return this.drill!==''}
+  // How fast the thrusters carry her across her course, and the distance they have covered.
+  get slide(){return Math.hypot(...this.sliding)}
   get duel(){return this.drill==='duel'}
   get combat(){return this.duel||this.drill==='ambush'||!!this.battle}
   get derate(){return clamp((this.heat-85)*.019,0,.4)}
@@ -116,7 +118,7 @@ export class Ship {
     this.enemyGun=this.duel&&this.n%4===2?'Torpedo':this.n%2===0?'Missile':'Lance'
     this.eta=this.duel?(this.enemyGun==='Torpedo'?3.15:this.enemyGun==='Missile'?2.62:1.5):2.85
     this.flightTime=this.enemyGun==='Torpedo'?2.2:clamp((this.distance-21)/43,.83,1.59)
-    this.trackedSpeed=this.speedNow;this.evade=0
+    this.trackedSpeed=this.speedNow;this.trackedSlide=this.slid;this.evade=0
     this.trackedHeading=this.bearing;this.trackedPitch=this.angle;this.fired=false
   }
   // Each event has a unique id and a time. The renderer can miss frames
@@ -407,7 +409,7 @@ export class Ship {
       for(let i=0;i<ticks;i++)this.update(dt/ticks,trigger)
       return
     }
-    this.t+=dt
+    this.t+=dt;this.slid+=this.slide*dt
     {const h=this.heel;for(const k of ['x','z']){h['v'+k]+=(-h[k]*1.1-h['v'+k]*.75)*dt;h[k]+=h['v'+k]*dt}}
     this.frame.update(dt,!this.perish&&this.hp.field>12&&this.blackout<.9)
     this.relay();this.dwell(dt)
@@ -490,7 +492,7 @@ export class Ship {
       }
       if(this.duel&&this.enemyGun!=='Lance'){
         const delta=Math.hypot(this.trackedHeading-this.bearing,this.trackedPitch-this.angle)
-        this.evade=Math.max(this.evade,Math.abs(this.speedNow-this.trackedSpeed)/this.evadeBy,delta*Math.min(1,this.speedNow/40)/.47)
+        this.evade=Math.max(this.evade,Math.abs(this.speedNow-this.trackedSpeed)/this.evadeBy,delta*Math.min(1,this.speedNow/40)/.47,(this.slid-this.trackedSlide)/dodge)
       }
       if(this.eta<=0){
         let k=this.incoming;this.incoming='';this.damage(k);this.n++

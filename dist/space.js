@@ -125,7 +125,7 @@ export function universe(scene){
   vertexShader:`attribute float end;uniform vec3 past,blur;uniform float fade;varying float f;
   void main(){vec3 q=mod(position+past,190.)-95.;float r=length(q);f=fade*(1.-end)*smoothstep(17.,34.,r)*smoothstep(95.,58.,r);gl_Position=projectionMatrix*modelViewMatrix*vec4(q-blur*end,1.);}`,
   fragmentShader:'varying float f;void main(){gl_FragColor=vec4(vec3(.8,.92,1.)*f,1.);}'}));dust.frustumCulled=false;sky.add(dust)
- const flow=V(),still=new T.Quaternion()
+ const flow=V(),aside=V(),still=new T.Quaternion()
  return {sky,world,moon,source,arc,light:studio.clone(),backdrop:new T.Color(0xb4c2dc),gas:.55,
   // Turns the sky into that of another system. Returns the direction of its planet.
   chart(name){
@@ -139,13 +139,17 @@ export function universe(scene){
    const shell=world.children[1].material.uniforms.air.value.set(...g.air);shell.multiplyScalar(1/Math.max(shell.x,shell.y,shell.z));if(name==='Vesper')shell.set(.2,.52,1.)
    world.scale.setScalar(g.size||1);rings.visible=!!g.rings;rings.material.uniforms.size.value=484*(g.size||1);world.children[1].visible=g.kind!=='giant'
    return g.dir
-  },update(s,dt,open=1){
+  },update(s,dt,open=1,drift=null){
    sky.rotation.set(s.angle,s.bearing,0,'XYZ');orb.rotation.y=.86+s.t*.002;mat.uniforms.time.value=s.t
    // Aft along the keel, as seen from among the stars.
    const {past,blur,fade}=dust.material.uniforms,wrap=x=>((x%box)+box)%box
    flow.set(0,0,1).applyQuaternion(still.copy(sky.quaternion).invert());blur.value.copy(flow).multiplyScalar(s.speedNow*.03)
-   const at=past.value.addScaledVector(flow,dt*s.speedNow*.72);at.set(wrap(at.x),wrap(at.y),wrap(at.z))
-   fade.value=Math.min(.8,s.speedNow*.0085)*open;dust.visible=fade.value>.004
+   const at=past.value.addScaledVector(flow,dt*s.speedNow*.72)
+   // Under thrusters alone the grains barely streak, but they still slide past.
+   const across=drift?Math.hypot(drift.x,drift.y,drift.z):0
+   if(across>.05){aside.set(-drift.x,-drift.y,drift.z).applyQuaternion(still);at.addScaledVector(aside,dt*1.6);blur.value.addScaledVector(aside,.055)}
+   at.set(wrap(at.x),wrap(at.y),wrap(at.z))
+   fade.value=Math.min(.8,s.speedNow*.0085+across*.075)*open;dust.visible=fade.value>.004
  }}
 }
 import {warhead,platePoint,effects} from './ordnance.js'

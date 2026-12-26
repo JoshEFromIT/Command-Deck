@@ -154,7 +154,9 @@ export function filmicFX(scene,ship,space){
      o.material.uniforms.fade.value=1-density
    }
    if(space.world.children[2]){space.world.children[2].material.uniforms.sun.value.copy(orbitPlanet.material.uniforms.sun.value)}
-   shift.intensity=p.graphics==='Performance'?0:56*wave+7*s.speedNow/100
+   // One lamp does two jobs: the drive's glow over her back, and the lift jets' under her keel.
+   const lift=clamp((p.jets?.lift||0)*1.1,0,1);shift.position.set(0,6-10.5*lift,7-9*lift)
+   shift.intensity=p.graphics==='Performance'?0:56*wave+7*s.speedNow/100*(1-lift)+30*lift*(.92+.08*Math.sin(s.t*41))
    const hide=1-smooth5((wave-.54)/.41)
    for(const obj of space.world.children)obj.material.uniforms.fade.value*=hide
    space.sky.visible=space.sky.visible&&hide>.003

@@ -4,6 +4,7 @@ import {systems,decks,levels,number} from './ship.js'
 import {ashore,ASHORE} from './floors.js'
 import {altitude,speedLabel} from './aero.js'
 import {kilometres} from './helm.js'
+import {current} from './landing.js'
 const {pale,ice,blue,dim,amber,red,faint,edge}=tone,PI=Math.PI,deg=180/PI
 const grade=(v,warn=75,bad=40)=>v<bad?red:v<warn?amber:ice
 
@@ -96,7 +97,7 @@ function aloft(k,s,p){
  arc(x,y+14,r,edge,2);for(let i=0;i<36;i++){const t=i*PI/18+f.yaw-PI/2,l=i%9?i%3?6:10:0;if(l)line([[x+Math.cos(t)*r,y+14+Math.sin(t)*r],[x+Math.cos(t)*(r-l),y+14+Math.sin(t)*(r-l)]],i%3?edge:ice,2);else text('NESW'[i/9],x+Math.cos(t)*(r-15),y+14+Math.sin(t)*(r-15),19,i?dim:pale,'center',{weight:700})}
  const t=-g.off-PI/2;a.fillStyle=amber;a.beginPath();for(const [q,d] of [[0,r-26],[2.6,14],[PI,6],[-2.6,14]])a.lineTo(x+Math.cos(t+q)*d,y+14+Math.sin(t+q)*d);a.fill()
  text(g.name,496,310,22,ice);text(g.r*6>9500?(g.r*.006).toFixed(1)+' km':Math.round(g.r*6)+' m',742,310,25,pale,'right',{weight:650})
- text(p.auto?'Autopilot':'Helm',496,346,22,dim);text(p.auto?p.auto.label:f.hover?'Lift field':'By hand',742,346,23,p.auto?'#8ff0c4':pale,'right',{weight:600})
+ text(p.landing?'Landing':p.auto?'Autopilot':'Helm',496,346,22,dim);text(p.landing?current(p.landing).name:p.auto?p.auto.label:f.hover?'Lift jets':'By hand',742,346,23,p.auto?'#8ff0c4':pale,'right',{weight:600})
 }
 function flight(k,s,p){
  if(p.airborne&&!p.trip&&pilot.panel)return aloft(k,s,p)

@@ -68,7 +68,7 @@ function lever(s,p,n){
  const lifting=p.landed||p.airborne&&p.air.hover,climb=p.landed?0:p.air.vh*6,setting=Math.round(p.motion.target),gate=$('gate')
  put('setting',setting,v=>{gate.setAttribute('aria-valuenow',v);gate.style.setProperty('--setting',v+'%')})
  put('lifting',lifting,v=>$('throttle').classList.toggle('lifting',v))
- if(lifting)style('gate','--lever',(50+50*(p.lever||(p.auto?0:p.stepped||0))).toFixed(1)+'%')
+ if(lifting)style('gate','--lever',(50+50*(p.lever||(p.auto||p.landing?.go?0:p.stepped||0))).toFixed(1)+'%')
  text('power',lifting?(climb>.05?'+':climb<-.05?'−':'')+Math.abs(climb).toFixed(1):Math.round(s.speedNow)+'%')
  put('power!',s.speed-s.speedNow>=1,v=>$('power').classList.toggle('reduced',v))
  style('gate','--actual',Math.min(100,s.speedNow).toFixed(1)+'%')

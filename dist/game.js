@@ -14,7 +14,9 @@ import {theatre} from './stage.js'
 import {trouble,following,reachable,vantage,alarm} from './trouble.js'
 import {plan,endpoint,route,approachAngle,platform} from './passage.js'
 import {deckMap} from './deckmap.js'
-import {skyState,orbitHeight,motionState,viewDynamics,flySpace,smooth5,ease,zoomed,zoomBy} from './motion.js'
+import {skyState,orbitHeight,motionState,viewDynamics,flySpace,hands,making,smooth5,ease,zoomed,zoomBy} from './motion.js'
+import {thrusterState,work} from './thrusters.js'
+import {jets} from './jets.js'
 import {startApproach,advance,atmosphericFX,meetAir,leaveAir,clearance} from './approach.js'
 import {conn} from './conn.js'
 import {flightDeck} from './flightdeck.js'
@@ -46,7 +48,7 @@ import {berth as berthAt} from './concord.js'
 import {duties} from './duties.js'
 import {shipAudio,alarms} from './sound.js'
 import {controls} from './controls.js'
-import {refusal,swaps,slots} from './orders.js'
+import {refusal,situation,swaps,slots} from './orders.js'
 import {installWheel,drawWheel,point,turnPage,chosen} from './wheel.js'
 import {marks} from './marks.js'
 import {installScreen,drawScreen} from './screen.js'
@@ -59,10 +61,10 @@ const p={map:false,display:'quiet',wheel:{page:'helm',at:-1},tips:{},stirred:0,p
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
 p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
 if(p.harbour!=='Haven')p.harbour='Concord'
 p.fingers=matchMedia('(pointer:coarse)').matches;p.display=remembered(checkpoint);try{Object.assign(p.tips,JSON.parse(checkpoint?.getItem('meridian.tips')||'{}'))}catch{}
-p.auto=p.touch=p.touchdown=p.called=null;p.lever=0;p.nav.city=cityState();p.sail=null;p.dest='Lyra';p.course=null;p.sky=weatherState();p.visited=new Set([homeSystem])
+p.auto=p.landing=p.touch=p.touchdown=p.called=null;p.lever=0;p.slide=false;p.jets=thrusterState();p.nav.city=cityState();p.sail=null;p.dest='Lyra';p.course=null;p.sky=weatherState();p.visited=new Set([homeSystem])
 try{for(const k of JSON.parse(checkpoint?.getItem('meridian.charts')||'[]'))if(k in stars)p.visited.add(k)}catch{}
 if(!(p.alarm in alarms))p.alarm='Deep horn'
 p.missions=new Missions(checkpoint)
@@ -71,7 +73,8 @@ const audio=shipAudio(p),{sound,unlock}=audio
 const s=new Ship(sound);s.grade(savedLevel)
 const helmsman=conn(p,s,{sound:(...a)=>sound(...a),store:checkpoint}),flightPanel=flightDeck($('deckpanel'))
 // Where the pilot is being guided to: the mission's landing place if it has one, or the pad.
-const landingSite=()=>{const l=p.missions.active&&p.missions.leg;return l&&l.goal==='land'&&l.sector===p.sector?l.site:landingPad}
+p.marks=()=>[landingPad,landingSite()]
+const landingSite=()=>{if(p.landing)return p.landing.site;const l=p.missions.active&&p.missions.leg;return l&&l.goal==='land'&&l.sector===p.sector?l.site:landingPad}
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(40,1,.035,3400)
 const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:true,powerPreference:'high-performance'})
 renderer.toneMapping=T.ACESFilmicToneMapping
@@ -89,10 +92,10 @@ scene.environment=rigs.space
 if(document.fonts)await Promise.all(['22px Michroma','500 22px "Inter Tight"','600 22px "Inter Tight"'].map(f=>document.fonts.load(f))).catch(()=>{})
 const space=universe(scene),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull),warp=warpEffect(scene)
 installScreen(()=>keep('tips',JSON.stringify(p.tips)));installWheel();installGlass(station)
-station.pilot.panel=$('deckpanel');station.pilot.guide=()=>{const g=landingSite();return {...bearings(p.air,g),name:g.name}}
+station.pilot.panel=p.panel=$('deckpanel');station.pilot.guide=()=>{const g=landingSite();return {...bearings(p.air,g),name:g.name}}
 const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),city=cityView(scene),map=deckMap($('map'))
 const rescue=rescuePod(scene,inside)
-const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space),blaze=entryFX(scene,ship.hull)
+const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space),plumes=jets(ship.hull),blaze=entryFX(scene,ship.hull)
 let vapor
 const fog=new T.FogExp2(0xf5d6c1,.0055)
 let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0,blown=0;const daystar=new T.Color(),white=new T.Color(1,1,1)
@@ -357,12 +360,14 @@ const aloft={fire:'',aim:'',deck:'hold'},inAir={auto:'hover',fire:'hover',aim:'h
 function meaning(k){
  if(p.trip)return {lock:'manual',accept:'skip'}[k]??k
  if(s.battle&&swaps[k]&&!(k==='lock'&&p.walk&&p.near))return swaps[k]
+ // With nobody to shoot at, the auto-fire key hands the stick to the thrusters.
+ if(k==='auto'&&!s.combat&&situation(s,p)==='space')return 'thrusters'
  if(!p.airborne||p.walk)return k
  if(p.pad)k=aloft[k]??k
- if(k==='accept'&&['land','orbit'].includes(p.auto?.name))return 'skip'
+ if(k==='accept')return p.landing?'proceed':['land','orbit'].includes(p.auto?.name)?'skip':k
  return inAir[k]??k
 }
-const silent=new Set(['fire','up','down','left','right','plus','minus','aim','yawl','yawr'])
+const silent=new Set(['fire','up','down','left','right','plus','minus','aim','yawl','yawr','rise','sink'])
 function act(k){
  if(!p.menu)k=meaning(k)
  if(!k)return
@@ -400,6 +405,7 @@ const settings={
  severity(){s.grade(cycle(Object.keys(severities),s.level));keep('damage',s.level)},
  calm(){p.calm=!p.calm;keep('motion',p.calm?'gentle':'full')},
  alarm(){p.alarm=cycle(Object.keys(alarms),p.alarm);keep('alarm',p.alarm);unlock();audio.audition()},
+ steps(){p.steps=!p.steps;keep('steps',p.steps?'steps':'straight')},
  follow(){p.follow=!p.follow;keep('follow',p.follow?'on':'off')},
  harbour(){if(p.docked||p.trip){s.say('Undock first');return}p.harbour=cycle(['Concord','Haven'],p.harbour);p.nav.city=cityState();keep('harbour',p.harbour)},
  livery(){p.livery=wear(next(p.livery));keep('livery',p.livery);shadowKey=null;probe.off()},
@@ -493,6 +499,9 @@ const commands={
    else if(!p.docked)menu('descent')
  },
  hover(){if(!p.airborne)return;if(p.auto)helmsman.release(true);helmsman.hover()},
+ thrusters(){p.slide=!p.slide;sound(p.slide?'field':'fieldoff');say(p.slide?'Thrusters · Stick slides her sideways, up and down':'Stick steers her',2.6)},
+ setdown(){if(!p.airborne)return;p.landing?helmsman.byHand():helmsman.setDown()},
+ proceed(){helmsman.proceed()},landall(){helmsman.proceed(true)},goaround(){helmsman.goAround()},
  hold(){if(!p.airborne)return;p.auto?.name==='hold'?helmsman.release():p.air.hover?say('Course hold works under way',1.6):helmsman.engage('hold')},
  gear(){if(!p.airborne)say(p.landed?'Gear is holding the ship':'Fly at '+p.planet+' to enter its air',2);else say(toggle(p.air,'gear')?'Landing gear down':'Landing gear up',1.8)},
  heatshield(){if(!p.airborne)return;const out=toggle(p.air,'shield');sound(out?'ok':'shift');say(out?'Heat shield out':'Heat shield stowed',1.8)},
@@ -872,7 +881,7 @@ function draw(dt){
  // Thickness of the cloud the ship is passing through.
  camera.enabled=camera.supported&&p.graphics!=='Performance'&&quality>.7
  const skyward={wind:s.t*.8,cover:stars[p.sector].ground?.cover??.56},cloud=!p.airborne?0:camera.enabled?thickness(camera.tap,p.air.x,p.air.h,p.air.z,skyward):Math.exp(-(((p.air.h-215)/24)**2))+.6*Math.exp(-(((p.air.h-325)/24)**2))
- const rumble=(p.airborne?(cloud*.8+Math.min(1.4,p.air.heat)*1.4+p.air.stall*1.3+Math.min(3,p.air.g)*.22)*.0025:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)+(outside?0:Math.min(1,scars.pull.force*.5)*.0035)
+ const rumble=(p.airborne?(cloud*.8+Math.min(1.4,p.air.heat)*1.4+p.air.stall*1.3+Math.min(3,p.air.g)*.22)*.0025:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)+p.jets.lift*.0011+p.jets.side*.0007+(outside?0:Math.min(1,scars.pull.force*.5)*.0035)
  const jitter=recoil*.043*Math.sin(s.t*50)+rumble*Math.sin(s.t*32)
  const lurch=recoil*Math.sin(s.t*36)
  const air=p.air,planet=p.airborne||p.landed
@@ -888,7 +897,7 @@ function draw(dt){
  if(land){
    land.land.visible=planet&&air.h<640
    land.forest.update(air.x,air.z,air.h,p.graphics==='Performance'?.25:quality>.7?1:.5)
-   const gap=air.h-Math.max(sea,ground(air.x,air.z)),work=p.airborne&&air.sub<=0?clamp(1-(gap-1)/17,0,1)*clamp(air.hover?1:1.4-Math.abs(air.v)/22,0,1):0
+   const gap=air.h-Math.max(sea,ground(air.x,air.z)),work=(p.airborne||p.landed)&&air.sub<=0?clamp(1-(gap-1)/17,0,1)*clamp(air.hover?air.lifting*1.05:p.landed?air.lifting-.2:1.4-Math.abs(air.v)/22,0,1):0
    blown+=(work-blown)*(1-Math.exp(-dt*3));land.blow(air.x,air.z,blown,renderer.domElement.height)
    land.under.visible=air.h<.65&&air.h>-.5&&Math.hypot(air.x,air.z)<16
    land.spray.u.age.value+=dt;land.spray.w.time.value=s.t;land.spray.w.from.value.set(air.x,air.h,air.z)
@@ -916,7 +925,7 @@ function draw(dt){
  scene.background=planet?fog.color:deepSpace
  // Ashore, or in a transit car, everything outside turns to the ground you stand on.
  const car=p.lift?.car?p.lift.pose:null,view=car?seen(car,seatInCar):p.walk&&!outside&&ashore(p.deck)?seen(districts[p.deck-ASHORE].site,[0,deckY,10]):null
- space.sky.visible=density<.999;space.update(s,dt,1-density);if(view)space.sky.quaternion.premultiply(view.back);cinema.update(s,p,dt,wave,density,p.nav)
+ space.sky.visible=density<.999;space.update(s,dt,1-density,p.trip||p.docked||planet?null:m.drift);if(view)space.sky.quaternion.premultiply(view.back);cinema.update(s,p,dt,wave,density,p.nav)
  space.sky.position.y=planet&&outside?air.h:0
  ship.hull.visible=outside
  ship.hull.position.set(0,orbitalY,0)
@@ -927,7 +936,7 @@ function draw(dt){
  // The hull stretches along its axis as the field forms and recovers as it collapses.
  const snap=jumping?Math.exp(-(((phase-.1)/.05)**2))+.6*Math.exp(-(((phase-.88)/.045)**2)):0
  ship.hull.scale.set(1-.12*snap,1-.12*snap,1+1.5*snap+.05*p.nav.spool**4)
- ship.update(s,dt,renderer.domElement.height)
+ ship.update(s,dt,renderer.domElement.height);if(outside)plumes.update(p.jets,s,p,making(p,s),renderer.domElement.height)
  s.port=harbour(p)?'Concord':'Haven';s.home=p.harbour
  haven.update(s,p)
  const wide=city.near>0||city.shown,scale=wide?(ext?2.2:6.5):1;space.sky.scale.setScalar(scale);cam.near=planet?(ext?.5:.05):city.near>.02&&ext?.35:view?.09:.035;cam.far=planet?9400:3400*scale
@@ -969,14 +978,17 @@ function draw(dt){
      const k=smooth(p.watchMix),from=cam.quaternion.clone();cam.position.lerp(at.clone().addScaledVector(dir,14.5/Math.min(1,cam.aspect)),k);cam.lookAt(at);cam.quaternion.slerpQuaternions(from,cam.quaternion.clone(),k)
      cam.fov+=(36-cam.fov)*k
    }
+   // She slides across the picture first and the camera follows; it does not dip into the ground.
+   if(!berth&&p.watchMix<.02){const k=clamp(d/46,.12,1.3);cam.position.x-=m.lag.x*k;cam.position.y=Math.max(cam.position.y-m.lag.y*k,Math.min(cam.position.y,orbitalY+minHeight));cam.position.z-=m.lag.z*k*.6}
    if(p.sail)city.clear(cam,p)
    cam.rotateZ(jitter-m.bank*.19)
  }else if(car){
    const lean=.02*Math.sin(s.t*.7);cam.fov=(cam.aspect<1?80:64)*clamp(m.zoom,.38,1.12);cam.position.set(seatInCar[0],seatInCar[1]+.012*Math.sin(s.t*7.3),seatInCar[2]);cam.rotation.set(p.tilt-.03,p.look,lean,'YXZ')
  }else{
    cam.fov=(p.walk?(cam.aspect<1?84:69):(cam.aspect<1?61:49))*clamp(m.zoom,.38,1.12)+wave*12
-   cam.position.set(p.x+.08*lurch,p.ground?footing(p.x,p.z)+p.air.h+.39:deckY+p.rise+cameraY+.078*recoil*Math.sin(s.t*48),p.z+.13*lurch+(p.walk?0:s.kick*.115))
-   cam.rotation.set(p.tilt+(p.walk?0:m.pitch*.79-.018)-(p.airborne?.062:0),p.look,jitter-s.heel.z*.42-(p.walk?0:m.bank*.57)+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
+   const sway=p.walk?{x:0,y:0,z:0}:m.sway           // pressed into the chair, or out of it
+   cam.position.set(p.x+.08*lurch-sway.x*.011,p.ground?footing(p.x,p.z)+p.air.h+.39:deckY+p.rise+cameraY+.078*recoil*Math.sin(s.t*48)-sway.y*.006,p.z+.13*lurch+(p.walk?0:s.kick*.115)-sway.z*.011)
+   cam.rotation.set(p.tilt+(p.walk?0:m.pitch*.79-.018)-(p.airborne?.062:0),p.look,jitter-s.heel.z*.42-(p.walk?0:m.bank*.57)+sway.x*.0042+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
    stagger(dt)
  }
  cam.updateProjectionMatrix();cam.updateMatrixWorld();blaze.update(s,p,dt,cam.position)
@@ -1098,8 +1110,8 @@ function frame(ms){
      atmosphere(helmsman.stick(ctrl,pitch,dt),dt)
    }
    else if(!p.landed&&!p.docked){
-     if(p.nav.clear&&(Math.abs(ctrl.x||0)+Math.abs(pitch)>.1||steerTo(s,p.nav.clear,dt)<.03))p.nav.clear=null
-     flySpace(p,s,{...ctrl,y:pitch},dt)
+     if(p.nav.clear&&(!p.slide&&Math.abs(ctrl.x||0)+Math.abs(pitch)>.1||steerTo(s,p.nav.clear,dt)<.03))p.nav.clear=null
+     flySpace(p,s,hands(p,ctrl,pitch),dt)
      const held=s.running||p.nav.charging||p.missions.tracking(p,s)||p.missions.working
      const air=closeRange(p.nav,s,dt,held)
      if(stars[p.sector].giant){if(p.nav.range<.05)skim()}
@@ -1120,6 +1132,9 @@ function frame(ms){
    s.veil=!!p.sky.veil;if(news.say)s.say(news.say,4);if(news.cue)sound(news.cue);if(news.attack&&!p.stand&&!p.lift){s.say('Raiders · They were waiting',3);s.engage('skirmish')}
  }
  if(flying)p.missions.update(p,s,dt,ctrl)
+ // The thrusters answer whatever is flying her: stick, crew or harbour pilot.
+ s.sliding=situation(s,p)==='space'?[p.motion.drift.x,p.motion.drift.y]:[0,0]
+ work(p.jets,s,p,dt);if(p.jets.puff)sound('puff',p.jets.pan)
  s.update(dt,!p.walk&&!p.trip&&!p.landed&&!p.airborne&&!p.docked&&ctrl.fire)
  followDamage()
  // Cut to a slow outside camera when the ship is lost: her end should be seen, not read about.

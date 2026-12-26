@@ -9,9 +9,16 @@ const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
 export const outerMark=1180,brake=2.6      // where control takes the ship, and how hard she brakes
 export const stages=['Approach','Gate','Harbour','Alongside','Clamps','Boarding bridge','Pressure','Docked']
 export function begin(z=outerMark,manual=false){
- return {way:'in',x:0,y:0,z,vx:0,vy:0,v:70,yaw:0,roll:0,nose:0,manual,stage:0,clamp:0,bridge:0,seal:0,t:0,off:0,done:false,scrape:0}
+ return {way:'in',x:0,y:0,z,vx:0,vy:0,push:{x:0,y:0,z:0,turn:0},v:70,yaw:0,roll:0,nose:0,manual,stage:0,clamp:0,bridge:0,seal:0,t:0,off:0,done:false,scrape:0}
 }
 export function moored(){return {...begin(berth[2]),x:berth[0],y:berth[1],v:0,stage:7,clamp:1,bridge:1,seal:1,done:true}}
+// `push` is what her thrusters are doing, read back from how she really moved: across, up, and along.
+function feel(d,was,dt){
+ const h=heading(d),c=Math.cos(h),k=Math.sin(h),v=[d.x-was[0],d.y-was[1],d.z-was[2],h-was[3]].map(q=>q/dt),w=d.moved||v,a=v.map((q,i)=>(q-w[i])/dt)
+ const q=d.push,most=6,to=[a[0]*c+a[2]*k,a[1],-a[0]*k+a[2]*c,a[3]*4];d.moved=v
+ if(d.v>34)to[2]=0                                          // the main engines see to that
+ ;['x','y','z','turn'].forEach((n,i)=>q[n]=ease(q[n],clamp(to[i],-most,most),4,dt))
+}
 export function cast(){return {...moored(),way:'out',done:false,stage:6}}
 
 // The most she may carry at each point on the way in, so that she stops exactly at the berth.
@@ -35,7 +42,7 @@ function inbound(d,{x=0,y=0,throttle=.8},dt,events){
    const [nx,ny]=lane(d.z),slide=[(nx-cx)/Math.max(dt,1e-6),(ny-cy)/Math.max(dt,1e-6)]
    // Hands on: sideways thrusters, with a gentle pull back to the centre. Hands off: a firm one.
    const hold=d.manual?.35:1.6,push=9+d.v*.12
-   d.vx=ease(d.vx,d.manual?x*push:0,2.4,dt);d.vy=ease(d.vy,d.manual?y*push:0,2.4,dt)
+   d.vx=ease(d.vx,d.manual?x*push:0,1.8,dt);d.vy=ease(d.vy,d.manual?y*push:0,1.8,dt)
    const ox=(d.x-cx+d.vx*dt)*Math.exp(-hold*dt*(d.manual&&Math.abs(x)>.05?.2:1)),oy=(d.y-cy+d.vy*dt)*Math.exp(-hold*dt*(d.manual&&Math.abs(y)>.05?.2:1))
    const far=Math.hypot(ox,oy),most=room(d.z);let k=1
    if(far>most){
@@ -73,7 +80,7 @@ function outbound(d,dt){
 // One step. `stick` is {x,y,throttle}: x to starboard, y up. Returns what happened.
 export function sail(d,stick,dt){
  const events=[],was=d.stage;d.scrape=Math.max(0,d.scrape-dt)
- for(let left=dt;left>1e-9&&!d.done;left-=1/30){const h=Math.min(left,1/30);d.t+=h;d.way==='in'?inbound(d,stick,h,events):outbound(d,h)}
+ for(let left=dt;left>1e-9&&!d.done;left-=1/30){const h=Math.min(left,1/30);const at=[d.x,d.y,d.z,heading(d)];d.t+=h;d.way==='in'?inbound(d,stick,h,events):outbound(d,h);feel(d,at,h)}
  if(d.stage!==was)events.push({kind:'stage',stage:d.stage})
  return events
 }

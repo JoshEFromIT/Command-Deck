@@ -18,7 +18,7 @@ export const acoustics=[
 ]
 const silent=()=>({gain:0,rate:1,cut:9000})
 // The loops and their length in seconds; each file holds a little more than one turn.
-export const loops={hum:11,wind:9,fury:8,field:8,deep:12,shore:15,crowd:14,park:15,works:13}
+export const loops={hum:11,wind:9,fury:8,field:8,jets:7,deep:12,shore:15,crowd:14,park:15,works:13}
 
 export function surround(s,p){
  const out=Object.fromEntries(Object.keys(loops).map(k=>[k,silent()])),a=p.air,inside=!p.out&&!p.ground,deck=acoustics[p.deck]
@@ -33,9 +33,10 @@ export function surround(s,p){
  // Burning air, and the drives held above their rating.
  const blaze=p.airborne?smooth(.06,1.5,a.plasma)*open:0
  out.fury={gain:Math.max(blaze*(inside?.7:.95),p.burn?(inside?.2:.34):0),rate:blaze>.1?.8+.18*Math.min(1.6,a.plasma):1.25,cut:inside?520+620*blaze:2400+5600*blaze}
- // The lift field works harder on the way up.
- const lifting=p.airborne&&a.hover?1:0
- out.field={gain:lifting*open*(inside?.34:.42)*(.8+.2*Math.abs(p.lever||0)),rate:1+.09*(p.lever||0)+clamp(a.vh*.015,-.08,.08),cut:inside?900:3200}
+ // The lift field hums, and the jets that carry her roar: loudest as she leaves the ground.
+ const lifting=p.airborne&&a.hover?1:0,q=p.jets||{lift:0,side:0},gas=clamp(q.lift*.85+q.side*.4,0,1.2)
+ out.jets={gain:gas*open*(inside?.4:.72),rate:.84+.22*q.lift+.1*q.side,cut:inside?380+260*gas:1500+5200*gas}
+ out.field={gain:lifting*open*(inside?.26:.3)*(.8+.2*Math.abs(p.lever||0)),rate:1+.09*(p.lever||0)+clamp(a.vh*.015,-.08,.08),cut:inside?900:3200}
  out.deep={gain:under*.7,rate:1-.12*clamp(a.depth/128,0,1),cut:inside?620:1800}
  // The sea, close to it and out in the open.
  const near=(p.coast||0)*(p.landed?1:p.airborne?smooth(46,7,a.agl):0)*open

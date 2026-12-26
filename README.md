@@ -16,7 +16,7 @@ Then open <http://127.0.0.1:8080/>. A landscape screen gives the view more room.
 
 - **The ship.** Fourteen decks from the bridge to the reactor, with crew and residents who live and work there. Every deck can be sealed, darkened, evacuated, vented or jettisoned, and the ship and the people aboard feel it.
 - **Seven star systems**, each with its own sky, planet and hazards. The star chart plans the jumps.
-- **Flight from orbit to the ground.** Entry heat, clouds, stall, a hover field, landing gear, water landings and diving. Autoland, course hold and a climb to orbit fly with the same controls you do.
+- **Flight from orbit to the ground.** Entry heat, clouds, stall, a hover field, landing gear, water landings and diving. Thrusters push her sideways, up and down. Landing can go by steps, each on your word or flown by hand, on the pad, open ground or water. Autoland, course hold and a climb to orbit fly with the same controls you do.
 - **Concord**, a harbour city inside a sphere, with a piloted approach, a berth and six districts to walk.
 - **Twelve missions**: supply, rescue, medevac, survey and evacuation. Progress is kept in the browser.
 - **Battles** that last: three scenarios, plus duels and drills. Damage shows on the hull and inside it, at three levels up to Catastrophic.
@@ -37,6 +37,10 @@ Start with **Missions → Accept mission**, or fly straight at the planet.
 | Bridge or exterior | V |
 | Leave the chair, use something | B, E |
 | Hover, land, climb to orbit | F, U |
+| Slide or turn with the side thrusters | Hold , or . |
+| Rise, sink | Hold ; or / |
+| Put the thrusters on the stick, in open space | F |
+| Next landing step | Enter |
 | Gear, heat shield, course hold | G, K, L |
 | Fire, torpedo, lock | Space, Z, X |
 | Hyperspace, dock | J, O |
@@ -48,13 +52,14 @@ Push to dive and pull to climb. Pause has a switch for that, along with the alar
 
 ## How the code is organised
 
-Everything is plain ES modules in `dist/`. Five ideas hold it together.
+Everything is plain ES modules in `dist/`. Six ideas hold it together.
 
 1. **Data in tables, behaviour in one place.** Decks (`floors.js`), city districts (`districts.js`), star systems (`stars.js`), disasters (`sequences.js`), sound effects (`sound.js`) and the help page (`manual.js`) are lists. To add a room, a system or a disaster, add a row.
 2. **The simulation knows nothing about the screen.** `ship.js`, `aero.js`, `battle.js`, `habitat.js`, `docking.js`, `hearing.js` and their neighbours are arithmetic on plain objects, so the tests run them at 20, 60 and 120 frames a second without a browser. The renderer only reads them.
 3. **One flight model, several pilots.** `autopilot.js` holds interchangeable programmes that look at the flight and return the same stick input a person would give. `conn.js` stands between the hands and the model, and decides who is flying.
-4. **Work moves to the GPU or to idle frames.** Trees, buildings, dust, clouds and ground detail are placed in shaders or drawn as instances. Rooms and landscapes you have not reached yet are prepared while nothing else is happening.
-5. **The screen is worked out from the state.** `hud.js` says what belongs on the display, `status.js` what the ship says, and `orders.js` which orders there are and what stands in their way. They are plain functions, so a test can ask what is on the screen in any situation. `screen.js`, `marks.js` and `wheel.js` draw the answer and touch an element only when its value is new. A key, a gamepad button, the bar and the wheel all end in the same table of orders in `game.js`.
+4. **One table for one machine.** `thrusters.js` lists the 26 nozzles: where each sits, which way it blows and how strong it is. The physics asks it for a push, `jets.js` draws whatever is burning and `hearing.js` listens to it, so what you see is what moves her. `landing.js` is a state machine written the same way, as a list of steps that say how to fly and when they are done.
+5. **Work moves to the GPU or to idle frames.** Trees, buildings, dust, clouds and ground detail are placed in shaders or drawn as instances. Rooms and landscapes you have not reached yet are prepared while nothing else is happening.
+6. **The screen is worked out from the state.** `hud.js` says what belongs on the display, `status.js` what the ship says, and `orders.js` which orders there are and what stands in their way. They are plain functions, so a test can ask what is on the screen in any situation. `screen.js`, `marks.js` and `wheel.js` draw the answer and touch an element only when its value is new. A key, a gamepad button, the bar and the wheel all end in the same table of orders in `game.js`.
 
 `game.js` runs the frame loop and turns actions into calls. `lens.js` is the picture pipeline: ambient shadow, weather, bloom, then film response.
 

@@ -7,6 +7,7 @@ import {sections} from './structure.js'
 import {stars,linked} from './stars.js'
 import {ashore} from './floors.js'
 import {lastDeck,number} from './ship.js'
+import {current} from './landing.js'
 
 // What the ship is doing, which decides what can be ordered.
 export function situation(s,p){
@@ -57,6 +58,11 @@ export const orders={
  land:{icon:'nav',label:(s,p)=>p.landed?'Climb to orbit':p.auto?.name==='land'?'Take over':'Autoland',note:(s,p)=>p.landed?'Lifts off and leaves the air':'Down to the pad without a hand on the stick',why:(s,p)=>refusal(p.landed?'launch':'return',s,p),on:(s,p)=>p.auto?.name==='land'},
  hover:{icon:'hover',label:(s,p)=>p.air.hover?'Fly on':'Hover',note:(s,p)=>p.air.hover?'Gets under way again':'The lift field holds her still',on:(s,p)=>p.air.hover},
  gear:{icon:'gear',label:(s,p)=>p.air.gearDown?'Gear up':'Gear down',note:'Landing legs',on:(s,p)=>p.air.gearDown},
+ thrusters:{icon:'slide',label:(s,p)=>p.slide?'Steer':'Thrusters',note:(s,p)=>p.slide?'The stick turns her again':'The stick slides her: sideways, up and down',why:(s,p)=>situation(s,p)==='space'?'':'For open space',on:(s,p)=>!!p.slide},
+ setdown:{icon:'steps',label:(s,p)=>p.landing?'By hand':'Land by steps',note:(s,p)=>p.landing?'Leaves the steps. She keeps her height':'On thrusters, one step at a time, where the ground is level',why:(s,p)=>p.air.hover?'':'Hover first',on:(s,p)=>!!p.landing},
+ proceed:{icon:'skip',label:(s,p)=>p.landing?current(p.landing).order:'Proceed',note:(s,p)=>p.landing?.go?'The crew is flying it':'The crew flies this step',why:(s,p)=>p.landing?'':'No landing under way',on:(s,p)=>!!p.landing?.go,hot:(s,p)=>!!p.landing&&!p.landing.go},
+ landall:{icon:'land',label:'All the way',note:'Every step that is left, without stopping',why:(s,p)=>p.landing?'':'No landing under way',on:(s,p)=>!!p.landing?.all},
+ goaround:{icon:'climb',label:'Go around',note:'Back up to eighty metres',why:(s,p)=>p.landing?'':'No landing under way'},
  heatshield:{icon:'shield',label:(s,p)=>p.air.shieldUp?'Stow heat shield':'Heat shield',note:(s,p)=>pct(p.air.guard)+' left',on:(s,p)=>p.air.shieldUp},
  hold:{icon:'hold',label:'Hold course',note:'Keeps this height and heading',why:(s,p)=>p.air.hover?'Get under way first':'',on:(s,p)=>p.auto?.name==='hold'},
  yawl:{icon:'turnL',label:'Left',hold:true},yawr:{icon:'turnR',label:'Right',hold:true},
@@ -107,8 +113,8 @@ export const orders={
 // The wheel's pages. Slots run clockwise from the top, so an order keeps its place and the hand
 // learns it. An empty slot is a gap in the ring.
 const helm={
- space:['jump','cruise','dock','','idle','','back','chart'],
- air:['climb','heatshield','gear','hold','land','hover','view',''],
+ space:['jump','cruise','dock','thrusters','idle','','back','chart'],
+ air:['climb','heatshield','gear','hold','land','hover','view','setdown'],
  landed:['land','','ground','','back','','view','chart'],
  docked:['dock','','boardStation','transit','service','','back','view'],
  foot:['helm','deck','places','goto','boardStation','brisk','view',''],
@@ -139,7 +145,7 @@ export function bar(s,p){
  if(now==='trip')return [...steerable(p)?['manual']:[],...turnable(p)?['breakoff']:[],'skip']
  const list={
    space:()=>s.combat?['fire','torpedo',...s.battle?[s.battle.boarders?'order-security':'order-decoy']:[]]:p.nav.charging?['jump']:[harbour(p)?'dock':'cruise','back'],
-   air:()=>flying?[p.auto.name==='land'?'land':'climb','skip']:p.air.sub>.25?['hover']:p.air.hover?['yawl','yawr','gear','hover']:p.air.h>470?['heatshield','land']:['gear','hover','land'],
+   air:()=>p.landing?['proceed','landall','goaround']:flying?[p.auto.name==='land'?'land':'climb','skip']:p.air.sub>.25?['hover']:p.air.hover?['yawl','yawr','setdown','hover']:p.air.h>470?['heatshield','land']:['gear','hover','land'],
    landed:()=>['ground','back','land'],
    docked:()=>['boardStation','dock','back'],
    foot:()=>p.out?['view']:atLift(p)?[...p.deck>0?['ascend']:[],...p.deck<lastDeck?['descendDeck']:[],'places']:['deck'],
@@ -152,7 +158,7 @@ export function bar(s,p){
 const harbour=p=>p.harbour==='Concord'&&p.sector==='Vesper'&&p.nav.city?.range<.55
 
 // ---- Which key or button gives an order, found from the bindings so it cannot go out of date.
-const also={hold:['aim'],hover:['auto'],climb:['land'],skip:['accept'],manual:['lock']},onPad={hold:['deck'],hover:['auto'],gear:['lock'],heatshield:['boost'],skip:['accept'],manual:['lock']}
+const also={hold:['aim'],hover:['auto'],climb:['land'],skip:['accept'],proceed:['accept'],thrusters:['auto'],manual:['lock']},onPad={hold:['deck'],hover:['auto'],gear:['lock'],heatshield:['boost'],skip:['accept'],proceed:['accept'],thrusters:['auto'],manual:['lock']}
 export function shortcut(id,pad=false){
  for(const k of [id,...Object.keys(swaps).filter(k=>swaps[k]===id),...(pad?onPad:also)[id]||[]]){
    if(pad){const i=bindings.indexOf(k);if(i>=0)return padName[i]}

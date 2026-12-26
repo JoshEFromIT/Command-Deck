@@ -12,7 +12,7 @@ export const effects={
  tick:{of:[.3,4,.27],gain:.26},ok:{gain:.3},warn:{gain:.36},shift:{gain:.62,vary:.05},scan:{gain:.42},radio:{gain:.4},oxygen:{gain:.4},
  door:{take:'slide',gain:.42,vary:.06,of:[0,1,1.44]},lift:{gain:.4},couple:{gain:.8,vary:.04},welder:{gain:.42,vary:.04},weld:{take:'welder',gain:.36,vary:.06},pour:{gain:.42},wind:{take:'gust',gain:.36,rate:1.5},
  transit:{gain:.5},transfer:{gain:.5},
- thrust:{gain:.5,vary:.04},ignite:{gain:.55,vary:.04},field:{take:'fieldon',gain:.5},fieldoff:{gain:.46},gear:{gain:.5},touch:{gain:.85,vary:.05},
+ thrust:{gain:.5,vary:.04},ignite:{gain:.55,vary:.04},field:{take:'fieldon',gain:.5},fieldoff:{gain:.46},puff:{of:[.9,5,.86],gain:.4,vary:.08,skin:true},gear:{gain:.5},touch:{gain:.85,vary:.05},
  gust:{gain:.6,vary:.1,skin:true},entry:{gain:.7,skin:true},splash:{gain:.9,vary:.05,skin:true},surface:{gain:.7,vary:.05,skin:true},sonar:{gain:.11},
  warp:{gain:.6},jumpIn:{take:'jumpin',gain:.9},jumpOut:{take:'jumpout',gain:.8},
  fire:{take:'beam',gain:.46,vary:.05,skin:true,sway:.3},launch:{gain:.5,vary:.06,skin:true,sway:.3},torpedo:{gain:.7,vary:.03,skin:true},pulse:{gain:.46,vary:.1,skin:true},

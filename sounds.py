@@ -280,6 +280,20 @@ def fieldoff():
     chord = sum(a*voice(f*shape(n, [(0, 1), (1.1, .55)]), 1.1, ((1, 1), (2, .3)), .005) for f, a in ((55, 1), (110, .6), (165, .35)))
     return room(lay(1.2, (chord*shape(n, [(0, .1), (.1, .2), (1.1, 0)]), 0, 1), (air(1.1, 260, 1300, 45)*shape(n, [(0, .03), (.15, .08), (1.1, 0)]), 0, 1), (take('impacts/impact-medium-soft', speed=.55), .06, .4)), .6, .18, 2000)
 
+@cue(56, .7)
+def puff():
+    # Five short bursts of cold gas, one every nine tenths of a second: valve, rush, and the push felt in the frame.
+    parts = []
+    for i, (length, pitch) in enumerate(((.34, 1.), (.26, 1.12), (.42, .9), (.3, .97), (.38, 1.06))):
+        n = count(.84)
+        jet = wide(.84, 320*pitch, 5200*pitch, 140+i, .7)*(.75+.25*drift(.84, 14, 150+i))[:, None]*shape(n, [(0, 0), (.012, .62), (.06, .42), (length, .3), (length+.22, 0), (.84, 0)])[:, None]
+        gas = band(take('opengameart/hiss-'+str(1+i % 4), speed=.62*pitch), 240, 5200)[:n]
+        gas = np.pad(gas, (0, n-len(gas)))*shape(n, [(0, 0), (.015, 1), (length, .7), (length+.2, 0), (.84, 0)])
+        body = air(.84, 38, 150, 160+i, 1.5)*shape(n, [(0, 0), (.02, .5), (length, .24), (length+.3, 0), (.84, 0)])
+        valve = band(take('impacts/impact-medium-soft', speed=.8*pitch), 60, 1800)
+        parts += [(jet, i*.9, .5), (gas, i*.9, .34), (body, i*.9, 1), (valve, i*.9, .4)]
+    return room(lay(4.5, *parts), .5, .12, 2600)
+
 @cue(56, .75)
 def gust():
     n = count(2.3)
@@ -400,6 +414,17 @@ def fury():
     body = wide(secs, 38, 760, 21, 1.5)*drift(secs, 5, 22, .5, 1)[:, None]
     crackle = strew(secs, [band(take('freesound/matchstick-1' if i % 3 else 'freesound/frying_sizzle-1', .1+.02*(i % 9), .07, .7), 900, 7000) for i in range(70)], 23, (.05, .4))
     return warm(body*.36+(fire*1.6)[:, None]*.4+wide(secs, 700, 4200, 24, .8)*drift(secs, 8, 25, .15, 1)[:, None]*.13, 1.2)+crackle*.3
+
+@loop(7, 64)
+def jets():
+    # Lift jets at work: a deep burn with grit in it, a rush over that, and a beat between engines.
+    secs, t = 7, np.arange(count(7))/SR
+    burn = cycle(band(take('sci-fi-sounds/spaceEngineLow_002', speed=.92), 30, 900), secs)
+    grit = cycle(band(take('sci-fi-sounds/thrusterFire_002', speed=.8), 140, 3400), secs)
+    body = wide(secs, 30, 420, 171, 1.5)*drift(secs, 4, 172, .7, 1)[:, None]
+    rush = wide(secs, 380, 4800, 173, .9)*drift(secs, 6, 174, .75, 1)[:, None]
+    beat = 1+.12*np.sin(2*np.pi*round(5.4*secs)/secs*t)
+    return warm(((burn*1.3+grit*.8)[:, None]*.5+body*.62)*beat[:, None]+rush*.17, 1.1)
 
 @loop(8)
 def field():

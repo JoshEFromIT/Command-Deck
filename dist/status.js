@@ -7,6 +7,7 @@ import {weapons,scenarios} from './battle.js'
 import {advice,altitude,speedLabel,metres} from './aero.js'
 import {ashore} from './floors.js'
 import {atLift} from './orders.js'
+import {progress} from './landing.js'
 
 const secs=t=>Math.max(0,t).toFixed(1)+' s',clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 const inAir=p=>p.airborne&&!p.trip
@@ -30,7 +31,9 @@ const words=[
  [(s,p)=>p.lift,(s,p)=>p.lift.tube?(p.lift.beam?'Transfer · ':'Transit · ')+p.lift.goal:'Lift · '+decks[p.lift.to]],
  [s=>s.t<s.until,s=>s.message],
  [(s,p)=>p.route,(s,p)=>way(p)],
+ [(s,p)=>p.landing,(s,p)=>{const {at,of,step}=progress(p.landing);return 'Step '+at+' of '+of+' · '+step.name+(p.landing.go?'':p.fingers||p.pad?'':' · Enter to proceed')}],
  [(s,p)=>p.auto&&p.airborne,(s,p)=>'Autopilot · '+p.auto.label],
+ [(s,p)=>p.slide&&!p.walk&&!p.landed&&!p.docked&&!p.airborne,()=>'Thrusters · The stick slides her'],
  [(s,p)=>s.repair,s=>'Repairing '+systems[s.repair].toLowerCase()+' · '+Math.floor(s.hp[s.repair])+'%'],
  [(s,p)=>p.pad&&!p.unlocked&&p.sound,()=>'Tap the screen once to turn on sound']
 ]

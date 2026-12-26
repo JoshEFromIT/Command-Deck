@@ -443,6 +443,47 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(let r=60;r<1450;r+=20)if(slope(r)>46)assert(pace(r)>slowest(slope(r))*.9&&heating(slope(r),pace(r))*shielded<1,'the glide path stays inside the corridor at '+r)
  console.log('Autopilot, hover, lever, landing score and entry corridor passed')
 }
+{
+ // Thrusters: what fires is what moves her, and she is moved without being turned.
+ const {nozzles,burn,sum,demand,work,thrusterState}=await import('./dist/thrusters.js'),{hands,flySpace,motionState}=await import('./dist/motion.js')
+ const none=[0,0,0],push=(v,twist=none)=>sum(nozzles.map(n=>burn(n,v,twist)))
+ for(const [name,v,k] of [['starboard',[1,0,0],0],['port',[-1,0,0],0],['up',[0,1,0],1],['down',[0,-1,0],1],['ahead',[0,0,-1],2],['astern',[0,0,1],2]]){
+   const r=push(v);assert(r.push[k]*v[k]>.9,name+' moves her');assert(Math.abs(r.twist[1])<.06,name+' does not turn her: '+r.twist[1].toFixed(2));r.push.forEach((q,i)=>assert(i===k||Math.abs(q)<.35,name+' goes nowhere else'))
+ }
+ const turn=push(none,[0,1,0]);assert(turn.twist[1]>1.2&&Math.hypot(...turn.push)<.4,'and turned without being moved')
+ const at=(more={})=>{const p={sens:1,orbit:0,elev:0,slide:false,airborne:false,landed:false,docked:false,trip:null,air:airState(),jets:thrusterState(),...more};p.motion=motionState(p);return p}
+ const coast=[20,60,120].map(fps=>{const p=at(),s=new Ship();let far=0;for(let t=0;t<6;t+=1/fps){flySpace(p,s,hands(p,t<3?{yaw:1}:{},0),1/fps);far+=p.motion.drift.x/fps;if(Math.abs(t-3)<.6/fps)assert(p.motion.drift.x>6)}assert(Math.abs(p.motion.drift.x)<.5,'she comes to rest again');assert(Math.abs(s.bearing)<1e-9);return far})
+ assert(Math.max(...coast)-Math.min(...coast)<1.2,'a slide does not depend on the frame rate '+coast)
+ {const p=at(),s=new Ship();flySpace(p,s,{x:1},0);work(p.jets,s,p,0);assert(p.jets.level.every(Number.isFinite)&&Number.isFinite(p.motion.twist.turn),'a frame of no length')}
+ {const p=at({slide:true}),s=new Ship();assert.deepEqual([hands(p,{x:1,y:-1},9).side,hands(p,{x:1,y:-1},9).rise,hands(p,{yaw:1},0).x],[1,1,1],'the stick and the keys change places')
+  for(let i=0;i<20;i++){flySpace(p,s,hands(p,{x:1},0),1/60);work(p.jets,s,p,1/60)}
+  const lit=nozzles.filter((n,i)=>p.jets.level[i]>.4);assert(lit.length===4&&lit.every(n=>n.p[0]<0&&n.kind==='side'),'the port side pushes her to starboard');assert(p.jets.side>.4&&p.jets.lift<.01)
+  s.frame.shed.portPod=true;for(let i=0;i<60;i++)work(p.jets,s,p,1/60);assert(nozzles.every((n,i)=>n.part!=='portPod'||p.jets.level[i]<.02),'nothing burns on an engine that is gone')}
+ {const s=new Ship();s.drillStart('duel');s.next=1e9;s.launch('hull');s.enemyGun='Missile';s.eta=2.6;const ok=s.evade;s.sliding=[9,0];run(s,2);assert(ok===0&&s.evade>=1,'a hard slide throws off a missile')}
+ // On the ground the jets build before they lift her.
+ {const p=at({landed:true}),a=p.air;Object.assign(a,{gear:1,gearDown:true,rest:3,contact:'ground'});liftOff(a,true);let left=0;for(let t=0;t<4;t+=1/60){fly(a,{lift:.8},{ground:()=>0},1/60);if(!left&&a.h>.03)left=t;assert(!settled(a))}assert(left>.6&&left<1.8,'she takes the weight first: '+left.toFixed(2));assert(a.h>8&&a.lifting>.8)}
+ console.log('Thrusters, sliding and the weight of the ship passed')
+}
+{
+ // Landing by steps: on the captain's word, by hand, on open ground and on the water.
+ const {conn}=await import('./dist/conn.js'),{current,list,tilt,steepest,place}=await import('./dist/landing.js')
+ const seat=(o={})=>{const p={air:Object.assign(airState(),o),airborne:true,landed:false,walk:false,auto:null,landing:null,touch:null,lever:0,sens:1,motion:{target:0},planet:'Caldera',steps:true},s=new Ship();return {p,s,c:conn(p,s,{})}}
+ const pilot=({p,s,c},hand,seconds,fps=60)=>{const seen=[];let score=null,low=99;for(let t=0;t<seconds;t+=1/fps){s.t=t;const h=hand(p,c,t)||{},was=c.before();for(const e of fly(p.air,c.stick(h,h.y||0,1/fps),{ground,drive:1,assist:true},1/fps))if(e.kind==='touch'||e.kind==='crash')c.touch(e);c.after(was);low=Math.min(low,p.air.agl);const now=p.landing&&current(p.landing).id;if(now&&seen.at(-1)!==now)seen.push(now);if(settled(p.air)&&p.airborne){p.airborne=false;p.landed=true;score=c.arrived();break}}return {seen,score,low}}
+ for(const fps of [20,60,120]){
+   const q=seat({h:top,v:entrySpeed,vh:-8,z:1480});q.c.engage('land');let waited=0
+   const r=pilot(q,(p,c,t)=>{if(p.landing&&!p.landing.go){waited++;if(p.landing.t>.5)c.proceed()}},120,fps)
+   assert(waited&&r.score?.onPad&&r.score.points>90&&!r.score.flown,'by steps from space at '+fps);assert.deepEqual(r.seen.slice(-4),['gear','thirty','ten','down'])
+ }
+ {const q=seat({x:14,z:-9,h:20,yaw:1.2});q.c.hover(true);assert(q.c.setDown());const r=pilot(q,(p,c)=>{if(!p.landing.go)c.proceed(true)},60);assert.deepEqual(r.seen,['over','line','gear','thirty','ten','down']);assert(r.score.points>90&&Math.abs(q.p.air.yaw)<.06,'one word is enough for all of them')}
+ // Not told to go on, she waits. The lever cannot hurry her past the step she is on.
+ {const q=seat({x:14,z:-9,h:20});q.c.hover(true);q.c.setDown();const r=pilot(q,p=>{p.lever=-1},25);assert(!q.p.landed&&r.low>6.5,'held at the height of the first step: '+r.low.toFixed(1))}
+ {const q=seat({x:0,z:0,h:13});q.c.hover(true);q.c.setDown();let went=0;const r=pilot(q,(p,c)=>{const l=p.landing;p.lever=0;if(l&&['thirty','ten','down'].includes(current(l).id)){went=1;p.lever=-.5}else if(l&&current(l).id==='gear'&&p.air.gear<.01)c.proceed()},60);assert(went&&r.score?.flown&&r.score.points>70,'flown down by hand, the steps count the same '+JSON.stringify(r.score))}
+ {const q=seat({x:640,z:-300,h:ground(640,-300)+20});q.c.hover(true);assert(q.c.setDown()&&q.p.landing.site.free);const {x,z}=q.p.landing.site;assert(tilt(x,z)<steepest);const r=pilot(q,(p,c)=>{if(!p.landing.go)c.proceed(true)},90);assert(r.score&&!r.score.onPad&&!r.seen.includes('line'));assert(Math.hypot(q.p.air.x-x,q.p.air.z-z)<2)}
+ {const q=seat({x:-900,z:100,h:18});q.c.hover(true);q.c.setDown();assert(!list(q.p.landing).some(o=>o.id==='gear'),'no legs on the water');pilot(q,(p,c)=>{if(p.landing&&!p.landing.go)c.proceed(true)},40);assert(afloat(q.p.air)&&!q.p.landing)}
+ {const q=seat({x:3,z:2,h:9});q.c.hover(true);q.c.setDown();q.c.goAround();assert(!q.p.landing);pilot(q,()=>{},8);assert(q.p.air.agl>12&&!q.p.auto)}
+ assert(place({x:0,z:30}).r===21,'near the pad, the pad')
+ console.log('Landing by steps passed')
+}
 {// The ground every pilot flies over: water round the pad and under the quay, a sea to the west,
  // levelled landing places, and a mesh that agrees with the function it was drawn from.
  const {relief,elevation,horizon}=await import('./dist/world.js')
@@ -494,9 +535,9 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  console.log('Quiet display and message line passed')
 }
 {// Orders: one table feeds the bar and the wheel, so every row must be complete and reachable.
- const {orders,pages,slots,bar,read,refusal,shortcut,situation}=await import('./dist/orders.js'),{icons}=await import('./dist/icons.js'),{airState}=await import('./dist/aero.js'),{charted,linked}=await import('./dist/stars.js')
+ const {orders,pages,slots,bar,read,refusal,shortcut,situation}=await import('./dist/orders.js'),{icons}=await import('./dist/icons.js'),{airState}=await import('./dist/aero.js'),{charted,linked}=await import('./dist/stars.js'),{begin}=await import('./dist/landing.js')
  const s=new Ship(()=>{}),at=(more={})=>({display:'quiet',out:true,walk:false,ground:false,deck:0,x:0,z:26,sector:'Vesper',planet:'Caldera',dest:'Lyra',harbour:'Concord',landed:false,docked:false,airborne:false,air:airState(),nav:{range:1,spool:0,charging:false,city:{range:1}},auto:null,missions:{active:false},...more})
- const places={space:at(),near:at({nav:{range:1,city:{range:.3}}}),entry:at({airborne:true,air:{...airState(),h:700}}),air:at({airborne:true,air:{...airState(),h:200}}),hover:at({airborne:true,air:{...airState(),h:30,hover:true}}),auto:at({airborne:true,auto:{name:'land'}}),landed:at({landed:true}),docked:at({docked:true}),
+ const places={space:at(),near:at({nav:{range:1,city:{range:.3}}}),entry:at({airborne:true,air:{...airState(),h:700}}),air:at({airborne:true,air:{...airState(),h:200}}),hover:at({airborne:true,air:{...airState(),h:30,hover:true}}),auto:at({airborne:true,auto:{name:'land'}}),steps:at({airborne:true,air:{...airState(),h:13,hover:true},landing:begin({name:'Pad 07',x:0,z:0,h:0,r:21})}),landed:at({landed:true}),docked:at({docked:true}),
   foot:at({walk:true,out:false}),lift:at({walk:true,out:false,z:41,deck:3}),city:at({walk:true,out:false,deck:15}),pad:at({walk:true,out:false,ground:true}),jump:at({trip:{type:'jump'}}),sail:at({trip:{type:'dock',sail:true},sail:{way:'in',stage:0}}),aim:at({aim:true,force:1})}
  for(const [k,o] of Object.entries(orders))assert(icons.includes(o.icon),k+' has no icon')
  const offered=new Set

@@ -12,6 +12,8 @@ export const manual=[
   ['W A S D','Steer','Left stick'],
   ['Arrows','Look around, or drag the view','Right stick'],
   ['Q  R','Thrust down and up. Or slide the lever','LB  RB'],
+  [',  .','Side thrusters: slide her left and right'],['; /','Thrusters up and down'],
+  ['F','Let the stick work the thrusters. Again to steer','D▼'],
   ['Shift','Hold to burn past full thrust','LT'],['⌫','Full stop'],
   ['V','Bridge or exterior','View'],
   ['=  −','Move the camera in and out. Pinch or scroll does the same'],
@@ -22,6 +24,7 @@ export const manual=[
  {name:'In the air',rows:[
   ['F','Hover, or fly on. Space does the same','D▼'],
   [',  .','Turn her in the hover. Rudder in flight','LT  RT'],
+  ['E  Enter','Landing by steps: fly the next step','A'],
   ['G','Landing gear','X'],['K','Heat shield','D▲'],
   ['L','Hold this height and course','D◀'],
   ['U','Autoland. On the ground, climb to orbit']],
@@ -42,7 +45,9 @@ export const manual=[
 ]
 export const topics=[
  ['Entry','Follow the planet marker and fly straight at it. A shallow glide keeps the hull cool. The heat shield takes the worst of it but wears down.'],
- ['Landing','Slow down close to the ground and the lift field takes hold. In the hover the stick slides her and the lever sets how fast she climbs or sinks. Let go of the lever and she keeps her height. The rings on the flight panel show the pad under you. Gear comes down by itself. Autoland does all of it, and any touch of the stick gives you the helm.'],
+ ['Thrusters','Small jets round the hull move her sideways, up and down without turning her. She is heavy: they take a moment to get her going and as long to stop her. A hard slide throws off a missile. You can see them fire from the outside view.'],
+ ['Landing','Slow down close to the ground and the lift jets take hold. In the hover the stick slides her and the lever sets how fast she climbs or sinks. Let go of the lever and she keeps her height. The rings on the flight panel show the pad under you.'],
+ ['Landing by steps','Over the mark, into line, gear, thirty metres, ten metres, touchdown. The crew flies each step when you say so, or you fly it by hand and it counts the same. The lever cannot take her below the step she is on. Land by steps works anywhere level, and on water. Autoland stops for the steps too; switch that off under Landing in the settings and it goes straight down.'],
  ['Leaving','Raise the lever to lift off. Fly on, pull up and keep the thrust on until the air is gone, or choose Climb to orbit.'],
  ['Water','Hover over the sea and lower her onto it. Push to dive and pull back to surface. The hull is safe to about 770 m. Hover lifts her off again.'],
  ['Star chart','Seven systems. Pick one and the drive is set for the next jump toward it. Some need two. Concord keeps the harbour at Vesper, and Haven has relays at Lyra and Halcyon. Skim Goliath to refill the shield cells.'],

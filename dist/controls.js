@@ -1,9 +1,9 @@
 import {clamp} from './ship.js'
 export const bindings=['accept','back','lock','systems','minus','plus','aim','fire','view','pause','torpedo','jump','boost','auto','deck','orders']
 export const padName=['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS','D▲','D▼','D◀','D▶']
-export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',Digit7:'floor-6',Digit8:'floor-7',Digit9:'floor-8',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Comma:'yawl',Period:'yawr',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'display',Digit0:'goto',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther',Tab:'orders',Backspace:'idle'}
+export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',Digit7:'floor-6',Digit8:'floor-7',Digit9:'floor-8',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Comma:'yawl',Period:'yawr',Semicolon:'rise',Slash:'sink',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'display',Digit0:'goto',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther',Tab:'orders',Backspace:'idle'}
 // What is printed on a key, for the help page and the hints on buttons.
-const caps={Comma:',',Period:'.',Equal:'=',Minus:'−',NumpadAdd:'=',NumpadSubtract:'−',ShiftLeft:'Shift',Escape:'Esc',ArrowUp:'Arrows',ArrowDown:'Arrows',Backspace:'⌫'}
+const caps={Comma:',',Period:'.',Semicolon:';',Slash:'/',Equal:'=',Minus:'−',NumpadAdd:'=',NumpadSubtract:'−',ShiftLeft:'Shift',Escape:'Esc',ArrowUp:'Arrows',ArrowDown:'Arrows',Backspace:'⌫'}
 export const keyName=code=>caps[code]||code.replace(/^(Key|Digit)/,'')
 export function readPad(g,prev,dz){
  const axes=Array.from(g?.axes||[],v=>Math.abs(v)<=dz?0:Math.sign(v)*(Math.abs(v)-dz)/(1-dz))
@@ -15,7 +15,7 @@ export function readPad(g,prev,dz){
 }
 export const gateSetting=(pos,top,height)=>10*Math.round(clamp((1-(pos-top)/height)*10,0,10))
 // Buttons that act for as long as they are held.
-const holds=['fire','minus','plus','burn','yawl','yawr']
+const holds=['fire','minus','plus','burn','yawl','yawr','rise','sink']
 export function controls(ui){
  let down={},prior=[],mouse=null,start=null,joy=[0,0],lastStep=0,mode=false,prevAxis=0,waiting=false
  const gate=document.getElementById('gate'),travel=document.getElementById('travel')
@@ -136,6 +136,6 @@ export function controls(ui){
      if(lastStep<=0){ui.action(more?'plus':'minus');lastStep=.135}
    }else lastStep=0
    ui.look(((a[2]||0)+key('ArrowRight')-key('ArrowLeft'))*dt*1.9,((a[3]||0)+key('down')-key('up'))*dt*1.9)
-   return {step:Number(!!more)-Number(!!less),left:mode?left:0,right:mode?right:0,yaw:key('yawr')-key('yawl'),x:clamp((a[0]||joy[0])+key('KeyD')-key('KeyA'),-1,1),y:clamp((a[1]||joy[1])+key('KeyS')-key('KeyW'),-1,1),fire:!!(b[7]||down.fire),aim:b[6]||down.aim,burn:!!(down.brisk||down.burn)}
+   return {step:Number(!!more)-Number(!!less),left:mode?left:0,right:mode?right:0,yaw:key('yawr')-key('yawl'),rise:key('rise')-key('sink'),x:clamp((a[0]||joy[0])+key('KeyD')-key('KeyA'),-1,1),y:clamp((a[1]||joy[1])+key('KeyS')-key('KeyW'),-1,1),fire:!!(b[7]||down.fire),aim:b[6]||down.aim,burn:!!(down.brisk||down.burn)}
  }}
 }

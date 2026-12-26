@@ -8,7 +8,8 @@ import {room,limit} from './docking.js'
 import {distance} from './harbourmaster.js'
 import {planetOf,lightYears} from './stars.js'
 import {aimAt,steerTo} from './helm.js'
-import {entrySpeed,altitude} from './aero.js'
+import {entrySpeed,altitude,sea} from './aero.js'
+import {ground} from './world.js'
 export function startApproach(p,type){
   // Descents from orbit open with a burn toward the planet, in proportion to its range.
   const range=p.nav?.range??1,lead=type==='land'||type==='cruise'?2.5+6*range:0
@@ -192,8 +193,14 @@ export function atmosphericFX(scene,land,hull){
    }
  }
  const guide=group(land.near)
- const beam=mesh(guide,new T.CylinderGeometry(.12,.5,90,16),lit(0x3ef5ff,{transparent:true,opacity:.2,blending:T.AdditiveBlending,depthWrite:false}),0,45,0)
- halo(guide,0,42,0,7,96,0x7ffaff,.3)
+ // A column of light over the landing place: soft at the edges, bright at the foot and gone at the top.
+ const beam=mesh(guide,new T.CylinderGeometry(.75,1.1,90,24,1,true),new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false,uniforms:{power:{value:0}},
+  vertexShader:'varying float v,soft;void main(){v=uv.y;vec4 p=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*vec3(position.x,0.,position.z));soft=abs(dot(n,normalize(-p.xyz)));gl_Position=projectionMatrix*p;}',
+  fragmentShader:'varying float v,soft;uniform float power;void main(){float a=pow(soft,2.4)*pow(1.-v,1.7)*power;gl_FragColor=vec4(vec3(.22,.8,1.)*a,1.);}'}),0,45,0)
+ // A ring of light on the ground where she is being set down, away from the pad.
+ const ringMark=mesh(guide,new T.RingGeometry(9.3,10,96).rotateX(-PI/2),lit(0x7fe8ff,{transparent:true,opacity:.6,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}));let draped=null
+ // It lies on the ground, whatever shape the ground is.
+ const drape=site=>{if(draped===site)return;draped=site;const v=ringMark.geometry.attributes.position;for(let i=0;i<v.count;i++)v.setY(i,Math.max(sea,ground(site.x+v.getX(i),site.z+v.getZ(i)))-site.h+.12);v.needsUpdate=true}
  return {update(p,s,dt,puffs=true){
    let a=p.air,h=a.h
    root.visible=p.airborne||p.landed
@@ -206,8 +213,10 @@ export function atmosphericFX(scene,land,hull){
      o.material.opacity=veil*c.strong*smooth((range-20)/75)*(1-smooth((range-520)/230))
    }
    trails.visible=p.airborne&&p.out
-   guide.visible=p.airborne&&h>12
-   beam.material.opacity=.21+.13*Math.sin(s.t*4)
+   const site=p.landing?.site,free=!!site?.free;guide.position.set(site?.x||0,free?site.h:0,site?.z||0)
+   // Straight over it the column would stand inside the ship, so it goes as she arrives.
+   const clear=smooth((Math.hypot(a.x-guide.position.x,a.z-guide.position.z)-11)/14);guide.visible=p.airborne&&(h>12||free);ringMark.visible=free;if(free)drape(site);ringMark.material.opacity=.5+.2*Math.sin(s.t*4)
+   beam.visible=clear>.01;beam.material.uniforms.power.value=clear*(.55+.12*Math.sin(s.t*2.2))
    for(let [j,v] of trails.children.entries())v.material.opacity=(.76-.14*(j%4))*(p.trip?1:s.speedNow*.01)
  }}
 }

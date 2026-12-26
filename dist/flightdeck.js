@@ -6,6 +6,7 @@ import {clamp} from './ship.js'
 import {altitude,speedLabel,heating,shielded,slowest,top,crushDepth,sea,phaseOf} from './aero.js'
 import {guide,slope,pace} from './glide.js'
 import {ground} from './world.js'
+import {progress} from './landing.js'
 const {pale,ice,blue,dim,amber,red,faint,edge}=tone,{sin,cos,max,min,abs,round,hypot,PI}=Math
 const good='#8ff0c4',W=480,H=392
 const rate=v=>{const m=v*6;return (m>0?'+':m<0?'−':'')+(abs(m)<9.95?abs(m).toFixed(1):round(abs(m)))+' m/s'}
@@ -70,6 +71,12 @@ function hover(k,s,p,g){
  if(g.r*z>r){const t=Math.atan2(g.side,g.forth);diamond(a,x+sin(t)*(r-12),y-cos(t)*(r-12),10,amber)}
  // Radar height, and the rate of climb beside a band that marks a soft landing.
  const m=max(0,f.agl)*6;text('Ground',W-26,100,20,dim,'right');text((m<10?m.toFixed(1):round(m))+' m',W-26,136,40,m<40&&f.vh<-1?amber:pale,'right',{weight:650})
+ // Landing by steps: one mark for each, the name of this one and the height it is flown to.
+ if(p.landing){
+   const {at,of,step}=progress(p.landing);for(let i=0;i<of;i++)rect(W-26-(of-i)*26+4,58,22,6,i<at-1?good:i<at?p.landing.go?ice:amber:faint)
+   text(step.name,26,72,25,p.landing.go?ice:amber,'left',{weight:650})
+   if(step.to)text('to '+round(step.to*6)+' m',W-26,162,19,good,'right')
+ }
  const bx=372,by=236,bh=62;rect(bx,by-bh,10,bh*2,faint);rect(bx,by,10,bh*.36,'rgba(143,240,196,.55)');line([[bx-8,by],[bx+18,by]],dim,2);const v=clamp(-f.vh*6/8,-1,1);diamond(a,bx+5,by+v*bh,11,f.vh*6<-4.5&&f.agl<14?red:f.vh*6<-2.6&&f.agl<14?amber:good)
  text(rate(f.vh),W-26,by-14,23,pale,'right',{weight:650});text('climb',W-26,by+12,18,dim,'right')
  for(let i=0;i<3;i++)dot(356+i*17,332,5.5,f.gear>.98?good:f.gear>.02?(sin(s.t*12)>0?amber:faint):faint);text('Gear',W-26,332,20,f.gear>.98?good:dim,'right')
@@ -103,7 +110,7 @@ export function flightDeck(canvas){
    if(!phase||phase==='down'&&(!p.touchdown||s.t-p.touchdown.t>11)||s.t-last<.055&&s.t>=last)return
    last=s.t;k.a.clearRect(0,0,W,H)
    k.title(titles[phase],26,34,20);k.text(p.auto?p.auto.label:phase==='down'?p.onPad?'Pad 07':p.planet:p.planet,W-62,34,21,p.auto?good:ice,'right',{weight:650})
-   if(phase!=='down'){k.text(phase==='sea'?'':altitude(a.h),26,72,phase==='hover'?26:36,phase==='hover'?dim:pale,'left',{weight:650});if(phase==='entry')k.text(speedLabel(a.v),W-26,72,29,pale,'right',{weight:650})}
+   if(phase!=='down'){k.text(phase==='sea'||p.landing?'':altitude(a.h),26,72,phase==='hover'?26:36,phase==='hover'?dim:pale,'left',{weight:650});if(phase==='entry')k.text(speedLabel(a.v),W-26,72,29,pale,'right',{weight:650})}
    const g={...guide(a,site),name:site.name,size:site.r}
    ;({entry:()=>entry(k,s,p,trail),air:()=>air(k,s,p,g),hover:()=>hover(k,s,p,g),sea:()=>water(k,s,p),down:()=>down(k,s,p)})[phase]()
  }}

@@ -7,6 +7,7 @@ import {programmes} from './autopilot.js'
 import {guide,grade,call,pad} from './glide.js'
 import {rise} from './lift.js'
 import {ground} from './world.js'
+import {begin,run,floor,place,current} from './landing.js'
 const {abs,hypot,round,max}=Math
 export function conn(p,s,{sound=()=>{},store}={}){
  let grip=null
@@ -24,18 +25,46 @@ export function conn(p,s,{sound=()=>{},store}={}){
  function hover(on=!p.air.hover){
    const a=p.air
    if(on&&!canHover(a)){say(a.v>=34?'Too fast for the lift field · Slow down':a.sub>=1?'Surface first':'Too high for the lift field',2);sound('warn');return false}
+   if(!on)drop()
    a.hover=on;a.manual.hover=!on;p.lever=0;p.motion.target=on?0:40
    sound(on?'field':'fieldoff');say(on?'Hover · Stick slides her, lever sets the height':'Under way · Forty percent',2.6);return true
  }
  function engage(name,aim={}){
    if(p.landed){rise(p);p.touch=null}
    if(name==='hold')aim={h:p.air.h,yaw:p.air.yaw}
-   p.auto={name,aim,label:programmes[name].name,t:0};p.lever=0;sound('ok');say('Autopilot · '+programmes[name].name,2)
+   drop();p.auto={name,aim,label:programmes[name].name,t:0};p.lever=0;sound('ok');say('Autopilot · '+programmes[name].name,2)
  }
  function release(quiet=false){
    if(!p.auto)return
-   p.auto=null;p.lever=0;p.motion.target=p.air.hover?0:round(clamp(s.speed)/10)*10
+   p.auto=null;p.lever=0;p.air.manual.gear=false;p.motion.target=p.air.hover?0:round(clamp(s.speed)/10)*10
    if(!quiet){sound('shift');say('You have the helm',1.8)}
+ }
+ // ---- Landing by steps. It starts from a hover, over a mark or anywhere she will stand or float.
+ function setDown(site=place(p.air,p.marks?.())){
+   const a=p.air
+   if(!a.hover&&!hover(true))return false
+   if(!site){say('Nowhere level here · Move on and try again',2.6);sound('warn');return false}
+   p.auto=null;p.lever=0;p.motion.target=0;p.landing=begin(site)
+   if(a.gear<.5){a.manual.gear=true;a.gearDown=false}
+   sound('radio');say('Landing by steps · '+site.name,2.4);return true
+ }
+ // The captain's word: fly this step, or all that are left.
+ function proceed(all=false){
+   const l=p.landing;if(!l)return
+   l.go=true;l.all=l.all||all;sound('ok')
+ }
+ const drop=()=>{if(p.landing){p.landing=null;p.air.manual.gear=false}}      // the crew minds the gear again
+ function goAround(){
+   if(!p.landing)return
+   engage('rise');say('Going around · Climbing to eighty metres',2.4)
+ }
+ function byHand(){if(p.landing){drop();sound('shift');say('Steps set aside · You have the helm',2)}}
+ function heard(events){
+   for(const e of events){
+     if(e==='hand')say('You have her · '+current(p.landing).name,1.8)
+     else if(e==='step')sound('couple')
+     else say(current(p.landing).call,2.2)
+   }
  }
  // For anyone in a hurry: put the ship where the programme was taking her.
  function finish(){
@@ -52,7 +81,9 @@ export function conn(p,s,{sound=()=>{},store}={}){
      else{
        const c=programmes[p.auto.name].fly(a,p.auto.aim)
        if(c.done)release(true)
+       else if(p.auto.name==='land'&&p.steps&&(a.hover||c.hover)){a.hover=true;setDown(p.auto.aim.site||pad);return {x:0,sens:1}}
        else{
+         if(p.auto.name==='land'&&p.steps&&!a.gearDown)a.manual.gear=true       // the legs have a step of their own
          p.auto.label=c.label
          if('hover' in c)a.hover=c.hover
          if('gear' in c){a.gearDown=c.gear;a.manual.gear=false}
@@ -61,10 +92,15 @@ export function conn(p,s,{sound=()=>{},store}={}){
        }
      }
    }
-   const turn=(ctrl.yaw||0)+(ctrl.right||0)-(ctrl.left||0)
+   const turn=(ctrl.yaw||0)+(ctrl.right||0)-(ctrl.left||0),lift=p.lever||step||ctrl.rise||0
+   if(!a.hover)drop()
+   if(p.landing){
+     const events=[],c=run(p.landing,a,hand||!!ctrl.rise||abs(turn)>.25,dt,events);heard(events)
+     if(c){if(c.gear){a.gearDown=true;a.manual.gear=false}return {...c,sens:1}}
+   }
    if(a.hover){
      if(ctrl.burn){hover(false);return {x:ctrl.x||0,y,thrust:s.speedNow/100,sens:p.sens}}
-     return {x:ctrl.x||0,ahead:-(ctrl.y||0),rudder:turn,lift:p.lever||step,sens:p.sens}
+     return {x:ctrl.x||0,ahead:-(ctrl.y||0),rudder:turn,lift:p.landing?floor(p.landing,a,lift):lift,sens:p.sens}
    }
    return {x:ctrl.x||0,y,rudder:ctrl.yaw||0,thrust:s.speedNow/100,brake:max(ctrl.right||0,step<0&&!p.motion.target?1:0),sens:p.sens}
  }
@@ -87,8 +123,8 @@ export function conn(p,s,{sound=()=>{},store}={}){
    const a=p.air,off=hypot(a.x,a.z);p.onPad=off<pad.r
    const g=grade(p.touch||{},p.onPad?off:0),kept=+(store?.getItem('meridian.landing')||0),best=p.onPad&&g.points>kept
    if(best)try{store?.setItem('meridian.landing',g.points)}catch{}
-   p.touchdown={...g,off,onPad:p.onPad,best,t:s.t,flown:!p.auto};p.auto=p.touch=null;p.lever=0;a.hover=false
+   p.touchdown={...g,off,onPad:p.onPad,best,t:s.t,flown:p.landing?p.landing.flown:!p.auto};p.auto=p.touch=p.landing=null;p.lever=0;a.hover=false
    return p.touchdown
  }
- return {lifting,lever,hover,engage,release,finish,stick,before,after,touch,arrived,guide:()=>guide(p.air,p.auto?.aim?.site||pad)}
+ return {lifting,lever,hover,engage,release,finish,setDown,proceed,goAround,byHand,stick,before,after,touch,arrived,guide:()=>guide(p.air,p.auto?.aim?.site||pad)}
 }

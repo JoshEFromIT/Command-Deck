@@ -22,6 +22,7 @@ export const airState=()=>({
  plasma:0,heat:0,g:0,guard:100,shieldUp:false,shield:0,       // heat shield: charge left, command, position
  gearDown:false,gear:0,squat:0,squatRate:0,          // landing gear: command, position, strut travel
  ballast:0,sub:0,depth:0,agl:0,stall:0,rest:0,
+ push:{x:0,z:0},twist:0,lifting:0,spool:0,           // thrusters: push to starboard and ahead, turn, share of her weight, power built up
  manual:{},bound:false,trim:false,escape:false,contact:'',events:[]
 })
 
@@ -67,18 +68,22 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
  if(a.hover&&wet>.2&&lever<=0)a.hover=false
  let force=0
  if(a.hover){
-   // Finer control the closer she is to the ground. The hull leans with the push of the jets.
-   const near=clamp(a.agl/26,.34,1),go=clamp((ahead*13*near-a.v)*1.5,-5.5-brake*3,4),slide=clamp((x*10*near-a.slip)*1.5,-4.5,4.5)
-   a.v+=go*dt;a.slip+=slide*dt
-   a.pitch=ease(a.pitch,-go*.024,2.6,dt)
-   const lean=-slide*.034-a.slip*.007
-   a.roll+=((lean-a.bank)*11-a.roll*6)*dt;a.bank+=a.roll*dt
-   a.turn=ease(a.turn,-rudder*.52*sens,2.4,dt);a.yaw+=a.turn*dt
+   // Thrusters move her, and she is heavy: the push has to build, she gathers way slowly, leans
+   // against it, and needs the opposite jets to stop. Control is finer the closer the ground is.
+   const near=clamp(a.agl/26,.34,1)
+   a.push.z=ease(a.push.z,clamp((ahead*13*near-a.v)*1.3,-5-brake*3,4),3.2,dt)
+   a.push.x=ease(a.push.x,clamp((x*10*near-a.slip)*1.3,-4.2,4.2),3.2,dt)
+   a.v+=a.push.z*dt;a.slip+=a.push.x*dt
+   a.pitch=ease(a.pitch,-a.push.z*.026,2,dt)
+   const lean=-a.push.x*.032-a.slip*.006
+   a.roll+=((lean-a.bank)*7-a.roll*4.6)*dt;a.bank+=a.roll*dt
+   a.twist=ease(a.twist,(-rudder*.5*sens-a.turn)*2.1,5,dt);a.turn+=a.twist*dt;a.yaw+=a.turn*dt
  }else{
-   a.pitch=ease(a.pitch,-y*.62,2.1,dt)
+   a.push.x=ease(a.push.x,0,3,dt);a.push.z=ease(a.push.z,0,3,dt);a.twist=0
+   a.pitch=ease(a.pitch,-y*.62,1.8,dt)
    // The turn comes from the bank: she rolls first, and the nose follows her round.
    const rate=(-x*.74-rudder*.3)*sens*(1-.45*smooth(40,110,a.v))*(1-buffer)+buffer*home,steep=.8+.6*smooth(18,80,a.v)
-   a.roll+=((clamp(rate*steep,-.95,.95)*(1-wet)-a.bank)*15-a.roll*6.8)*dt;a.bank+=a.roll*dt
+   a.roll+=((clamp(rate*steep,-.95,.95)*(1-wet)-a.bank)*11.5-a.roll*6)*dt;a.bank+=a.roll*dt
    a.turn=ease(a.turn,a.bank/steep*(1-wet)+rate*wet,4.5,dt);a.yaw+=a.turn*dt
    a.slip=ease(a.slip,0,1.5+3*wet,dt)
 
@@ -88,8 +93,11 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
    a.v=Math.max(0,a.v+(force*Math.cos(a.pitch)-drag-weight(a.v)*Math.sin(Math.atan2(a.vh,Math.max(8,a.v)))*.8)*dt)
  }
 
+ // The lift jets take a moment to build. Until they carry her weight she stays on her legs.
+ const footed=a.contact==='ground',raise=a.hover&&lever>.02
+ a.spool=clamp(a.spool+(footed&&!raise?-.4:footed?.3:1.3)*dt,.1,1)
  // Across it: whatever can carry the ship works toward the path the nose asks for.
- const hover=held(a.agl,drive)*(a.hover?1:Math.max(a.gear,smooth(44,18,a.agl)))
+ const hover=held(a.agl,drive)*(a.hover?a.spool:Math.max(a.gear,smooth(44,18,a.agl)))
  const swim=a.hover?wet*.5:smooth(0,.12,wet)         // from held up by the field to held up by the sea
  const carry=wing(a.h,a.v)*(1-wet)+hover*(1-swim)+force*Math.max(0,Math.sin(a.pitch))
  const buoyancy=2*gravity*wet*(1-.5*a.ballast)
@@ -117,11 +125,13 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
    }else a.trim=false
    if(a.gear>.5)want=Math.max(want,-1.7-Math.max(0,a.agl)*.42)
  }else a.trim=false
- const thrusters=6*(1-wet)+14*wet                   // small jets work anywhere, even in vacuum
- const need=(want-a.vh)*3+(load-buoyancy)*(1-swim)
+ const thrusters=(6*(1-wet)+14*wet)*(a.hover&&footed?a.spool:1)   // small jets work anywhere, even in vacuum
+ const need=(want-a.vh)*(a.hover?2.3:3)+(load-buoyancy)*(1-swim)
  const lift=clamp(need,-Math.max(thrusters,wing(a.h,a.v)*.6),carry+thrusters*(carry+thrusters>load?1:.35))
  a.stall=ease(a.stall,wet||a.agl<1?0:clamp((load-carry-thrusters)/gravity*2,0,1),3,dt)
  a.vh+=(lift+buoyancy-load-(.006*rho+.07*wet)*a.vh*Math.abs(a.vh))*dt
+ // What the jets under her carry. Resting on her legs they only idle.
+ a.lifting=ease(a.lifting,a.hover?footed?raise?a.spool*1.5:.16:clamp(lift/gravity,.3,1.6)*(1-wet):a.gear>.5&&a.agl<40?.45*clamp(1.5-a.v/20,0,1):0,a.hover?5:2,dt)
  a.g=ease(a.g,Math.hypot(before-a.v,(lift+buoyancy-load)*dt)/dt/gravity,5,dt)
 
  // Convective heating: root of density times speed cubed. Presenting the belly spreads it.
@@ -154,7 +164,7 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
    }
    a.vh=Math.max(0,a.vh)
    const grip=(a.gear>.6?9:17)*dt;for(const k of ['v','slip'])a[k]=Math.abs(a[k])<=grip?0:a[k]-Math.sign(a[k])*grip
-   a.rest+=dt
+   a.rest=raise?Math.min(a.rest+dt,.3):a.rest+dt          // about to leave, so not settled
  }else a.rest=a.h-rest<.4?a.rest:0
  // Struts: a damped spring that takes the weight of the touchdown.
  a.squatRate+=(-a.squat*46-a.squatRate*7)*dt;a.squat=clamp(a.squat+a.squatRate*dt,-.5,.25)
@@ -184,7 +194,7 @@ export function toll(a,s,dt){
 
 // Hand the ship back to a pilot from the ground or the water: gear down, hover field up.
 export function liftOff(a,hover=false){
- Object.assign(a,{gearDown:true,gear:1,manual:{},rest:0,contact:'',vh:Math.max(a.vh,2.5),v:Math.max(a.v,0),slip:0,hover})
+ Object.assign(a,{gearDown:true,gear:1,manual:{},v:Math.max(a.v,0),slip:0,hover,...hover?{rest:.1,contact:'ground',spool:.1}:{rest:0,contact:'',vh:Math.max(a.vh,2.5)}})
 }
 // The field takes hold only low and slow; it lets go when the captain wants to fly again.
 export const canHover=a=>a.agl<fieldTop-10&&a.v<34&&a.sub<1

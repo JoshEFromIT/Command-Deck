@@ -5,6 +5,7 @@
 // therefore changes which of her four shield arcs faces an attacker, and thrust opens the range.
 import {sections,spotOn} from './structure.js'
 import {sight,unsight} from './frames.js'
+export const dodge=15            // how far aside, in units, throws off a guided shot
 const clamp=(v,a=0,b=100)=>Math.min(b,Math.max(a,v)),size=v=>Math.hypot(...v)
 const add=(a,b,k=1)=>a.map((v,i)=>v+b[i]*k),unit=v=>{const d=size(v)||1;return v.map(q=>q/d)}
 
@@ -176,13 +177,13 @@ export class Battle{
  launch(h,ship,kind,delay=0){
    const w=weapons[kind],section=this.choose(h,ship)
    this.shots.push({id:++this.sequence,by:h.id,kind,section,point:spotOn(section,this.random(),this.random()),age:-delay,duration:w.flight||clamp(size(h.r)/w.speed,.9,5),
-    from:this.local(h,ship),bearing:ship.bearing,angle:ship.angle,speed:ship.speedNow,evade:0,chance:this.random()})
+    from:this.local(h,ship),bearing:ship.bearing,angle:ship.angle,speed:ship.speedNow,slid:ship.slid,evade:0,chance:this.random()})
    if(w.guided)ship.sound('warn')
  }
  land(o,ship){
    const w=weapons[o.kind],h=this.hostiles.find(q=>q.id===o.by)
    if(o.evade>=1){this.note(ship,w.name+' evaded',1.4);return}
-   if(!w.guided&&o.kind!=='siege'&&o.chance<.3*ship.speedNow/100)return
+   if(!w.guided&&o.kind!=='siege'&&o.chance<.3*Math.min(1.2,ship.speedNow/100+ship.slide/12))return
    const side=arcOf(h?this.local(h,ship):o.from),damage=this.reckon(ship,w.damage)*(.55+.45*(h?h.parts.guns:60)/100)
    // A thinning shield lets more through, and heavy weapons bleed through even a full one.
    const bleed=clamp((62-this.arc[side])/90,0,.6)+(o.kind==='torpedo'||o.kind==='siege'?.22:0),stopped=Math.min(this.arc[side],damage*(1-bleed)),through=damage-stopped,was=this.arc[side]
@@ -288,7 +289,7 @@ export class Battle{
    ship.cells=Math.min(120,ship.cells+dt*.85*ship.hp.drive/100)
    this.confused=Math.max(0,this.confused-dt)
    if(this.decoys<3&&(this.recharge+=dt)>26){this.recharge=0;this.decoys++}
-   const own=unsight([0,0,-1],ship.bearing,ship.angle).map(v=>v*ship.speedNow*(ship.surge?.52:.42))
+   const ahead=ship.speedNow*(ship.surge?.52:.42),[across,up]=ship.sliding,own=unsight([across,up,-ahead],ship.bearing,ship.angle)
    for(const h of [...this.hostiles]){
      if(this.t>=h.until||h.mode==='strafe'&&size(h.r)>110&&h.r.reduce((sum,v,i)=>sum+v*h.through[i],0)>0){
        if(h.mode==='siege'){h.ready.siege=this.t+weapons.siege.every;this.launch(h,ship,'siege');ship.sound('fire')}
@@ -306,7 +307,7 @@ export class Battle{
    for(const o of [...this.shots]){
      o.age+=dt
      const {guided}=weapons[o.kind]
-     if(guided&&o.age>0){const turn=Math.hypot(ship.bearing-o.bearing,ship.angle-o.angle);o.evade=Math.max(o.evade,guided*(Math.abs(ship.speedNow-o.speed)/42+turn*Math.min(1,ship.speedNow/40)/.55))}
+     if(guided&&o.age>0){const turn=Math.hypot(ship.bearing-o.bearing,ship.angle-o.angle);o.evade=Math.max(o.evade,guided*(Math.abs(ship.speedNow-o.speed)/42+turn*Math.min(1,ship.speedNow/40)/.55+(ship.slid-o.slid)/dodge))}
      if(o.age>=o.duration){this.shots=this.shots.filter(q=>q!==o);this.land(o,ship);if(this.over)return}
    }
    this.boarding(ship,dt)
