@@ -2,13 +2,14 @@
 // this draws it: it moves falling floors, throws smoke, dust and chunks, lays craters and heaps,
 // and keeps a list of sounds that arrive when they would have travelled this far.
 import {T,V,group,mesh,halo,lit,cyl,ink,silver} from './art.js'
-import {plan,turn as heading,toTown,without} from './capital.js'
+import {plan,turn as heading,toTown,without,within,avenue,storey} from './capital.js'
 import {ruins,occupy,step,fires,harmOf,fallingOf,pose,craters} from './ruin.js'
 import {matrixOf,lookOf} from './downtown.js'
 import {view,shared} from './masonry.js'
 import {smoke} from './smoke.js'
 import {chunks,rings,bowls,heaps} from './debris.js'
 import {ground} from './world.js'
+import {falls,level} from './air.js'
 import {hardpoints} from './hullform.js'
 import {flow} from './traffic.js'
 import {sea} from './aero.js'
@@ -54,10 +55,38 @@ export function siege(world){
    each(9+S,()=>{const v=any();air.puff(plus(p,[v[0]*S*.5,roll(.2,1.2)*S,v[2]*S*.5]),v.map(k=>k*S*.3),{kind:2,wait:roll(.5,1.4),life:roll(4,7),size:[S*.7,S*roll(1.4,2.2)],drag:1.2,lift:.1,tone:.12})})
    each(16+S*3,()=>{const v=upward(.6),q=roll(3,6)*S**.7;air.puff(p,v.map(k=>k*q),{kind:2,life:roll(1,2.3),size:[.1*S**.5,.2*S**.5],drag:.25,lift:-6,tone:1})})
  }
+ // Panes blown out of a wall: a glitter that falls into the street.
+ const glass=(at,v,n,q=1,wait=0,wide=.5)=>each(n,()=>{const w=any();air.puff(plus(at,w,wide*Math.random()),v.map((k,i)=>k*roll(.3,1)+w[i]*roll(.6,3)*q),{kind:4,wait:wait+roll(0,.12),life:roll(1.4,3.4),size:[roll(.07,.2),.05],drag:.5,lift:-3.2})})
+ // The front of a blast in clear air, seen as a bubble that is gone in a moment.
+ const domes=Array.from({length:5},()=>{const o=mesh(root,new T.SphereGeometry(1,36,20),new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,uniforms:{upright:level.upright,pivot:level.pivot,age:{value:1},tint:{value:new T.Color(1,1,1)}},
+  vertexShader:`varying vec3 n,v;${falls}void main(){vec4 w=modelMatrix*vec4(position,1.);n=normalize(mat3(modelMatrix)*position);v=cameraPosition-w.xyz;w.xyz=falls(w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragmentShader:`varying vec3 n,v;uniform float age;uniform vec3 tint;void main(){float r=1.-abs(dot(normalize(n),normalize(v))),left=1.-age;gl_FragColor=vec4(tint,(pow(r,3.)*.62+.05)*left*left);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+  }`}));o.visible=o.castShadow=o.receiveShadow=false;o.frustumCulled=false;o.renderOrder=5.5;o.userData.keep=true;return {o,t:0,life:1,r:1}});let nextDome=0
+ function dome(at,r,life=1){const d=domes[nextDome++%domes.length];Object.assign(d,{t:0,life,r});d.o.position.set(...at);d.o.scale.setScalar(.1);d.o.visible=true}
+ // A warhead of two or three charges: the bubble, a ring of mist squeezed out of the air, dust
+ // running out along the ground, and a cloud that climbs on a stem.
+ function mushroom(at,S){
+   const y=base(at[0],at[2]),p=[at[0],y,at[2]],up=S**.8,ring=(n,f)=>each(n,()=>{const a=roll(0,tau);f(cos(a),sin(a))});dome([p[0],y+S*.6,p[2]],S*5.6,1.15);quake(at,S*.3)
+   ring(30,(c,s)=>{const q=roll(4.6,5.6)*S;air.puff([p[0]+c*S,y+S*1.9,p[2]+s*S],[c*q,roll(-.4,.8),s*q],{kind:2,wait:.09,life:roll(.8,1.4),size:[S*.4,S*1.1],drag:2.2,tone:.3})})
+   ring(36,(c,s)=>{const q=roll(2.4,4.8)*S;air.puff([p[0]+c*S*.7,y+S*.2,p[2]+s*S*.7],[c*q,roll(.2,1.2),s*q],{kind:1,life:roll(7,13),size:[S*.5,S*roll(1.3,2.2)],drag:1.7,lift:.3,tone:roll(.1,.7)})})
+   ring(34,(c,s)=>{const r=roll(0,.36)*S,q=roll(.25,1);air.puff([p[0]+c*r,y+S*.2,p[2]+s*r],[c*.4,up*2.4*q,s*.4],{wait:roll(0,1.7),life:roll(9,14),size:[S*.5,S*roll(1,1.5)],drag:.5,lift:roll(.35,.8),heat:roll(.5,1.1),tone:roll(.06,.3)})})
+   ring(44,(c,s)=>{const r=roll(.1,.5)*S,q=roll(.5,1.15);air.puff([p[0]+c*r,y+S*roll(.6,1.2),p[2]+s*r],[c*up*q,up*roll(2.1,2.8),s*up*q],{wait:roll(.1,.7),life:roll(10,16),size:[S*.8,S*roll(1.7,2.5)],drag:.52,lift:roll(.4,.8),heat:roll(.7,1.35),tone:roll(.05,.26)})})
+ }
  const sparks=(at,v,n,q=1)=>each(n,()=>{const w=any();air.puff(at,v.map((k,i)=>k+w[i]*roll(1,5)*q),{kind:3,life:roll(.35,1.2),size:[.1,.04],drag:.5,lift:-5.5,heat:roll(.8,1.3)})})
  const dust=(at,v,size,life,tone=.6)=>air.puff(at,v,{kind:1,life,size:[size*.4,size],drag:1.1,lift:.22,tone})
- // Dust rolling out through the streets from under something that is coming down.
- function billow([x,y,z],w,n,speed,size){each(n,()=>{const a=roll(0,tau),q=roll(.6,1.25)*speed;air.puff([x+cos(a)*w*.55,y+size*.12,z+sin(a)*w*.55],[cos(a)*q,roll(.1,1.1),sin(a)*q],{kind:1,life:roll(8,17),size:[size*.35,size*roll(.9,1.7)],drag:roll(.55,.95),lift:roll(.08,.42),tone:roll(.3,.9)})})}
+ // Dust rolling out from under something that is coming down. Between buildings it can only go along
+ // the streets, so most of it does, and further than what is thrown up into the open air.
+ function billow([x,y,z],w,n,speed,size){
+   const s=avenue(x,z),town0=s.off<16&&toTown(x,z).every((v,i)=>v>[view.u,view.v][i]&&v<[view.u+view.w,view.v+view.d][i])
+   each(n,()=>{
+     if(town0&&Math.random()<.6){const k=Math.random()<.5?-1:1,q=k*roll(.8,2.3)*speed,t=k*roll(.2,1)*w,j=roll(-1.2,1.2),[a,b]=s.way;air.puff([s.at[0]+a*t-b*j,y+size*roll(.08,.3),s.at[1]+b*t+a*j],[a*q-b*j*.4,roll(0,.8),b*q+a*j*.4],{kind:1,wait:roll(0,.9),life:roll(11,21),size:[size*.4,size*roll(1.1,2)],drag:roll(.34,.6),lift:roll(.03,.2),tone:roll(.3,.9)});return}
+     const a=roll(0,tau),q=roll(.6,1.25)*speed;air.puff([x+cos(a)*w*.55,y+size*.12,z+sin(a)*w*.55],[cos(a)*q,roll(.1,1.1),sin(a)*q],{kind:1,life:roll(8,17),size:[size*.35,size*roll(.9,1.7)],drag:roll(.55,.95),lift:roll(.08,.42),tone:roll(.3,.9)})})
+ }
+ // Air driven out of the windows by the floors coming down above them: short, hard and level.
+ function jets(o,y,n,q){each(n,()=>{const k=Math.random()<.5,e=Math.random()<.5?-1:1,s=roll(-.46,.46),p=without(o,k?e*o.w*.51:s*o.w,y-roll(.4,2.4),k?s*o.d:e*o.d*.51),c=without(o,k?e:0,0,k?0:e),v=[(c[0]-o.x)*q,0,(c[2]-o.z)*q]
+   for(let i=0;i<4;i++)air.puff(p,v.map(w=>w*(.35+.3*i)+roll(-.5,.5)),{kind:1,life:roll(2.2,5),size:[.3,roll(.9,1.7)+i*.3],drag:2.3,lift:roll(-.5,.1),tone:roll(.4,.95)});if(o.style<4)glass(p,v,3,1)})}
 
  // ---- The state of the town, and what its events look like
  function stain([x,,z],{r,soot=0,dust:grey=0}){
@@ -69,6 +98,14 @@ export function siege(world){
    stain:e=>stain(e.at,e),
    blast:e=>{fireball(e.at,e.fuel?4.6:3);noise('detonate',e.at,1)},
    ignite:e=>{each(6,()=>air.puff(plus(e.at,any(),.4),[roll(-1,1),2.4,roll(-1,1)],{kind:.4,life:roll(.5,1.1),size:[.4,1.3+e.size],heat:roll(.6,.9),drag:1.6,lift:5,tone:.05}))},
+   // Windows go as the front of the blast reaches them.
+   shatter:e=>glass(e.at,e.n.map(k=>k*3.4),7+e.size*6,1.5,e.wait,1.2+e.size*.8),
+   // Two or three storeys under the ones that are being crushed.
+   floor:e=>{const {o}=e.b,big=max(o.w,o.d);if(e.n%(o.h>26?2:1))return;jets(o,e.at[1]-o.y,1.4+big*.12,4+min(5,e.b.fall?.v||0));if(e.n%5===0){quake(e.at,.3);each(big*.3,()=>{const w=upward(.1);bits.throw(plus(e.at,[w[0]*o.w*.5,0,w[2]*o.d*.5]),w.map(k=>k*roll(2,6)),roll(.15,.5),{floor:base,sort:roll(0,.95)})})}},
+   creak:e=>{const {o}=e.b,f=e.b.fall;if(!f)return;noise('groan',e.at,.35+.5*Math.random());quake(e.at,.12);const w=f.side[0]?o.d:o.w;each(5,()=>dust(plus(e.at,any(),1.4),[roll(-1,1),roll(-1.6,.2),roll(-1,1)],roll(.8,2),roll(2,4)));if(o.style<4)each(4,()=>{const y=f.at+f.len*Math.random(),s=roll(-.5,.5)*w;glass(pose(e.b,[f.side[0]?f.side[0]*f.half:s,y,f.side[0]?s:f.side[1]*f.half]),[f.side[0]*1.2,-.4,f.side[1]*1.2],7,1)})},
+   // A cover blown out of the street, a jet of fire after it, and slabs of paving.
+   gas:e=>{const p=e.at;noise('detonate',p,.55);light(plus(p,[0,2,0]),900);quake(p,.35);each(16,()=>air.puff(p,[roll(-.7,.7),roll(5,13),roll(-.7,.7)],{wait:roll(0,.5),life:roll(.5,1.2),size:[.7,roll(1.4,2.6)],heat:roll(.9,1.35),drag:1.4,lift:2,tone:.04}));each(7,()=>air.puff(plus(p,[0,1.5,0]),[roll(-1,1),roll(2,5),roll(-1,1)],{wait:roll(.2,.7),life:roll(5,9),size:[1.2,roll(3,5)],heat:.35,drag:.9,lift:2.2,tone:.08}));
+     each(11,()=>{const v=upward(.6);bits.throw(p,v.map(k=>k*roll(4,10)),roll(.3,.9),{sort:roll(0,.45),floor:base})});sparks(p,[0,7,0],16,1.4);waves.spread([p[0],p[1],p[2]],7,.5);each(8,()=>{const a=roll(0,tau),q=roll(3,7);dust(p,[cos(a)*q,.4,sin(a)*q],2.6,roll(3,6),.6)});embers.push({at:p,r:.8,until:clock+22})},
    groan:e=>{noise('groan',e.at,min(1.2,.4+e.size/60));const [x,y,z]=e.at;each(8,()=>{const v=any();dust(plus(e.at,v,2),v.map(k=>k*2),2.4,roll(2,4))})},
    break:e=>{noise(e.size>14?'collapse':'crash',e.at,min(1.3,.35+e.size/40));quake(e.at,min(.8,e.size/50));const {o}=e.b,r=max(o.w,o.d);each(6+r*1.6,()=>{const v=any();v[1]*=.4;dust(plus(e.at,v,r*.5),v.map(k=>k*roll(2,5)),r*.5,roll(3,6))})},
    slam:e=>{
@@ -98,7 +135,15 @@ export function siege(world){
  function shed(o,b,dt){
    const f=b.fall,r=max(o.w,o.d),n=dt*(5+r*1.5)*(o.h>6?1:.5)
    if(f.kind==='sink'){const v=min(1,f.v/6);each(n*(.5+2*v),()=>{const s=roll(-.5,.5),k=Math.random()<.5,e=Math.random()<.5?-.55:.55,p=without(o,(k?s:e)*o.w,b.top+roll(-.4,1),(k?e:s)*o.d),c=without(o,0,b.top,0),d=hypot(p[0]-c[0],p[2]-c[2])||1,q=roll(2,5)*(.4+v);air.puff(p,[(p[0]-c[0])/d*q,roll(-1.5,.6),(p[2]-c[2])/d*q],{kind:1,life:roll(5,12),size:[r*.16,r*roll(.45,1)],drag:.8,lift:roll(-.1,.35),tone:roll(.35,.9)})})
-     if(v>.25)billow(without(o,0,0,0),r,n*.8*v,4+f.v*.7,r*.55+1.6);each(n*.35*v,()=>{const p=without(o,roll(-.5,.5)*o.w,b.top,roll(-.5,.5)*o.d),w=any();bits.throw(p,[w[0]*5,roll(0,3),w[2]*5],roll(.15,.6),{floor:base})})}
+     if(v>.2)billow(without(o,0,0,0),r,n*(.8+min(1.4,o.h*.03))*v,4+f.v*.8,r*.55+1.6+min(4,o.h*.07));
+     // And it climbs round what still stands.
+     each(n*min(1.6,o.h*.04)*v,()=>{const a=roll(0,tau),w=r*roll(.5,.8);air.puff([o.x+cos(a)*w,o.y+roll(0,b.top*.35+2),o.z+sin(a)*w],[cos(a)*roll(1,4),roll(1.5,5),sin(a)*roll(1,4)],{kind:1,life:roll(8,16),size:[r*.3,r*roll(.7,1.3)],drag:.7,lift:roll(.2,.7),tone:roll(.35,.9)})});each(n*.35*v,()=>{const p=without(o,roll(-.5,.5)*o.w,b.top,roll(-.5,.5)*o.d),w=any();bits.throw(p,[w[0]*5,roll(0,3),w[2]*5],roll(.15,.6),{floor:base})})}
+   else if(f.kind==='shear'){
+     // Dust boils up along the foot of the wall, and off the face it is tearing away from.
+     const wide=f.side[0]?o.d:o.w,at=(s,y,j)=>without(o,f.side[0]?f.side[0]*s:j*wide,max(.2,y),f.side[0]?j*wide:f.side[1]*s),[ox,,oz]=at(0,0,0),[tx,,tz]=at(1,0,0),v=min(1,abs(f.vh)/6)
+     each(n*(.8+2.4*v),()=>{const p=at(f.half+f.s+roll(-1,2),f.at-(f.at+f.len/2-f.h)+roll(0,1.4),roll(-.55,.55)),q=roll(2,6)*(.4+v);air.puff(p,[(tx-ox)*q+roll(-1.5,1.5),roll(.2,2.4),(tz-oz)*q+roll(-1.5,1.5)],{kind:1,life:roll(5,13),size:[r*.18,r*roll(.45,1)],drag:.8,lift:roll(.05,.5),tone:roll(.35,.95)})})
+     each(n*.9,()=>{const k=Math.random(),p=at(f.half*(1-1.4*k),f.at+k*f.len*.8,roll(-.5,.5));dust(p,[(tx-ox)*2,roll(-2,0),(tz-oz)*2],r*roll(.2,.5),roll(3,6),roll(.4,.9));if(k<.45)bits.throw(p,[(tx-ox)*roll(1,5)+roll(-1,1),roll(-1,2),(tz-oz)*roll(1,5)+roll(-1,1)],roll(.12,.6),{floor:base,sort:roll(0,.95)})})
+   }
    else if(!f.lies){each(n*1.4,()=>{const p=pose(b,[roll(-.5,.5)*o.w,f.at+roll(0,.12)*f.len,roll(-.5,.5)*o.d]);dust(p,[roll(-1,1),roll(-1,.5),roll(-1,1)],r*roll(.3,.8),roll(3,7),roll(.3,.9))});each(n*.5,()=>{const p=pose(b,[roll(-.5,.5)*o.w,f.at+roll(0,1)*f.len,roll(-.5,.5)*o.d]);bits.throw(p,[roll(-2,2),roll(-1,1.5),roll(-2,2)],roll(.12,.55),{floor:base})})}
  }
  let owed=0
@@ -113,35 +158,52 @@ export function siege(world){
  }
 
  // ---- Weapons: what gunnery.js has in the air
- const shots=Array.from({length:14},()=>{const g=group(root),torpedo=group(g),missile=group(g);cyl(missile,silver,0,0,0,.09,.09,1,10,PI/2);cyl(missile,ink,0,0,-.6,.01,.09,.28,10,-PI/2);halo(missile,0,0,.62,1.6,1.6,0xffb054);halo(torpedo,0,0,0,4.6,4.6,0xff9a40);halo(torpedo,0,0,0,1.5,1.5,0xfff2dc);g.visible=false;return {g,torpedo,missile,last:null}})
+ const shots=Array.from({length:26},()=>{const g=group(root),torpedo=group(g),missile=group(g);cyl(missile,silver,0,0,0,.09,.09,1,10,PI/2);cyl(missile,ink,0,0,-.6,.01,.09,.28,10,-PI/2);halo(missile,0,0,.62,1.6,1.6,0xffb054);halo(torpedo,0,0,0,4.6,4.6,0xff9a40);halo(torpedo,0,0,0,1.5,1.5,0xfff2dc);g.visible=false;return {g,torpedo,missile,last:null}})
  const glow=[[0xffffff,.05,1],[0x8fd4ff,.13,.5],[0x3f9dff,.36,.16]],rays=[0,1].map(()=>{const g=group(root);for(const [c,r,a] of glow)mesh(g,new T.CylinderGeometry(r,r,1,10,1,true),lit(c,{transparent:true,opacity:a,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}));const tip=halo(root,0,0,0,4,4,0xaee0ff);g.visible=tip.visible=false;for(const o of g.children)o.frustumCulled=false;return {g,tip}})
  const a=V(),b=V(),d=V()
  // A gun port over the land, from the hull as it is drawn this frame. From the bridge they are under the deck, so the beams rise into the picture from below it.
  function muzzle(i,hull,flight){const k=cos(flight.yaw),n=sin(flight.yaw);if(!hull.visible)return a.set(flight.x+(i?4.5:-4.5)*k-3*n,flight.h+3.6,flight.z-(i?4.5:-4.5)*n-3*k);b.set(...hardpoints.guns[i]).applyQuaternion(hull.quaternion);return a.set(flight.x+b.x*k+b.z*n,b.y+hull.position.y,flight.z-b.x*n+b.z*k)}
  function weapons(w,dt,hull,flight){
    shots.forEach((o,i)=>{const r=w?.rounds[i];o.g.visible=!!r;if(!r){o.last=null;return}
-     o.torpedo.visible=r.kind==='torpedo';o.missile.visible=!o.torpedo.visible;o.g.position.set(...r.p);o.g.quaternion.setFromUnitVectors(a.set(0,0,-1),b.set(...r.v).normalize());if(o.torpedo.visible)o.torpedo.scale.setScalar(1+.12*sin(clock*47+i))
-     if(o.last){const gone=hypot(...r.p.map((v,k)=>v-o.last[k])),gap=o.torpedo.visible?.9:1,n=min(24,floor(gone/gap));for(let k=0;k<n;k++){const p=mix(o.last,r.p,(k+1)/n);const wait=-dt*(1-(k+1)/n);o.torpedo.visible?air.puff(p,[0,0,0],{wait,life:.45,size:[1.2,.3],heat:1,tone:.4}):(air.puff(p,r.v.map(q=>-q*.12),{wait,kind:.4,life:roll(2,4.4),size:[.75,roll(1.5,2.5)],drag:1.6,lift:.25,tone:.8}),air.puff(p,r.v.map(q=>q*.6),{wait,kind:.4,life:.09,size:[.5,.3],heat:.9,tone:.5}))}if(n)o.last=[...r.p]}else o.last=[...r.p]})
+     o.torpedo.visible=r.kind==='torpedo';o.missile.visible=!o.torpedo.visible;o.g.position.set(...r.p);o.g.quaternion.setFromUnitVectors(a.set(0,0,-1),b.set(...r.v).normalize());if(o.torpedo.visible)o.torpedo.scale.setScalar((1+.12*sin(clock*47+i))*(r.near?.42:1)*r.power**.25)
+     if(o.last){const gone=hypot(...r.p.map((v,k)=>v-o.last[k])),gap=o.torpedo.visible?.9:1,n=min(24,floor(gone/gap));for(let k=0;k<n;k++){const p=mix(o.last,r.p,(k+1)/n);const wait=-dt*(1-(k+1)/n);o.torpedo.visible?r.near||air.puff(p,[0,0,0],{wait,life:.45,size:[1.2,.3],heat:1,tone:.4}):(air.puff(p,r.v.map(q=>-q*.12),{wait,kind:.4,life:roll(2,4.4),size:[.75,roll(1.5,2.5)],drag:1.6,lift:.25,tone:.8}),air.puff(p,r.v.map(q=>q*.6),{wait,kind:.4,life:.09,size:[.5,.3],heat:.9,tone:.5}))}if(n)o.last=[...r.p]}else o.last=[...r.p]})
    rays.forEach((r,i)=>{const on=w?.beam>.02&&w.hit;r.g.visible=r.tip.visible=!!on;if(!on)return
-     muzzle(i,hull,flight);b.set(...w.hit.at);d.subVectors(b,a);const l=d.length(),k=w.beam*(.86+.14*sin(clock*83+i*2));r.g.position.addVectors(a,b).multiplyScalar(.5);r.g.quaternion.setFromUnitVectors(up,d.normalize());r.g.scale.set(k,l,k);r.tip.position.copy(b).addScaledVector(d,-.4);r.tip.material.opacity=k;r.tip.scale.setScalar(5*k)})
+     muzzle(i,hull,flight);b.set(...w.hit.at);d.subVectors(b,a);const l=d.length(),k=w.beam*(.86+.14*sin(clock*83+i*2))*(1+1.1*(w.focus||0));r.g.position.addVectors(a,b).multiplyScalar(.5);r.g.quaternion.setFromUnitVectors(up,d.normalize());r.g.scale.set(k,l,k);r.tip.position.copy(b).addScaledVector(d,-.4);r.tip.material.opacity=min(1,k);r.tip.scale.setScalar(5*k)})
+ }
+ // The rail gun: a line of light that is gone at once, the air it tore open, and what it did to the walls.
+ const bolt=group(root),wake={t:9};for(const [c,r,o] of [[0xffffff,.1,1],[0xa9dcff,.3,.55],[0x4fa6ff,.9,.2]]){const m=mesh(bolt,new T.CylinderGeometry(r,r,1,10,1,true),lit(c,{transparent:true,opacity:o,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}));m.frustumCulled=false;m.userData.full=o}bolt.visible=false
+ function slash(from,to){
+   a.set(...from);b.set(...to);d.subVectors(b,a);const l=d.length(),n=min(260,l/1.2),way=d.normalize().toArray(),u=V(way[2],0,-way[0]).normalize(),w=V().crossVectors(u,d)
+   bolt.position.addVectors(a,b).multiplyScalar(.5);bolt.quaternion.setFromUnitVectors(up,d);bolt.scale.set(1,l,1);bolt.visible=true;wake.t=0;light(plus(from,way,6),900);quake(from,.8)
+   for(let i=0;i<n;i++){const k=(i+Math.random())/n,t=k*l*.5,x=cos(t)*u.x+sin(t)*w.x,y=sin(t)*w.y,z=cos(t)*u.z+sin(t)*w.z;air.puff(mix(from,to,k),[x*2.2,y*2.2+.2,z*2.2],{kind:.4,life:roll(2.2,5),size:[.5,roll(1.4,2.8)],drag:1.5,lift:.12,tone:.95})}
+   each(10,()=>{const v=any();air.puff(plus(from,v,.6),plus(v.map(k=>k*3),way,roll(4,16)),{kind:.4,life:roll(.5,1.1),size:[.7,2.6],drag:3,tone:.9})})
+ }
+ function slug(e){
+   const {at,n,lot,out}=e
+   if(e.water){plume(at,e.size*1.7);noise('plume',at,.7);return}
+   if(!lot){fireball(at,e.size,{chunks:1.6});noise('detonate',at,.5);return}
+   const q=out?1:.55;glass(at,n.map(k=>k*12*q),out?46:26);sparks(at,n.map(k=>k*9*q),out?16:9)
+   each(out?12:5,()=>{const w=any();air.puff(at,n.map((k,i)=>k*roll(3,17)*q+w[i]*1.6),{kind:1,life:roll(2,5),size:[.6,roll(1.6,3.4)],drag:1.5,lift:.2,tone:roll(.4,.95)})})
+   each(out?9:3,()=>{const w=any();bits.throw(at,n.map((k,i)=>k*roll(3,12)*q+w[i]*2),roll(.12,.42),{floor:base})});each(3,()=>air.puff(at,n.map(k=>k*roll(1,5)*q),{kind:.4,life:roll(.4,.9),size:[.6,1.9],heat:.9,drag:2,lift:3,tone:.05}));if(out)noise('crash',at,.9)
  }
  function cut(at,n,{water=false,power=1}={}){
    if(water){each(2,()=>air.puff([at[0]+roll(-.5,.5),sea+.2,at[2]+roll(-.5,.5)],[roll(-1,1),roll(2,5),roll(-1,1)],{kind:2,life:roll(1.4,3),size:[.5,roll(1.6,3)],drag:1.2,lift:1.4,tone:1}));return}
-   sparks(at,n.map(k=>k*5),4,power);each(1.6,()=>air.puff(plus(at,n,.3),n.map(k=>k*2+roll(-.6,.6)),{life:roll(1,2.4),size:[.4,roll(1.2,2.4)],drag:1.4,lift:2.4,heat:.95,tone:.1}));light(plus(at,n,1.5),150)
+   sparks(at,n.map(k=>k*5),4*power,power);each(1.6,()=>air.puff(plus(at,n,.3),n.map(k=>k*2+roll(-.6,.6)),{life:roll(1,2.4),size:[.4,roll(1.2,2.4)],drag:1.4,lift:2.4,heat:.95,tone:.1}));light(plus(at,n,1.5),150)
  }
 
  // What the weapons hit this frame: gunnery.js has already done the damage.
  function hits(events){
    for(const e of events){
-     if(e.kind==='beam'){cut(e.at,e.n,{water:e.water});if(!e.lot&&!e.water&&Math.random()<.4)stain(e.at,{r:1.7,soot:.75});continue}
-     if(e.water){plume(e.at,e.size*1.15);noise('plume',e.at,e.by==='torpedo'?1:.7)}
-     else{fireball(e.at,e.size,{chunks:e.lot?1.4:1});noise('detonate',e.at,e.by==='torpedo'?1.25:.8)}
+     if(e.kind==='rail'){slash(e.from,e.to);continue}if(e.kind==='slug'){slug(e);continue}
+     if(e.kind==='beam'){cut(e.at,e.n,{water:e.water,power:e.power});if(e.lot)for(let i=0;i<2;i++)air.puff(plus(e.at,e.n,.12),[0,roll(-.12,0),0],{kind:.4,life:roll(2,3.6),size:[.42,.26],drag:8,heat:1.15,tone:.02});if(!e.lot&&!e.water&&Math.random()<.4)stain(e.at,{r:1.7,soot:.75});continue}
+     if(e.water){plume(e.at,e.size*1.15);if(e.power>1.5)dome([e.at[0],sea,e.at[2]],e.size*4,1);noise('plume',e.at,e.by==='torpedo'?1:.7)}
+     else{fireball(e.at,e.size,{chunks:e.lot?1.4:1});if(e.lot)glass(e.at,e.n.map(k=>k*5),e.size*9,1.6);if(e.power>1.5)mushroom(e.at,e.size);else if(e.by==='torpedo')dome(e.at,e.size*3.4,.7);noise('detonate',e.at,(e.by==='torpedo'?1.25:.8)*min(1.5,e.power**.3))}
    }
  }
 
- return {root,near:[air.mesh,waves.mesh,...rays.flatMap(r=>[...r.g.children,r.tip])],air,bits,flash,get town(){return town},get shake(){return shake},fireball,plume,sparks,dust,billow,cut,noise,quake,stain,waves,hits,
+ return {root,near:[air.mesh,waves.mesh,...domes.map(d=>d.o),...bolt.children,...rays.flatMap(r=>[...r.g.children,r.tip])],air,bits,flash,get town(){return town},get shake(){return shake},fireball,mushroom,dome,glass,slash,plume,sparks,dust,billow,cut,noise,quake,stain,waves,hits,
    // What the lens must draw after the sky: everything of ours that is lit up and see-through.
-   glowing(){const out=[air.mesh,waves.mesh];for(const s of shots)if(s.g.visible)s.g.traverse(o=>{if(o.isSprite)out.push(o)});for(const r of rays)if(r.g.visible)out.push(...r.g.children,r.tip);return out},
+   glowing(){const out=[air.mesh,waves.mesh];for(const d of domes)if(d.o.visible)out.push(d.o);if(bolt.visible)out.push(...bolt.children);for(const s of shots)if(s.g.visible)s.g.traverse(o=>{if(o.isSprite)out.push(o)});for(const r of rays)if(r.g.visible)out.push(...r.g.children,r.tip);return out},
    // Take on the damage done so far to the city of one system.
    visit(where,who,burnt){
      name=where;if(!old.has(name))old.set(name,ruins({...who},burnt));town=old.get(name);occupy(town);falling.clear();embers.length=0;for(const s of city.sets)s.loose.clear();air.clear();bits.clear();waves.clear();mounds.clear();city.ash.fill(0)
@@ -155,6 +217,8 @@ export function siege(world){
      if(!still){for(const [id,b] of falling){if(!b.fall||b.fall.lies&&b.fall.settle>=1)falling.delete(id);else shed(plan().lots[id],b,dt);town.changed.add(id)}burning(dt)}
      if(town.changed.size){for(const id of town.changed)show(id);town.changed.clear()}
      if(lay){lay=false;layBowls()}if(sooty){sooty=false;city.soot.needsUpdate=true;city.stale()}
+     for(const d of domes)if(d.o.visible){d.t+=dt/d.life;d.o.visible=d.t<1;d.o.scale.setScalar(max(.1,d.r*(1-(1-d.t)**3)));d.o.material.uniforms.age.value=d.t}
+     if(bolt.visible){wake.t+=dt;const k=exp(-wake.t*13);bolt.visible=k>.02;bolt.scale.x=bolt.scale.z=1+wake.t*5;for(const m of bolt.children)m.material.opacity=m.userData.full*k}
      weapons(arms,dt,hull,at);mounds.update(dt);bits.update();waves.update();air.update(time,camera,world.land,renderer,{depth,star})
      flash.power*=exp(-dt*5.5);if(flash.power<.5)flash.power=0;shake*=exp(-dt*2.4)
      return said

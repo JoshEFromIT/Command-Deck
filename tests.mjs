@@ -506,7 +506,7 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
 }
 {
  // What breaks, what burns and what falls on what. The renderer only draws this.
- const {plan,without,standing}=await import('./dist/capital.js'),{ruins,occupy,step,blast,ram,crater,craters,strength,souls,aged,hurt}=await import('./dist/ruin.js')
+ const {plan,without,within,standing}=await import('./dist/capital.js'),{ruins,occupy,step,blast,ram,crater,craters,strength,souls,aged,hurt}=await import('./dist/ruin.js')
  const {lots}=plan(),mid=lots.find(o=>o.kind==='mid'&&o.h>18),house=lots.find(o=>o.kind==='old'),tank=lots.find(o=>o.kind==='fuel'),tower=lots.filter(o=>o.kind==='core').sort((a,b)=>b.h-a.h)[3]
  const fresh=()=>{const t=ruins({name:'Test',life:1});occupy(t);return t}
  const wait=(t,sec)=>{const seen={};for(let i=0;i<sec*60;i++)for(const e of step(t,1/60)){assert(e.at.every(Number.isFinite));seen[e.kind]=(seen[e.kind]||0)+1}for(const b of t.of.values())assert([b.hp,b.top,b.burn,b.hot].every(Number.isFinite)&&b.top>=0&&b.top<=b.o.h);return seen}
@@ -538,12 +538,42 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  {const t=fresh(),g=G.gunnery(),a=over({x:-420,z:0,yaw:Math.PI/2});g.armed=g.free=true;G.sight(g,a);assert(ground(g.aim[0],g.aim[2])<-4.43);G.launch(g,'torpedo',a);assert(let0(g,t,a,9)[0].water,'at sea it raises a column of water')}
  {const t=fresh(),g=G.gunnery(),a=over({x:200,z:250,h:60,yaw:2.4});g.armed=g.free=g.trigger=true;let0(g,t,a,4);assert(t.scars.length>=1&&t.scars[0].r>1,'a beam held on open ground digs')}
  {const t=fresh(),g=G.gunnery();G.sight(g,over());g.aim=without(house,0,1,0);assert(G.held(g,t));t.fled=.9;assert(!G.held(g,t))}
+ // The rail gun goes in at one wall and out at the other, on through what stands behind, and never spends more than it has.
+ {let most=0;for(const [x,z,h,yaw] of [[-20,-60,30,0],[60,-40,20,.3],[-150,-60,25,-.2]])for(let k=0;k<4;k++){
+   const t=fresh(),g=G.gunnery(),a=over({x,z,h,yaw});g.armed=g.free=true;for(let i=0;i<=k;i++)G.next(g,a);G.sight(g,a);const out=G.rail(g,t,a),met=out.filter(e=>e.kind==='slug'&&e.lot&&!e.out).map(e=>e.lot)
+   assert(out[0].kind==='rail'&&out.every(e=>e.at.every(Number.isFinite))&&g.rest===G.arms.rail.wait);assert.equal(new Set(met).size,met.length,'each building once')
+   for(const e of out)if(e.lot){const q=within(e.lot,...e.at);assert([Math.abs(q[0])-e.lot.w/2,Math.abs(q[2])-e.lot.d/2,q[1]-e.lot.h,q[1]].some(v=>Math.abs(v)<.12),'each hole is in a wall')}
+   assert(met.reduce((n,o)=>n+t.of.get(o.id).full-t.of.get(o.id).hp,0)<=G.arms.rail.power);most=Math.max(most,met.length)}
+  assert(most>=3,'it can go through '+most+' buildings')}
+ // Held on one place the beams bite harder than swept along.
+ {const cut=sweep=>{const t=fresh(),g=G.gunnery(),a=over();g.armed=g.free=g.trigger=true;for(let i=0;i<180;i++){g.aim=without(mid,mid.w/2,sweep?1+(i/180)*(mid.h-2):mid.h*.5,0);g.on=mid;G.work(g,t,Object.assign(a,{x:mid.x+60,z:mid.z,h:mid.y+20}),1/60)}return {f:g.focus,hp:[...t.of.values()].reduce((n,b)=>n+b.full-b.hp,0)}},still=cut(false),swept=cut(true);assert(still.f>.9&&swept.f<.5&&still.hp>swept.hp*1.25,'still '+still.hp.toFixed(0)+', swept '+swept.hp.toFixed(0))}
+ // A block that loses one side: what is left ends in a slope, and shots pass over it.
+ {const {trace,reach}=await import('./dist/capital.js');let split=0;for(const o of lots.filter(o=>['plain','block'].includes(o.name)&&o.h>9).slice(0,24)){
+   const t=fresh();hurt(t,o,[o.w/2,o.h*.3,0],strength(o)*1.1);const seen=wait(t,16),b=t.of.get(o.id);if(!b.slant)continue;split++;assert(seen.break===1&&seen.heap&&!b.fall&&b.top===o.h&&t.toll.down>=1)
+   assert(reach(o,o.w/2-.1,0)<o.h*.7&&reach(o,.1-o.w/2,0)>o.h-.6,'the side that was hit is down, the other is not')
+   const d=without(o,-1,0,0).map((v,i)=>v-without(o,0,0,0)[i]),hit=trace(without(o,o.w/2+9,o.h-1,0),d,60),b0=within(o,...without(o,o.w/2+9,o.h-1,0).map((v,i)=>v+d[i]*hit.t));if(hit.lot===o)assert(b0[0]<o.w/2-.5,'a shot goes in over the slope')}
+  assert(split>8,split+' of 24 lost one side')}
+ // A heavy blast in a street can run along the gas under it.
+ {let runs=0;for(let i=0;i<8;i++){const t=fresh();t.rand=Math.random;blast(t,[tower.x+tower.w/2+4,tower.y+1,tower.z],300,16);if(t.pending.some(q=>q.gas))runs++;assert(wait(t,5))}assert(runs>0)}
+ // The camera rides behind a torpedo, finds a place with a clear view, stays while things fall, and comes back.
+ {const {chaser,chase,vantage}=await import('./dist/follow.js'),{roof}=await import('./dist/capital.js'),above=q=>q[1]>Math.max(ground(q[0],q[2]),roof(q[0],q[2])??-99)+.5
+  for(const mode of ['Torpedoes','Every shot','Off']){const t=fresh(),g=G.gunnery(),a=over({h:60,x:-20,z:-70}),c=chaser(mode);g.armed=g.free=true;G.next(g,a);G.sight(g,a);G.launch(g,'torpedo',a);const seen=new Set();let slow=1,last=0
+   for(let i=0;i<60*26;i++){G.sight(g,a);const shots=G.work(g,t,a,1/60*c.pace);step(t,1/60*c.pace);const on=chase(c,{rounds:g.rounds,shots,town:t,dt:1/60});assert(c.eye.every(Number.isFinite)&&c.look.every(Number.isFinite));if(on){seen.add(c.phase);last=i;assert(above(c.eye),c.phase+' stays in the open');slow=Math.min(slow,c.pace)}}
+   if(mode==='Off')assert.equal(seen.size,0);else{assert.deepEqual([...seen],['ride','stand','watch']);assert(slow<.4&&c.phase===''&&c.pace===1&&last>60*3)}}
+  const g=G.gunnery(),a=over({h:60,x:-20,z:-70}),c=chaser(),t=fresh();g.armed=g.free=true;G.next(g,a);G.sight(g,a);G.launch(g,'torpedo',a);for(let i=0;i<40;i++){G.work(g,t,a,1/60);chase(c,{rounds:g.rounds,town:t,dt:1/60})}assert.equal(c.phase,'ride');assert(!chase(c,{rounds:g.rounds,town:t,dt:1/60,moved:true}));assert(!chase(c,{rounds:g.rounds,town:t,dt:1/60}),'and does not go back to the same one')
+  const began=performance.now();for(let i=0;i<20;i++)vantage([tower.x,tower.y+tower.h*.4,tower.z],[1,.3],80,tower);assert((performance.now()-began)/20<25)}
  // The tactical officer: locked on the ground, warns, asks once, and keeps the magazines.
  const {gunner,reading}=await import('./dist/gunner.js'),s=new Ship(),p={airborne:false,air:over(),walk:false},town=fresh(),said=[],say=s.say.bind(s);s.say=(text,sec)=>{said.push(text);say(text,sec)}
  const officer=gunner(p,s,{town:()=>town});officer.arm();assert(!p.guns.armed&&/locked/.test(said.at(-1)));p.airborne=true;officer.arm();assert(p.guns.armed&&town.alarm&&/clearing out/.test(said.at(-1)))
  officer.choose();assert(p.guns.lock);assert(reading(p.guns,town)===null);officer.update(1/60);assert(/Locked/.test(reading(p.guns,town).note))
  const had=s.missiles;assert(!officer.fire('missile'));assert(/still there/.test(said.at(-1)));assert.equal(s.missiles,had);assert(officer.fire('missile'));assert.equal(s.missiles,had-1)
  let burst=0;for(let i=0;i<60*8;i++)burst+=officer.update(1/60).length;assert(burst===1&&s.missiles===had,'the armoury has made another')
+ // Held, the missile key sends eight and no more; the torpedo key loads up to three warheads into one.
+ s.missiles=20;assert(officer.fire('missile'));let sent=1;for(let i=0;i<60*4;i++){const n=p.guns.rounds.length;officer.update(1/60,{missile:true});if(p.guns.rounds.length>n)sent+=p.guns.rounds.length-n}assert.equal(sent,8,'a salvo is eight');assert(s.missiles>=12&&s.missiles<=14)
+ for(let i=0;i<60*8;i++)officer.update(1/60);assert(!p.guns.rounds.length)
+ s.tubes=4;s.reload=0;assert(officer.fire('torpedo'));for(let i=0;i<60*2.4;i++)officer.update(1/60,{torpedo:true});assert(p.guns.load>.95&&!p.guns.rounds.length,'it waits for the key');officer.update(1/60);assert.equal(p.guns.rounds[0].power,4);assert.equal(s.tubes,1);assert.equal(p.guns.load,0)
+ for(let i=0;i<60*9;i++)officer.update(1/60);s.reload=0;s.tubes=1;assert(officer.fire('torpedo'));for(let i=0;i<60*2.4;i++)officer.update(1/60,{torpedo:true});officer.update(1/60);assert(p.guns.rounds[0].power===1&&s.tubes===0,'with one tube left, one warhead')
+ for(let i=0;i<60*9;i++)officer.update(1/60);assert(officer.fire('rail')&&!officer.fire('rail'),'the rail gun has to charge again');assert(officer.update(1/60).some(e=>e.kind==='rail'))
  p.walk=true;officer.update(1/60);assert(!p.guns.armed,'made safe when the captain leaves the helm');occupy(fresh())
  console.log('Weapons over a planet, fires, falling buildings and craters passed')
 }

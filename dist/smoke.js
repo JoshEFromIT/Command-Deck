@@ -8,7 +8,7 @@
 import {T} from './art.js'
 import {heavens,heaven,level,falls,sunward} from './air.js'
 const {exp,min,max,floor,log2,abs}=Math
-export const kinds={smoke:0,flame:.4,dust:1,water:2,spark:3}
+export const kinds={smoke:0,flame:.4,dust:1,water:2,spark:3,ember:3.3,glass:4}
 const row=16                                 // numbers per puff
 
 // ---- Sixteen puffs drawn once: where each is solid, how thick, and which way its heads face.
@@ -29,9 +29,9 @@ const vertexShader=`attribute vec4 from,vel,body,look;uniform float clock,tall;u
 varying vec2 at;varying vec4 vLook;varying float age,old,deep,size,fade,far;varying vec3 air,sun;
 ${falls}${heaven}
 void main(){
-  float t=clock-from.w,k=max(body.z,.02),e=exp(-k*t),kind=look.z;age=clamp(t/vel.w,0.,1.);old=max(0.,t);
+  float t=clock-from.w,k=max(body.z,.02),e=exp(-k*t),kind=look.z,blown=kind<2.5||abs(kind-3.3)<.1?1.:0.;age=clamp(t/vel.w,0.,1.);old=max(0.,t);
   // Pushed by the wind and lifted by its own heat, or pulled down by its weight, against drag.
-  vec3 drift=vec3(wind.x*(kind>2.5?0.:1.),body.w/k,wind.z*(kind>2.5?0.:1.)),p=from.xyz+drift*t+(vel.xyz-drift)*(1.-e)/k;
+  vec3 drift=vec3(wind.x*blown,body.w/k,wind.z*blown),p=from.xyz+drift*t+(vel.xyz-drift)*(1.-e)/k;
   size=mix(body.x,body.y,1.-exp(-age*2.7));vLook=look;vec4 w=modelMatrix*vec4(p,1.);mat3 home=transpose(mat3(modelMatrix));vec3 ray=home*(w.xyz-cameraPosition);float l=length(ray);
   w.xyz=falls(w.xyz);vec4 v=viewMatrix*w;mat3 turned=mat3(viewMatrix)*mat3(modelMatrix);sun=turned*vec3(${sunward.toArray().map(v=>v.toFixed(5)).join()});
   if(kind>2.5){vec3 q=turned*(drift+(vel.xyz-drift)*e);vec2 d=normalize(q.xy+1e-4);float long0=size+length(q.xy)*.045;at=position.xy;v.xy+=d*position.y*long0+vec2(-d.y,d.x)*position.x*max(size*.3,-v.z*.0011);}
@@ -50,7 +50,9 @@ const fragmentShader=`varying vec2 at;varying vec4 vLook;varying float age,old,d
 vec3 burning(float t){return mix(mix(vec3(.55,.07,.008),vec3(2.7,.7,.085),smoothstep(.1,.42,t)),vec3(7.2,3.7,1.),smoothstep(.45,1.1,t))*smoothstep(.05,.3,t);}
 void main(){
   float kind=vLook.z;
-  if(kind>2.5){float d=length(at)*2.,a=smoothstep(1.,.1,d)*fade;gl_FragColor=vec4(burning(vLook.x*(1.-age*.8))*a*2.2*(1.-far),0.);}
+  // Broken glass turns over as it falls, and flashes when a side catches the sun.
+  if(kind>3.6){float a=smoothstep(1.,.3,length(at)*2.)*fade,g=pow(.5+.5*sin(vLook.w*90.+old*(9.+26.*vLook.w)),12.);gl_FragColor=vec4((skylight*.55+sunlight*(.1+3.4*g))*a*(1.-far),a*.4);}
+  else if(kind>2.5){float d=length(at)*2.,a=smoothstep(1.,.1,d)*fade;gl_FragColor=vec4(burning(vLook.x*(1.-age*.8))*a*2.2*(1.-far),0.);}
   else{
     vec4 k=texture2D(puffs,at);
     // It wears through where it is thin first.
@@ -99,7 +101,7 @@ export function smoke(parent,room=4096){
        let k=i*row;const t=clock-own[k+3]
        if(t>=own[k+7]){n--;if(i<n)own.copyWithin(k,n*row,n*row+row);i--;continue}
        if(t<0)continue
-       const drag=max(own[k+10],.02),e=(1-exp(-drag*t))/drag,still=own[k+14]>2.5?0:1,vx=wx*still,vy=own[k+11]/drag,vz=wz*still
+       const drag=max(own[k+10],.02),e=(1-exp(-drag*t))/drag,sort=own[k+14],still=sort<2.5||abs(sort-3.3)<.1?1:0,vx=wx*still,vy=own[k+11]/drag,vz=wz*still
        const x=own[k]+vx*t+(own[k+4]-vx)*e,y=own[k+1]+vy*t+(own[k+5]-vy)*e,z=own[k+2]+vz*t+(own[k+6]-vz)*e,d=-(m[2]*x+m[6]*y+m[10]*z+m[14]);if(d<-own[k+9])continue
        const b=steps-1-min(steps-1,max(0,floor((log2(max(1,d)+6)-2.5)*26)));keyOf[many]=b;seen[many++]=i;tally[b+1]++
      }

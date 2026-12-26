@@ -29,6 +29,8 @@ export function closeWork(s,p){
 export function needed(s,p){
  // On the bridge the main viewer carries the instruments, unless the screen is too narrow for its ends.
  const full=p.display==='full',clear=p.display==='clear',seat=!p.walk&&!p.out,read=seat&&!p.tall,aboard=p.walk&&!p.out&&!p.ground,ends=!!s.perish
+ // While the lens is out with a shot there is only the picture.
+ if(p.film)return {gauges:[false,false,false],plan:false,repairs:[],panel:false,compass:false,glass:false,lever:false,bar:false,marks:false,map:false,leg:false}
  const open=!p.trip&&!p.lift&&!p.stand,phase=closeWork(s,p),fight=fighting(s),work=p.trip?.sail&&p.sail?.manual&&p.sail.stage<3
  const plan=!read&&(p.out||seat)&&open&&!clear&&!ends&&(s.battle||hurt(s)||full&&s.frame.wounds.length>0)
  const repairs=open&&!p.ground&&!ends&&!clear?reachable(trouble(s),p).filter(o=>full||o.rank>=2.2):[]

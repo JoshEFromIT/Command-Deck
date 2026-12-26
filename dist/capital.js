@@ -188,10 +188,19 @@ export function within(o,x,y,z){
 }
 export function without(o,a,y,b){const t=turn+o.turn,c=cos(t),s=sin(t);return [o.x+a*c-b*s,o.y+y,o.z+a*s+b*c]}
 export const standing=o=>o.top??o.h
+// A block with one side gone ends in a slope: `cut` is how fast that falls across and along, and its height in the middle.
+export const reach=(o,a,b)=>o.cut?min(standing(o),max(0,o.cut[1]+o.cut[0]*a+o.cut[2]*b)):standing(o)
+// The nearest street: a place on its middle line, which way it runs, and how far off that is.
+export function avenue(x,z){
+ const [u,v]=toTown(x,z),closest=(list,q)=>list.reduce((m,[c])=>abs(c-q)<abs(m-q)?c:m,1e9),a=closest(long,u),b=closest(cross,v),along=abs(a-u)<abs(b-v),[x0,z0]=along?toWorld(a,v):toWorld(u,b),[x1,z1]=along?toWorld(a,v+1):toWorld(u+1,b)
+ return {at:[x0,z0],way:[x1-x0,z1-z0],off:along?abs(a-u):abs(b-v)}
+}
+// The building at a place, or null for open ground.
+export const lotAt=(x,z)=>plan().index.at(x,z).find(o=>{const [a,,b]=within(o,x,0,z);return abs(a)<o.w/2&&abs(b)<o.d/2&&standing(o)>1})||null
 // The top of whatever stands at a place, or the street. One building can be left out of it.
 export function roof(x,z,but=null){
  const base=street(x,z);if(base===null)return null
- let top=base;for(const o of plan().index.at(x,z)){if(o===but)continue;const [a,,b]=within(o,x,0,z);if(abs(a)<o.w/2&&abs(b)<o.d/2)top=max(top,o.y+standing(o))}
+ let top=base;for(const o of plan().index.at(x,z)){if(o===but)continue;const [a,,b]=within(o,x,0,z);if(abs(a)<o.w/2&&abs(b)<o.d/2)top=max(top,o.y+reach(o,a,b))}
  return top
 }
 // Whether a ship this wide can come down here: on clear ground, or on water with room for her.
@@ -211,6 +220,11 @@ export function trace(from,dir,far){
      let q=(lo[k]-p[k])/d[k],r=(hi[k]-p[k])/d[k];if(q>r)[q,r]=[r,q]
      if(q>near){near=q;face=[0,0,0];face[k]=-sign(d[k])}
      out=min(out,r);if(near>out)return
+   }
+   if(o.cut){
+     // Above the slope there is nothing left to hit.
+     const [i,h,j]=o.cut,over=q=>p[1]+d[1]*q-h-i*(p[0]+d[0]*q)-j*(p[2]+d[2]*q),above=over(near),after=over(out)
+     if(above>0){if(after>0)return;near+=(out-near)*above/(above-after);const l=hypot(i,1,j);face=[-i/l,1/l,-j/l]}
    }
    if(near<out&&(!best||near<best.t))best={t:near,lot:o,n:[face[0]*c-face[2]*s,face[1],face[0]*s+face[2]*c],inside:near===0}
  }

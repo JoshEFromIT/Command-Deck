@@ -15,7 +15,7 @@ export function readPad(g,prev,dz){
 }
 export const gateSetting=(pos,top,height)=>10*Math.round(clamp((1-(pos-top)/height)*10,0,10))
 // Buttons that act for as long as they are held.
-const holds=['fire','minus','plus','burn','yawl','yawr','rise','sink']
+const holds=['fire','missile','torpedo','minus','plus','burn','yawl','yawr','rise','sink']
 export function controls(ui){
  let down={},prior=[],mouse=null,start=null,joy=[0,0],lastStep=0,mode=false,prevAxis=0,waiting=false
  const gate=document.getElementById('gate'),travel=document.getElementById('travel')
@@ -137,6 +137,6 @@ export function controls(ui){
      if(lastStep<=0){ui.action(more?'plus':'minus');lastStep=.135}
    }else lastStep=0
    ui.look(((a[2]||0)+key('ArrowRight')-key('ArrowLeft'))*dt*1.9,((a[3]||0)+key('down')-key('up'))*dt*1.9)
-   return {step:Number(!!more)-Number(!!less),left:mode?left:0,right:mode?right:0,yaw:key('yawr')-key('yawl'),rise:key('rise')-key('sink'),x:clamp((a[0]||joy[0])+key('KeyD')-key('KeyA'),-1,1),y:clamp((a[1]||joy[1])+key('KeyS')-key('KeyW'),-1,1),fire:!!(b[7]||down.fire),aim:b[6]||down.aim,burn:!!(down.brisk||down.burn)}
+   return {step:Number(!!more)-Number(!!less),left:mode?left:0,right:mode?right:0,yaw:key('yawr')-key('yawl'),rise:key('rise')-key('sink'),x:clamp((a[0]||joy[0])+key('KeyD')-key('KeyA'),-1,1),y:clamp((a[1]||joy[1])+key('KeyS')-key('KeyW'),-1,1),fire:!!(b[7]||down.fire),missile:!!(down.missile||down.cruise||mode&&b[2]),torpedo:!!(down.torpedo||b[10]),aim:b[6]||down.aim,burn:!!(down.brisk||down.burn)}
  }}
 }

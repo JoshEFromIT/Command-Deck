@@ -5,7 +5,7 @@
 import {T,group} from './art.js'
 import {forms,block,slab,round} from './skyline.js'
 import {plan,shapes,shapesOf,dry,level,bed,bounds,bridges,channel,turn as heading,toWorld,standing,dice} from './capital.js'
-import {walls,broken,paving,fitting,shared,picture,view,daylight} from './masonry.js'
+import {walls,broken,sliced,paving,fitting,shared,picture,view,daylight} from './masonry.js'
 import {bend} from './air.js'
 import {traffic,flow} from './traffic.js'
 const {sin,cos,PI,hypot,max,min,abs,floor,ceil,sign}=Math,tau=2*PI
@@ -195,14 +195,16 @@ export function downtown(parent){
  })
  const ground=streets(root),steel=structures(root),plants=rooftops(root,states),green=avenue(root,trees),moving=traffic(root)
  // Near things first, so that what they hide is not worked out twice.
+ const leaf=new T.BufferGeometry();leaf.setAttribute('position',new T.Float32BufferAttribute([-.5,0,0,.5,0,0,.5,1,0,-.5,1,0],3));leaf.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0],3));leaf.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));leaf.setIndex([0,1,2,0,2,3])
+ const open=crowd(root,leaf,sliced(),64,{look:4,harm:4,woundA:4,woundB:4,woundC:4});open.mesh.renderOrder=-2.3          // the cut faces of blocks that have lost a side
  for(const s of sets)for(const k of ['sound','broken','loose'])s[k].mesh.renderOrder=-2.3;steel.renderOrder=plants.renderOrder=-2.25;ground.renderOrder=-2.2
- const materials=[near,hurt,ground.material,steel.material,plants.material,green.mesh.material];for(const m of materials){bend(m);m.transparent=m.forceSinglePass=true}
+ const materials=[near,hurt,open.mesh.material,ground.material,steel.material,plants.material,green.mesh.material];for(const m of materials){bend(m);m.transparent=m.forceSinglePass=true}
  materials.push(...moving.materials);const share=materials.map(m=>m.opacity)
  let shot=null,stale=true,taken=-9
  // `fine` is what is too small to show in a reflection.
  return {root,sets,ground,green,heights,ash,soot,moving,fine:[moving.root,green.mesh,plants,steel],fade(value){root.visible=value>.002;materials.forEach((m,i)=>m.opacity=value*share[i])},
    // What a building looks like now: `harm` null means sound.
-   show(o,harm){const s=sets[o.form],m=matrixOf(o);if(!harm){s.broken.drop(o.id);s.sound.put(o.id,m,{look:lookOf(o)})}else{s.sound.drop(o.id);s.broken.put(o.id,m,{look:lookOf(o),...harm})}heights[o.id*4]=o.y+standing(o);states.value.needsUpdate=true;stale=true},
+   show(o,harm){const s=sets[o.form],m=matrixOf(o),cut=harm?.woundC[3]===-1;if(cut)open.put(o.id,m,{look:lookOf(o),...harm});else open.drop(o.id);if(!harm){s.broken.drop(o.id);s.sound.put(o.id,m,{look:lookOf(o)})}else{s.sound.drop(o.id);s.broken.put(o.id,m,{look:lookOf(o),...harm})}heights[o.id*4]=o.y+(cut?0:standing(o));states.value.needsUpdate=true;stale=true},
    stale(){stale=true},
    // The same plan stands on every world; what differs is who, if anyone, still lives in it.
    settle({life=0,bare=false}={}){flow.value=life;shared.power.value=life?1:0;green.mesh.visible=!bare;for(const o of lots)this.show(o,null)},

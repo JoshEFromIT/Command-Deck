@@ -423,6 +423,24 @@ def plume():
     down = wide(4.4, 420, 8200, 322, .5)*drift(4.4, 7, 323, .55, 1)[:, None]*shape(n, [(0, 0), (1, .02), (1.9, .24), (2.7, .13), (4.4, 0)])[:, None]
     return room(lay(4.8, (take('sci-fi-sounds/lowFrequency_explosion_001', speed=.6), 0, 1), (take('booms-and-bass/boom-hit-strong', speed=.7), 0, .8), (up, .03, 1), (down, 0, 1), (take('opengameart/splash-3', speed=.5), .12, .5, -.4), (take('opengameart/splash-5', speed=.6), 1.7, .4, .5), (take('opengameart/ocean_wave-4', speed=.8), 2.1, .4)), 1.5, .2, 3000)
 
+@cue(64, .95)
+def rail():
+    # Stored current let go at once: the crack of the slug, the rails ringing, the air closing behind it.
+    n, t = count(2.6), np.arange(count(2.6))/SR
+    crack = wide(.3, 1100, 9000, 401, .2)*shape(count(.3), [(0, 1), (.012, .6), (.06, .12), (.3, 0)])[:, None]
+    ring = sum(a*np.sin(2*np.pi*f*t)*np.exp(-t*d) for f, a, d in ((206, 1, 2.6), (411, .7, 3.4), (633, .5, 4.4), (987, .34, 6), (1471, .2, 8)))
+    tear = wide(2.6, 260, 3600, 402, .8)*drift(2.6, 12, 403, .4, 1)[:, None]*shape(n, [(0, 0), (.02, .4), (.4, .13), (2.6, 0)])[:, None]
+    fall = np.sin(2*np.pi*np.cumsum(shape(n, [(0, 150), (.16, 62), (.8, 34), (2.6, 28)]))/SR)*shape(n, [(0, 1), (.3, .5), (1.4, 0), (2.6, 0)])
+    return room(warm(lay(2.8, (take('impacts/impact-deep-hard'), 0, .9), (take('booms-and-bass/boom-hit-strong', speed=.9), 0, .8), (band(take('opengameart/electric-1', 0, .3), 900, 8000), 0, .5), (crack, 0, .9), (ring, 0, .22), (fall, 0, .7), (tear, .01, 1)), 1.4), 1.9, .24, 2800)
+
+@cue(64, .95)
+def thunder():
+    # A stroke near by: the air torn open, the clap, and the rest of it rolling in from further off.
+    n = count(7.4)
+    roll = wide(7.4, 20, 240, 411, 1.5)*(drift(7.4, 4.2, 412, .16, 1)**1.4)[:, None]*shape(n, [(0, 0), (.18, .25), (.42, 1), (1.7, .5), (2.7, .66), (4.4, .26), (7.4, 0)])[:, None]
+    tear = wide(1.1, 620, 7600, 413, .5)*(drift(1.1, 46, 414, 0, 1)**2)[:, None]*shape(count(1.1), [(0, 0), (.05, .5), (.34, .8), (.5, .2), (1.1, 0)])[:, None]
+    return room(warm(lay(7.6, (tear, 0, .8), (roll, 0, 1), (take('booms-and-bass/boom-drop-strong', speed=.8), .3, .8), (take('sci-fi-sounds/lowFrequency_explosion_000', speed=.45), .36, .7)), 1.3), 3.4, .4, 1500)
+
 # ---- Loops
 
 @loop(11)

@@ -19,6 +19,7 @@ import {thrusterState,work} from './thrusters.js'
 import {jets} from './jets.js'
 import {startApproach,advance,atmosphericFX,meetAir,leaveAir,clearance} from './approach.js'
 import {conn} from './conn.js'
+import {chaser,chase,modes as chaseModes} from './follow.js'
 import {gunner,reading} from './gunner.js'
 import {strike as seek} from './gunnery.js'
 import {siege} from './siege.js'
@@ -65,9 +66,9 @@ const p={map:false,display:'quiet',wheel:{page:'helm',at:-1},tips:{},stirred:0,p
   instant:false,brisk:false,dim:false,scan:-100,coffee:-100,filter:-100,seat:null,route:null,out:true,walk:false,ground:false,deck:0,levelY:0,rise:0,hold:false,x:0,z:26.45,look:0,tilt:0,
   orbit:Math.atan2(home.x,home.z),elev:Math.asin(home.y),sector:'Vesper',planet:'Caldera',landed:false,trip:null,lift:null,
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
-p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
+p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.chase=chaser();p.film=false;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.meter=checkpoint.getItem('meridian.meter')==='on';p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.chase.mode=checkpoint.getItem('meridian.shots')||p.chase.mode;p.meter=checkpoint.getItem('meridian.meter')==='on';p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
 if(p.harbour!=='Haven')p.harbour='Concord'
 p.fingers=matchMedia('(pointer:coarse)').matches;p.display=remembered(checkpoint);try{Object.assign(p.tips,JSON.parse(checkpoint?.getItem('meridian.tips')||'{}'))}catch{}
 p.auto=p.landing=p.touch=p.touchdown=p.called=null;p.lever=0;p.slide=false;p.jets=thrusterState();p.nav.city=cityState();p.sail=null;p.dest='Lyra';p.course=null;p.sky=weatherState();p.visited=new Set([homeSystem])
@@ -367,7 +368,7 @@ const live=new Set(['systems','trial','structure','compartments','orders'])
 // A gamepad's triggers brake and turn in the air, so they give no orders there; the D-pad does.
 const aloft={fire:'',aim:'',deck:'hold',jump:'arms'},inAir={auto:'hover',fire:'arms',torpedo:'arms',aim:'hold',lock:'gear',boost:'heatshield',drill:'arms'}
 // With the weapons armed, the keys next to the stick belong to them.
-const armed={keys:{fire:'fire',torpedo:'torpedo',lock:'target',cruise:'missile',drill:'arms'},pad:{fire:'fire',torpedo:'torpedo',lock:'missile',aim:'target',jump:'arms'}}
+const armed={keys:{fire:'fire',torpedo:'torpedo',lock:'target',cruise:'missile',back:'rail',drill:'arms'},pad:{fire:'fire',torpedo:'torpedo',lock:'missile',back:'rail',aim:'target',jump:'arms'}}
 function meaning(k){
  if(p.trip)return {lock:'manual',accept:'skip'}[k]??k
  if(s.battle&&swaps[k]&&!(k==='lock'&&p.walk&&p.near))return swaps[k]
@@ -379,7 +380,7 @@ function meaning(k){
  if(k==='accept')return p.landing?'proceed':['land','orbit'].includes(p.auto?.name)?'skip':k
  return inAir[k]??k
 }
-const silent=new Set(['fire','torpedo','missile','target','arms','up','down','left','right','plus','minus','aim','yawl','yawr','rise','sink'])
+const silent=new Set(['fire','torpedo','missile','rail','target','arms','up','down','left','right','plus','minus','aim','yawl','yawr','rise','sink'])
 function act(k){
  if(!p.menu)k=meaning(k)
  if(!k)return
@@ -420,6 +421,7 @@ const settings={
  alarm(){p.alarm=cycle(Object.keys(alarms),p.alarm);keep('alarm',p.alarm);unlock();audio.audition()},
  steps(){p.steps=!p.steps;keep('steps',p.steps?'steps':'straight')},
  follow(){p.follow=!p.follow;keep('follow',p.follow?'on':'off')},
+ shots(){p.chase.mode=cycle(chaseModes,p.chase.mode);keep('shots',p.chase.mode)},
  harbour(){if(p.docked||p.trip){s.say('Undock first');return}p.harbour=cycle(['Concord','Haven'],p.harbour);p.nav.city=cityState();keep('harbour',p.harbour)},
  livery(){p.livery=wear(next(p.livery));keep('livery',p.livery);shadowKey=null;probe.off()},
  volume(){p.volume=p.volume>.98?.2:p.volume+.2;audio.volume()},
@@ -520,7 +522,7 @@ const commands={
  heatshield(){if(!p.airborne)return;const out=toggle(p.air,'shield');sound(out?'ok':'shift');say(out?'Heat shield out':'Heat shield stowed',1.8)},
  skip(){if(p.auto)helmsman.finish()},idle(){setThrust(0)},
  plus(){if(!p.walk&&!p.landed&&!p.docked)notch(10)},minus(){if(!p.walk&&!p.landed&&!p.docked)notch(-10)},
- view(){if(!p.out&&p.route)stopPath();flip(!p.out)},nearer(){zoom(.8)},farther(){zoom(1.25)},
+ view(){if(p.film){recalled=true;return}if(!p.out&&p.route)stopPath();flip(!p.out)},nearer(){zoom(.8)},farther(){zoom(1.25)},
  // Getting about
  helm(){goRoom(0)},ground(){board()},places(){menu('places')},transit(){menu('transit')},cancel(){stopPath()},
  deck(){if(p.walk)p.map=!p.map;else if(!p.airborne)leaveChair()},
@@ -547,7 +549,7 @@ const commands={
  },
  fire(){if(p.airborne)tactical.fire('beam');else if(!p.walk&&!p.landed&&!p.docked)s.fire()},
  torpedo(){if(p.airborne)tactical.fire('torpedo');else if(!p.walk&&!p.landed&&!p.docked)s.launchTorpedo()},
- missile(){if(p.airborne)tactical.fire('missile')},target(){if(p.airborne)tactical.choose()},arms(){tactical.arm()},
+ missile(){if(p.airborne)tactical.fire('missile')},rail(){if(p.airborne)tactical.fire('rail')},target(){if(p.airborne)tactical.choose()},arms(){tactical.arm()},
  mend(){if(field&&land.world===p.sector)rebuild()},
  auto(){s.auto=!s.auto;say('Auto fire '+(s.auto?'on':'off'))},boost(){s.boost=!s.boost;say('Shield boost '+(s.boost?'on':'off'))},
  drill(){
@@ -596,6 +598,14 @@ function toDamage(list=trouble(s),stay=9){
  lastWatched=o.key;watchedAt=s.t;p.watch={...o,until:s.t+stay};s.say(o.name+' · '+o.label,2)
 }
 // With Follow damage on, new holes and failing sections call the camera, or you, to them.
+// Along with a torpedo and back again. Any hand on the helm brings the lens home at once.
+let recalled=false
+function followShot(dt,ctrl,shots){
+ const c=p.chase,able=p.airborne&&!p.menu&&!p.trip&&!s.perish&&!p.landing&&!!field&&(p.film||p.air.hover||p.air.agl>24),moved=recalled||!able||Math.abs(ctrl.x||0)+Math.abs(ctrl.y||0)>.3||!!ctrl.step;recalled=false
+ const on=chase(c,{armed:p.guns.armed,rounds:p.guns.rounds,shots,town:field?.town,dt,aspect:cam.aspect,moved,calm:p.calm})
+ if(on===p.film)return
+ p.film=on;if(on){c.back=p.out;p.out=true;p.watch=null;s.say(p.fingers?'Following the shot · Tap to return':'Following the shot · Steer to return',2)}else p.out=c.back
+}
 function followDamage(){
  const e=alarm(s.frame,lastAlarm);if(!e)return
  lastAlarm=e.id
@@ -727,6 +737,7 @@ function sightline(x,y){
 function hover(x,y){p.pointer=x==null?null:[x,y];if(p.pinned&&(x==null||Math.hypot(x-p.pinned[0],y-p.pinned[1])>70))p.pinned=null}
 function pointAt(x,y){
  if(p.lift?.car){hasten();return}
+ if(p.film){recalled=true;return}
  if(p.guns.armed&&p.airborne&&!p.walk&&!p.menu&&!p.trip&&tactical.tap(seek(...sightline(x,y)))){p.pinned=p.pointer&&[x,y];return}
  if(p.aim&&p.out&&!p.menu&&!p.trip){strikeHull(x,y);return}
  if(p.ground||p.out||p.lift||p.menu||p.trip||p.stand)return
@@ -1044,6 +1055,10 @@ function draw(dt){
    cam.rotation.set(p.tilt+(p.walk?0:m.pitch*(planet?.2:.79)-.018)-(p.airborne?.034:0),p.look,jitter-s.heel.z*.42-(p.walk?0:m.bank*(planet?.12:.57))+sway.x*.0042+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
    stagger(dt)
  }
+if(p.film&&land){
+   // Out with a shot, or standing where it will hit.
+   const c=p.chase,at=v=>land.land.localToWorld(V(...v));land.land.updateMatrixWorld();cam.position.copy(at(c.eye));cam.lookAt(at(c.look));cam.rotateZ(jitter*1.4);cam.fov=c.fov;cam.near=.25
+ }
  cam.updateProjectionMatrix();cam.updateMatrixWorld();if(planet&&land&&!outside)sunlit(density);blaze.update(s,p,dt,cam.position)
  city.update(s,p,cam,{tall:renderer.domElement.height,away:planet,ashore:view,inHall:!car&&!outside&&p.deck===ASHORE});if(view)city.berthed(ship.hull)
  p.near=facilities.select(p,cam,cam.aspect)
@@ -1151,7 +1166,7 @@ function frame(ms){
  if(p.menu&&!live.has(p.menu)&&!$('load').hidden){draw(0);$('load').hidden=true}
  if(p.menu&&!live.has(p.menu)){requestAnimationFrame(frame);return}
  if(p.menu)dt*=.25
- dt*=p.pace??1                         // a blow close by stretches time for a moment
+ const real=dt;dt*=(p.pace??1)*p.chase.pace            // a blow close by stretches time for a moment, and so does a shot seen from close up
  const running=s.running,flying=!p.menu||p.menu==='orders'     // she flies on while the captain picks an order
  // Flight pitch follows a yoke when inverted: push to dive, pull to climb.
  const pitch=(ctrl.y||0)*(p.invert?-1:1)
@@ -1195,7 +1210,8 @@ function frame(ms){
    s.veil=!!p.sky.veil;if(news.say)s.say(news.say,4);if(news.cue)sound(news.cue);if(news.attack&&!p.stand&&!p.lift){s.say('Raiders · They were waiting',3);s.engage('skirmish')}
  }
  if(flying)p.missions.update(p,s,dt,ctrl)
- const shots=tactical.update(dt,{trigger:!!ctrl.fire&&flying,ray:p.guns.armed&&p.pointer&&!p.pinned&&!p.guns.lock&&land?sightline(...p.pointer):null});if(shots.length)field.hits(shots)
+ const shots=tactical.update(dt,{trigger:!!ctrl.fire&&flying,missile:!!ctrl.missile&&flying,torpedo:!!ctrl.torpedo&&flying,ray:p.guns.armed&&p.pointer&&!p.pinned&&!p.guns.lock&&land?sightline(...p.pointer):null});if(shots.length)field.hits(shots)
+ followShot(real,ctrl,shots)
  // The thrusters answer whatever is flying her: stick, crew or harbour pilot.
  s.sliding=situation(s,p)==='space'?[p.motion.drift.x,p.motion.drift.y]:[0,0]
  work(p.jets,s,p,dt);if(p.jets.puff)sound('puff',p.jets.pan)

@@ -85,10 +85,11 @@ export const orders={
  // ---- Tactical
  arms:{icon:'aim',label:(s,p)=>p.guns?.armed?'Make safe':'Arm weapons',note:(s,p)=>p.guns?.armed?'Locks the guns and tubes again':'Beams, missiles and torpedoes against the ground. A city is warned first',why:(s,p)=>p.airborne?p.air.sub>=1?'Surface first':s.hp.guns<20?'Weapons array offline':'':p.landed?'Lift off first':'For use over a planet',on:(s,p)=>!!p.guns?.armed},
  fire:{icon:'fire',label:(s,p)=>p.airborne?'Beams':'Fire',hold:true,note:'Beams and guided missiles'},
- missile:{icon:'missile',label:s=>'Missile '+s.missiles,note:'Guided. Opens a wall, lights a fire',why:(s,p)=>!p.guns?.armed?'Arm the weapons first':s.hp.guns<20?'Weapons array offline':s.missiles?'':'The armoury is making more'},
+ missile:{icon:'missile',label:s=>'Missile '+s.missiles,note:'Guided. Hold for a salvo of eight',hold:true,why:(s,p)=>!p.guns?.armed?'Arm the weapons first':s.hp.guns<20?'Weapons array offline':s.missiles?'':'The armoury is making more'},
+ rail:{icon:'rail',label:(s,p)=>p.guns?.rest>0?'Rail '+p.guns.rest.toFixed(1):'Rail gun',note:'Goes straight through several buildings',why:(s,p)=>!p.guns?.armed?'Arm the weapons first':s.hp.guns<20?'Weapons array offline':p.guns.rest>0?'Charging':''},
  target:{icon:'lock',label:'Next building',note:'Keeps the aim on one building ahead',why:(s,p)=>p.guns?.armed?'':'Arm the weapons first',on:(s,p)=>!!p.guns?.lock,stay:true},
  mend:{icon:'repair',label:'Rebuild the city',note:'Everything here as it was when you came',why:(s,p)=>p.airborne||p.landed?'':'For use over a planet'},
- torpedo:{icon:'torpedo',label:s=>'Torpedo '+s.tubeStatus,note:(s,p)=>p.airborne?'Heavy. Brings down a tower':'Heavy. Best once their shield is down',why:s=>s.tubes&&s.hp.guns>=20?'':'Tubes '+s.tubeStatus.toLowerCase()},
+ torpedo:{icon:'torpedo',label:s=>'Torpedo '+s.tubeStatus,note:(s,p)=>p.airborne?'Brings down a tower. Hold to load up to three warheads':'Heavy. Best once their shield is down',hold:true,why:s=>s.tubes&&s.hp.guns>=20?'':'Tubes '+s.tubeStatus.toLowerCase()},
  'target-next':{icon:'lock',label:'Next target',note:s=>s.battle?.current?s.battle.current.name+' · '+Math.round(s.distance)+' m':'No contacts',why:s=>s.battle?s.battle.live.length?'':'No contacts':'No contacts',stay:true},
  'order-aim':{icon:'aim',label:s=>s.battle?'Aim · '+aims[s.battle.aim]:'Aim',note:'What the guns try to break first',why:inFight,stay:true,on:s=>!!s.battle&&s.battle.aim!=='hull'},
  auto:{icon:'fire',label:'Auto fire',note:s=>on(s.auto)+' · Guns fire at the target by themselves',on:s=>s.auto,stay:true},
@@ -130,7 +131,7 @@ const helm={
 }
 export const pages={
  helm:{name:'Helm',slots:(s,p)=>helm[situation(s,p)]||helm.space},
- tactical:{name:'Tactical',slots:(s,p)=>p.airborne||p.landed?['arms','target','torpedo','missile','','mend','','view']:['target-next','order-aim','auto','order-arc','order-decoy','order-security','trial','drill']},
+ tactical:{name:'Tactical',slots:(s,p)=>p.airborne||p.landed?['arms','target','torpedo','rail','missile','mend','','view']:['target-next','order-aim','auto','order-arc','order-decoy','order-security','trial','drill']},
  engineering:{name:'Engineering',slots:()=>['boost','cool','flush','reserve','systems','compartments','goto','structure']},
  operations:{name:'Operations',slots:()=>['missions','survey','log','crew','pause','display','chart','places']}
 }
@@ -152,7 +153,7 @@ export function bar(s,p){
  if(now==='trip')return [...steerable(p)?['manual']:[],...turnable(p)?['breakoff']:[],'skip']
  const list={
    space:()=>s.combat?['fire','torpedo',...s.battle?[s.battle.boarders?'order-security':'order-decoy']:[]]:p.nav.charging?['jump']:[harbour(p)?'dock':'cruise','back'],
-   air:()=>p.guns?.armed?['fire','missile','torpedo','arms']:p.landing?['proceed','landall','goaround']:flying?[p.auto.name==='land'?'land':'climb','skip']:p.air.sub>.25?['hover']:p.air.hover?['yawl','yawr',overTown(p)?'arms':'setdown','hover']:p.air.h>470?['heatshield','land']:['arms','gear','hover','land'],
+   air:()=>p.guns?.armed?['fire','missile','torpedo','rail','arms']:p.landing?['proceed','landall','goaround']:flying?[p.auto.name==='land'?'land':'climb','skip']:p.air.sub>.25?['hover']:p.air.hover?['yawl','yawr',overTown(p)?'arms':'setdown','hover']:p.air.h>470?['heatshield','land']:['arms','gear','hover','land'],
    landed:()=>['ground','back','land'],
    docked:()=>['boardStation','dock','back'],
    foot:()=>p.out?['view']:atLift(p)?[...p.deck>0?['ascend']:[],...p.deck<lastDeck?['descendDeck']:[],'places']:['deck'],
@@ -165,7 +166,7 @@ export function bar(s,p){
 const harbour=p=>p.harbour==='Concord'&&p.sector==='Vesper'&&p.nav.city?.range<.55
 
 // ---- Which key or button gives an order, found from the bindings so it cannot go out of date.
-const also={hold:['aim'],hover:['auto'],climb:['land'],skip:['accept'],proceed:['accept'],thrusters:['auto'],manual:['lock'],arms:['drill'],missile:['cruise'],target:['lock']},onPad={arms:['jump'],missile:['lock'],target:['aim'],hold:['deck'],hover:['auto'],gear:['lock'],heatshield:['boost'],skip:['accept'],proceed:['accept'],thrusters:['auto'],manual:['lock']}
+const also={hold:['aim'],hover:['auto'],climb:['land'],skip:['accept'],proceed:['accept'],thrusters:['auto'],manual:['lock'],arms:['drill'],missile:['cruise'],target:['lock'],rail:['back']},onPad={arms:['jump'],missile:['lock'],rail:['back'],target:['aim'],hold:['deck'],hover:['auto'],gear:['lock'],heatshield:['boost'],skip:['accept'],proceed:['accept'],thrusters:['auto'],manual:['lock']}
 export function shortcut(id,pad=false){
  for(const k of [id,...Object.keys(swaps).filter(k=>swaps[k]===id),...(pad?onPad:also)[id]||[]]){
    if(pad){const i=bindings.indexOf(k);if(i>=0)return padName[i]}

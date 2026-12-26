@@ -61,14 +61,15 @@ export function surface(key,{vertex,normal='',varyings='',tools='',body,head='',
 
 // ---- Buildings. `look` is seed, style, length round the walls and height; `harm` is how high the
 // building still stands, how ragged the break is (below zero: the part above the break), how
-// burnt it is and how hot. Each `wound` is a hole: where it is in the building, and how wide.
+// burnt it is and how hot. Each `wound` is a hole: where it is in the building, and how wide. The
+// third can be a slope instead, where one side has come away: -1 keeps what is under it, -2 what is over it.
 const building=`attribute vec4 look;flat varying vec4 vLook;varying vec3 vLocal,vLand,vEye;varying vec2 vFace;varying vec3 vOut;flat varying vec3 vSun;flat varying vec3 vSize;
 #ifdef BROKEN
 attribute vec4 harm,woundA,woundB,woundC;flat varying vec4 vHarm,vA,vB,vC;
 #endif
 `
 const raise=`{vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));mat3 axes=mat3(instanceMatrix[0].xyz/size.x,instanceMatrix[1].xyz/size.y,instanceMatrix[2].xyz/size.z);
- vLook=look;vSize=size;vLocal=position*size;vOut=normalize(normal/size);vec3 at0=(instanceMatrix*vec4(position,1.)).xyz;vLand=at0;vEye=(at0-eyeLand)*axes;vSun=vec3(${sunward.toArray().map(v=>v.toFixed(5)).join()})*axes;
+ vLook=look;vSize=size;vLocal=position*size-vec3(0.,.6,0.);vOut=normalize(normal/size);vec3 at0=(instanceMatrix*vec4(position,1.)).xyz;vLand=at0;vEye=(at0-eyeLand)*axes;vSun=vec3(${sunward.toArray().map(v=>v.toFixed(5)).join()})*axes;
  vLook.w-=.6;vFace=uv.y<0.?uv:vec2(uv.x*look.z,max(.001,uv.y*look.w-.6));        // walls start a little under the street
  #ifdef BROKEN
  vHarm=harm;vA=woundA;vB=woundB;vC=woundC;
@@ -78,21 +79,25 @@ const raise=`{vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix
 const ruin=`
 #ifdef BROKEN
 float crest(vec3 p){vec2 c=floor(p.xz/.9),k=floor(p.xz/.34);float r=abs(vHarm.y);return vHarm.x+r*(1.7*h1(c+vLook.x*91.)-.85)+min(r,1.)*(.7*h1(k+7.)-.35)+.12*n3(p*5.);}
+// The slope ends floor by floor and bay by bay, each at its own length. Below zero is what has gone.
+float slope0(vec3 p){if(vC.w>-.5)return 9.;float bay=floor((abs(vC.x)>abs(vC.z)?p.z:p.x)/1.15),d=(vC.y+vC.x*p.x+vC.z*p.z-p.y)/length(vec3(vC.x,1.,vC.z))+.75*h1(vec2(floor(p.y/.62)+floor(vLook.x*91.),bay))-.42+.18*n3(p*3.1);return vC.w<-1.5?-d:d;}
 float bite(vec4 w,vec3 p){return w.w<=0.?9.:length((p-w.xyz)*vec3(1.,.82,1.))/w.w;}
 // Below one inside a hole: distance from its middle, with a ragged rim.
 float cavity(vec3 p){float rag=.5*n3(p*1.35+vLook.x*50.)+.3*n3(p*4.1);return min(min(bite(vA,p),bite(vB,p)),bite(vC,p))+rag-.34;}
+// How open it is round a place, below one where the walls between the rooms are gone.
+float wreck(vec3 p){return min(cavity(p),slope0(p)*.62+.75*h3(floor(p/vec3(1.7,.62,1.9))+vLook.x));}
 // Walk from the wall inward, past every floor and partition the blast has taken, to one still there.
 vec3 rooms(vec3 p,vec3 d,float hot,out float deep){
   vec3 cell=vec3(1.7,.62,1.9),way=sign(d)+1e-5;float t=0.;vec3 q=p+d*.02,n=vec3(0.,1.,0.);
   for(int i=0;i<9;i++){
     vec3 next=(floor(q/cell+way*1e-3)+step(0.,way))*cell,s=(next-q)/(d+1e-5*way);s=max(s,1e-3);float m=min(s.x,min(s.y,s.z));
     t+=m;q+=d*(m+.004);n=m==s.y?vec3(0.,-way.y,0.):m==s.x?vec3(-way.x,0.,0.):vec3(0.,0.,-way.z);
-    if(cavity(q)>1.||t>7.)break;
+    if(wreck(q)>1.||t>7.)break;
     if(max(abs(q.x)-vSize.x*.5,abs(q.z)-vSize.z*.5)>0.){t=9.;break;}
   }
-  deep=t;float c=cavity(q),edge=smoothstep(1.5,1.,c);vec3 tone=n.y>.5?vec3(.26,.25,.235):n.y<-.5?vec3(.34,.335,.32):mix(vec3(.42,.4,.36),vec3(.3,.36,.38),h3(floor(q/cell)));
+  deep=t;float c=wreck(q),edge=smoothstep(1.5,1.,c);vec3 tone=n.y>.5?vec3(.26,.25,.235):n.y<-.5?vec3(.34,.335,.32):mix(vec3(.42,.4,.36),vec3(.3,.36,.38),h3(floor(q/cell)));
   tone*=.55+.6*n3(q*3.);tone*=mix(1.,.16,edge*.8+.2*vHarm.z);
-  float open0=smoothstep(1.35,.6,cavity(q+vSun*1.1))*max(0.,dot(n,vSun)),dim=exp(-t*.55);
+  float open0=smoothstep(1.35,.6,wreck(q+vSun*1.1))*max(0.,dot(n,vSun)),dim=exp(-t*.55);
   vec3 c0=tone*(vec3(2.6,2.45,2.2)*open0+vec3(.42,.5,.6)*dim);
   float ember=smoothstep(.62,.9,n3(q*4.+vec3(0.,-clock*.5,0.)))*edge*hot;c0+=vec3(1.,.28,.05)*ember*3.+vec3(1.,.36,.08)*hot*dim*.35*(.7+.3*sin(clock*9.+q.y*3.));
   // Too far off to tell the rooms apart: the dark of a hole, a little lighter toward its rim.
@@ -104,7 +109,7 @@ const facade=`
 float s=vLook.x,style=vLook.y,near=1.-smoothstep(70.,150.,range);vec3 base=vec3(.5),paint=vec3(0.);
 day=daylight(vLand+vec3(vOut.x,0.,vOut.z)*.8);       // a step off the wall, clear of the shadow its own roof throws
 #ifdef BROKEN
-float brim=crest(vLocal),into=vHarm.y<0.?vLocal.y-brim:brim-vLocal.y;if(into<0.)discard;
+float brim=crest(vLocal),into=vHarm.y<0.?vLocal.y-brim:brim-vLocal.y;into=min(into,slope0(vLocal));if(into<0.)discard;
 #endif
 // The palette of each trade, and one of its colours for every building.
 float pick=fract(s*7.31),shadeOf=.82+.36*fract(s*13.7);
@@ -193,6 +198,25 @@ diffuseColor.rgb=base;
 export const walls=()=>surface('walls',{varyings:building,vertex:raise,body:facade,head:ruin})
 export const broken=()=>{const m=surface('broken',{varyings:building,vertex:raise,body:facade,head:ruin,options:{side:T.DoubleSide}});m.defines={...m.defines,BROKEN:''};return m}
 
+// What is left where one side of a block has come away: a sheet laid over the slope, through which
+// the ends of the floors and the rooms behind them are looked up, line of sight by line of sight.
+const slice=`{vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));mat3 axes=mat3(instanceMatrix[0].xyz/size.x,instanceMatrix[1].xyz/size.y,instanceMatrix[2].xyz/size.z);
+ vec3 k=woundC.xyz,face=normalize(vec3(-k.x,1.,-k.z));bool across=abs(k.x)>abs(k.z);float run=across?k.x:k.z,wide=.5*(across?size.x:size.z),lo=max(0.,k.y-abs(run)*wide),hi=min(min(harm.x,size.y-.6),k.y+abs(run)*wide),y=mix(lo,hi,position.y),s=(y-k.y)/run;
+ vLook=look;vLook.w-=.6;vSize=size;vLocal=(across?vec3(s,y,position.x*size.z):vec3(position.x*size.x,y,s))+face*.44;vOut=face;vHarm=harm;vA=woundA;vB=woundB;vC=woundC;vFace=vec2(0.);
+ transformed=(vLocal+vec3(0.,.6,0.))/size;vec3 at0=(instanceMatrix*vec4(transformed,1.)).xyz;vLand=at0;vEye=(at0-eyeLand)*axes;vSun=vec3(${sunward.toArray().map(v=>v.toFixed(5)).join()})*axes;}`
+const inside=`
+vec3 d=normalize(vEye),q=vLocal;float lean0=-dot(d,vOut),got=0.,hop=.1/max(.22,lean0);if(lean0<.03)discard;
+for(int i=0;i<16;i++){if(slope0(q)>0.){got=1.;break;}q+=d*hop;}
+if(got<.5||max(abs(q.x)-vSize.x*.5,abs(q.z)-vSize.z*.5)>-.02||q.y>crest(q)-.1||q.y<0.||cavity(q)<1.)discard;
+vec3 cell=vec3(1.7,.62,1.9),f=fract(q/cell),px=fwidth(vLocal/cell)+1e-4;float far=smoothstep(.2,.7,max(px.y,max(px.x,px.z)*.4)),ends=max(step(f.y,.2),max(step(f.x,.075),step(f.z,.065))),n=n3(q*3.7+vLook.x*9.);
+day=daylight(vLand+vOut*.6);rough=.95;
+vec3 cut0=mix(vec3(.4,.39,.365),vec3(.44,.4,.33),step(.2,f.y))*(.5+.7*n);cut0=mix(cut0,vec3(.02,.018,.016),vHarm.z*.8*smoothstep(.2,.7,n+vHarm.z*.3));
+// Only a few of the rooms are on fire.
+float alight=vHarm.w*step(.8,h3(floor(q/cell)+floor(vLook.x*77.)))*.8,deep;vec3 seen=ends<.5||far>0.?rooms(q,d,alight,deep):vec3(0.);
+diffuseColor.rgb=mix(cut0*ends,vec3(.15,.147,.14)*(.6+.6*n),far);glow=mix(seen*(1.-ends),vec3(.05,.053,.058)+vec3(1.,.3,.06)*alight*.12,far);
+`
+export const sliced=()=>{const m=surface('slice',{varyings:building,normal:'vec3 objectNormal=normalize(vec3(-woundC.x,1.,-woundC.z))*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));',vertex:slice,body:inside,head:ruin,options:{side:T.DoubleSide}});m.defines={...m.defines,BROKEN:''};return m}
+
 // ---- Streets. Two small tables say which street is nearest to a place and what kind of block it
 // stands in; everything painted on the ground follows from the distance to the kerb.
 function tables(){
@@ -276,11 +300,11 @@ export function picture(renderer,twins,trees,size=1024){
  const tall=new T.WebGLRenderTarget(size,size,{...flat,depthBuffer:true}),out=new T.WebGLRenderTarget(size,size,flat),eye=new T.OrthographicCamera(-1,1,1,-1,0,1),stage=new T.Scene(),sheet=new T.Scene()
  const heights=new T.ShaderMaterial({side:T.DoubleSide,vertexShader:`${shapes}
   #ifdef BROKEN
-  attribute vec4 harm;
+  attribute vec4 harm,woundC;
   #endif
   varying float y;void main(){vec3 q=position;vec4 p=instanceMatrix*vec4(q,1.);
   #ifdef BROKEN
-  p.y=min(p.y,instanceMatrix[3].y+harm.x);
+  p.y=min(p.y,instanceMatrix[3].y+.6+harm.x);if(woundC.w<-.5&&woundC.w>-1.5)p.y=min(p.y,max(instanceMatrix[3].y+.6,instanceMatrix[3].y+.6+woundC.y+woundC.x*q.x*length(instanceMatrix[0].xyz)+woundC.z*q.z*length(instanceMatrix[2].xyz)));
   #endif
   y=p.y;vec2 m=(toTown(p.xz)-vec2(${view.u.toFixed(1)},${view.v.toFixed(1)}))/vec2(${view.w.toFixed(1)},${view.d.toFixed(1)});gl_Position=vec4(m*2.-1.,.9-(y+20.)/90.,1.);}`,fragmentShader:'varying float y;void main(){gl_FragColor=vec4(y,0.,0.,1.);}'})
  const cut=heights.clone();cut.defines={BROKEN:''}
