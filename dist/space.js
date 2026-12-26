@@ -104,6 +104,7 @@ export function universe(scene){
 import {warhead,platePoint,effects} from './ordnance.js'
 import {kestrel,fragments} from './kestrel.js'
 import {hardpoints} from './hullform.js'
+import {fleet} from './fleet.js'
 export {cruiser} from './meridian.js'
 
 export function weaponry(scene,hull){
@@ -142,6 +143,7 @@ export function weaponry(scene,hull){
    halo(g,0,-.44,0,1.92,1.92,0xff9f2a)
    g.visible=false;barrage.push({g,trail,t:1,source:V(),end:V(),pos:V()})
  }
+ const attackers=fleet(fx,{ray,align})
  const blast=halo(fx,0,0,0,16,16,0xff813c)
  const shock=halo(fx,0,0,0,9,9,0xff7333)
  const spark=halo(fx,0,0,0,4,4,0xffac52)
@@ -162,21 +164,23 @@ export function weaponry(scene,hull){
  }
  return {fx,hostile,update(s,dt,indoors){
    const v=hostile.position
-   if(!s.explosion){
+   attackers.update(s,dt,indoors)
+   if(s.battle)v.copy(attackers.target)
+   else if(!s.explosion){
      if(s.combat)v.set(s.offset*s.distance,s.enemyY,-s.distance)
      else if(s.incoming)v.set(-11,6,-88)
      else v.set(0,3,-150)
    }
    hostile.rotation.set(Math.atan2(v.y,s.distance)*.73,-Math.atan2(v.x,-v.z)+.21*Math.sin(s.t*.42),.19*Math.sin(s.t*.8),'YXZ')
-   hostile.visible=s.enemy>0||!!(s.incoming&&!s.combat)
+   hostile.visible=!s.battle&&(s.enemy>0||!!(s.incoming&&!s.combat))
    enemy.update(s)
    const worldPort=p=>p.clone().applyQuaternion(hostile.quaternion).add(v)
    const target=worldPort(V(0,.23,s.enemyBlock&&s.enemyFlare>0?9.73:4.8))
-   if(!s.locked&&Math.abs(s.offset)>.065)target.set(0,3,-s.distance)
+   if(!s.battle&&!s.locked&&Math.abs(s.offset)>.065)target.set(0,3,-s.distance)
    laser=Math.max(0,laser-dt*5.8)
    if(s.shots!==prev){
      laser=1;hit.copy(target)
-     if(!s.duel&&s.shotMissile){
+     if(!s.duel&&!s.battle&&s.shotMissile){
        let m=barrage[2+(count++%4)];m.t=0;m.source.copy(launch[count%2]);m.end.copy(target)
      }
    }
@@ -194,7 +198,7 @@ export function weaponry(scene,hull){
    inTube()
    detonations(s,dt,v,indoors)
    const muzzle=worldPort(enemy.ports[s.n%2])
-   if(s.incoming)lastPoint.copy(aim)
+   if(s.incoming)lastPoint.copy(aim);else if(s.battle)lastPoint.copy(attackers.struck)
    enemyRay.visible=!!s.incoming&&s.enemyGun==='Lance'&&s.eta<.17
    if(enemyRay.visible)align(enemyRay,muzzle,aim)
    hostileFlash.visible=!!s.incoming&&(enemyRay.visible||s.enemyGun!=='Lance'&&Math.abs(s.eta-s.flightTime)<.12)
@@ -206,7 +210,7 @@ export function weaponry(scene,hull){
      if(s.enemyGun==='Torpedo')inTube(attacker,aim,1-s.eta/s.flightTime,-1)
      else moveRound(barrage[0],attacker,aim,1-s.eta/s.flightTime,-1)
    }
-   if(s.duel){
+   if(s.duel||s.battle){
      for(const r of s.rounds)moveRound(barrage[1+r.side],launch[r.side],target,r.age/r.duration,r.side?1:-1)
    }else for(let i=2;i<6;i++){
      const m=barrage[i]

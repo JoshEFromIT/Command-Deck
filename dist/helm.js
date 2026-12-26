@@ -3,6 +3,8 @@
 //
 //   space --(range closes to 0)--> atmospheric interface --(aero.js)--> ground, sea or orbit
 import {clamp} from './ship.js'
+import {sight} from './frames.js'
+export {sight}
 
 const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x))
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
@@ -17,11 +19,6 @@ export const navState=()=>({range:parking,rate:0,dir:[0,0,-1],aligned:-1,spool:0
 export function aimAt([x,y,z],lift=0){
   const level=Math.hypot(x,z)
   return {bearing:Math.atan2(x,-z),angle:clamp(-Math.atan2(y,level)+lift,-1.4,1.4)}
-}
-// Direction of the planet as seen from the bridge, for alignment and for the marker.
-export function sight([x,y,z],bearing,angle){
-  const c=Math.cos(bearing),s=Math.sin(bearing),u=x*c+z*s,w=z*c-x*s,a=Math.cos(angle),b=Math.sin(angle)
-  return [u,y*a-w*b,y*b+w*a]
 }
 export function steerTo(s,goal,dt,rate=1.5){
   const turn=wrap(goal.bearing-s.bearing),nod=goal.angle-s.angle

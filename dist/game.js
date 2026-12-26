@@ -25,6 +25,7 @@ import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
 import {interior} from './interior.js'
 import {spotOn,strikes} from './structure.js'
+import {battleSpool} from './battle.js'
 import {displays,floorAt} from './displays.js'
 import {shipAudio} from './sound.js'
 import {controls} from './controls.js'
@@ -131,7 +132,7 @@ function helm(){
 }
 function menu(m,keep=false){
  if(m==='systems'&&!keep&&p.menu!=='systems')p.channel=s.repair||s.incoming||s.criticalFault||'air'
- p.menu=m;input.reset();audio.pause(!!m&&m!=='systems')
+ p.menu=m;input.reset();audio.pause(!!m&&!live.has(m))
  drawMenu(s,p,keep)
 }
 function board(){
@@ -143,8 +144,12 @@ function board(){
 // Why a maneuver cannot start right now, or nothing when it can.
 function blocked(type){
  if(p.walk)return 'Return to the helm on deck 01'
- if(s.running||p.lift)return 'End the drill or lift ride first'
- if(s.hp.drive<50&&!portTrip(type)&&!(p.airborne&&type==='return'))return 'Repair engines to 50% or dock for service'
+ if(s.battle){
+   if(type!=='jump')return 'Break off the attack first'
+   if(s.battle.jammer)return 'Interdictor is holding the drive · Disable it or open the range'
+   if(s.hp.drive<25)return 'Engines are too damaged to jump'
+ }else if(s.running||p.lift)return 'End the drill or lift ride first'
+ if(!s.battle&&s.hp.drive<50&&!portTrip(type)&&!(p.airborne&&type==='return'))return 'Repair engines to 50% or dock for service'
  if((p.docked&&type!=='undock')||(p.landed&&type!=='launch')||(p.airborne&&!['return','climb'].includes(type)))return p.docked?'Undock before departure':'Return to orbit first'
 }
 // One latch for every hyperdrive control: engage to spool up, again to stand down.
@@ -225,8 +230,22 @@ function strikeHull(x,y){
  if(n.dot(ship.hull.worldToLocal(cam.position.clone()).sub(point))<0)n.negate()
  s.wreck(point.toArray(),n.toArray(),strikes[p.force][1])
 }
+// Orders in a running battle. They work from the chair, from outside and while walking.
+function order(k){
+ const b=s.battle;if(!b)return
+ if(k==='target-next'){b.next();s.say('Target · '+(b.current?.name||'None'),1.2)}
+ else if(k.startsWith('target-'))b.target=+k.slice(7)
+ else if(k==='order-aim')s.say('Aim for · '+b.focus(),1.2)
+ else if(k==='order-decoy')b.decoy(s)
+ else if(k==='order-arc'){const side=b.favourNext();s.say(side?'Shield power to '+side:'Shields balanced',1.4)}
+ else if(k==='order-security')b.security(s)
+ s.follow()
+}
+const swaps={lock:'target-next',aim:'order-aim',heatshield:'order-decoy',gear:'order-arc',land:'order-security'}
+const live=new Set(['systems','trial','structure'])
 function act(k){
  if(!k)return
+ if(s.battle&&!p.menu&&swaps[k])k=swaps[k]
  if(!['fire','up','down','plus','minus'].includes(k))sound('tick')
  if(k==='audio'){p.sound=!p.sound;unlock();audio.volume();sound('ok');if(p.menu)drawMenu(s,p,true);return}
  if(p.menu){
@@ -292,6 +311,9 @@ function act(k){
      helm();flip(true);p.orbit=Math.atan2(home.x,home.z);p.elev=Math.asin(home.y);p.motion=motionState(p);menu('');return
    }
    if(k.startsWith('trial')){trial(k);return}
+   if(k==='structure'){menu('structure');return}
+   if(k==='battle-end'){menu('');s.stop();return}
+   if(k.startsWith('battle-')){menu('');s.engage(k.slice(7));if(p.out||!p.walk)p.page='tactical';return}
    if(k.startsWith('attack-')){menu('');if(p.walk&&k==='attack-duel'){s.say('Return to the helm for the duel');return}startAttack(k.slice(7));return}
    if(k.startsWith('room-')){menu('');goRoom(+k.slice(5),p.ground);return}
    if(k.startsWith('lift-')){
@@ -341,9 +363,11 @@ p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
    return
  }
  if(k.startsWith('trial')){trial(k);return}
+ if(k.startsWith('target-')||k.startsWith('order-')){order(k);return}
+ if(k==='structure'){menu('structure');return}
  if(k==='drill'){
    if(p.airborne||p.docked||p.landed){s.say('Return to orbit for attack drills');return}
-   if(s.running)s.stop()
+   if(s.running&&!s.battle)s.stop()
    else menu('drill')
    return
  }
@@ -831,8 +855,8 @@ function frame(ms){
  }
  const beforeX=p.x,beforeZ=p.z
  const ctrl=input.read(Math.min(.12,dt),p.dz)
- if(p.menu&&p.menu!=='systems'&&!$('load').hidden){draw(0);$('load').hidden=true}
- if(p.menu&&p.menu!=='systems'){requestAnimationFrame(frame);return}
+ if(p.menu&&!live.has(p.menu)&&!$('load').hidden){draw(0);$('load').hidden=true}
+ if(p.menu&&!live.has(p.menu)){requestAnimationFrame(frame);return}
  if(p.menu)dt*=.25
  const running=s.running
  // Flight pitch follows a yoke when inverted: push to dive, pull to climb.
@@ -844,7 +868,7 @@ function frame(ms){
    // Mass takes time to move. Guidance keeps its crisper response for precise stops, and
    // the burn holds the drives above their rating for as long as the core stays cool.
    if(p.landed&&!p.walk&&p.motion.target>0){rise(p);openLand();sound('thrust');s.say('Lift off · Pull back to climb',3)}
-   p.burn=!!(ctrl.burn||ctrl.aim&&!s.running)&&!p.walk&&!p.landed&&!p.docked&&s.heat<85
+   p.burn=!!(ctrl.burn||ctrl.aim&&!s.running)&&!p.walk&&!p.landed&&!p.docked&&s.heat<85;s.surge=p.burn
    const goal=p.burn?130:p.motion.target
    s.speed=ease(s.speed,goal,p.missions.guided||s.running?2.24:p.burn?1.5:goal>s.speed?.95:1.45,dt)
    if(Math.abs(p.motion.target-s.speed)<.05)s.speed=p.motion.target
@@ -860,13 +884,20 @@ function frame(ms){
        openLand();meetAir(p);sound('entry')
        s.say('Atmospheric interface · Keep the glide shallow',4)
      }
-     if(spool(p.nav,dt,!blocked('jump')))travel('jump')
+     // Under fire the drive takes longer to charge, and every hit that gets through sets it back.
+     s.escaping=!!s.battle&&p.nav.charging
+     if(s.setback){p.nav.spool=Math.max(0,p.nav.spool-s.setback);s.setback=0}
+     if(spool(p.nav,s.battle?dt*2.4/battleSpool:dt,!blocked('jump'))){travel('jump');s.battle?.finish(s,'escaped')}
      if(ctrl.aim&&s.enemy)s.locked=true
    }
  }
  if(!p.menu)p.missions.update(p,s,dt,ctrl)
  s.update(dt,!p.walk&&!p.trip&&!p.landed&&!p.airborne&&!p.docked&&ctrl.fire)
+ // Cut to a slow outside camera when the ship is lost: her end should be seen, not read about.
+ if(s.perish&&!p.watching){p.watching=true;menu('');helm();flip(true);p.orbit=2.3;p.elev=.42;p.zoom=p.motion.zoom=1.6}
+ if(p.watching){if(s.perish){p.orbit+=dt*.055;p.motion.target=0}else p.watching=false}
  if(s.running!==running&&p.menu==='systems')drawMenu(s,p,true)
+ if(s.report&&!s.failed&&!s.perish&&!s.reported&&s.t>=(s.debriefAt??=s.t+3.4)&&!p.trip&&!p.menu){s.reported=true;menu('debrief')}
  if(s.failed){if(p.airborne){p.airborne=false;p.trip=null;p.air=skyState();p.motion.target=s.speed=0}menu('failed')}
  if(p.report&&s.t-p.survey>=5){
    if(!p.trip&&p.planet===p.report){

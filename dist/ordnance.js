@@ -43,13 +43,14 @@ export function warhead(parent,hostile){
 function detonation(parent,seed){
  const root=group(parent),random=rng(seed)
  const u={time:{value:0},seed:{value:seed*.132},shield:{value:0}}
- const flash=halo(root,0,0,0,6,6,0xffb15a)
- const core=mesh(root,new T.SphereGeometry(1,28,18),new T.ShaderMaterial({
-   transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:u,
-   vertexShader:`varying vec3 v;varying vec3 norm,eye;
-    void main(){v=position;vec4 p=modelViewMatrix*vec4(position,1.);
-    eye=-p.xyz;norm=normalMatrix*normal;gl_Position=projectionMatrix*p;}`,
-   fragmentShader:`varying vec3 v,norm,eye;uniform float time,seed,shield;
+ const flash=halo(root,0,0,0,4.2,4.2,0xffb15a)
+ // The fireball is a small volume, marched in a few steps: hot in the middle, breaking into
+ // soot that the last of the heat lights from inside. Premultiplied, so soot can also darken.
+ const core=mesh(root,new T.SphereGeometry(1,24,16),new T.ShaderMaterial({
+   transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,uniforms:u,
+   vertexShader:`varying vec3 at,from;
+    void main(){at=position;from=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec3 at,from;uniform float time,seed,shield;
    float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
    float cloud(vec3 p){
      vec3 a=floor(p),t=fract(p);t=t*t*(3.-2.*t);
@@ -58,14 +59,21 @@ function detonation(parent,seed){
        mix(mix(hash(a+h.yyx),hash(a+h.xyx),t.x),mix(hash(a+h.yxx),hash(a+h.xxx),t.x),t.y),t.z);
    }
    void main(){
-     vec3 p=v*(2.5+time*3.)+vec3(seed,-time*2.,seed*.73);
-     float noise=.55*cloud(p)+.28*cloud(p*2.19)+.13*cloud(p*4.81)+.04*cloud(p*12.);
-     float face=clamp(dot(normalize(norm),normalize(eye)),0.,1.);
-     float k=clamp(noise+.47*face+.56-time*1.69,0.,1.);
-     vec3 c=mix(vec3(.71,.049,.006),vec3(1.,.45,.063),smoothstep(.09,.64,k));
-     c=mix(c,vec3(1.,.99,.83),smoothstep(.74,1.,k));
-     c=mix(c,vec3(.43,.87,.99),shield);
-     gl_FragColor=vec4(c*1.5,k*smoothstep(.0,.46,face));${screenColor}
+     vec3 d=normalize(at-from);float b=dot(at,d),span=max(0.,-2.*b);
+     vec3 sum=vec3(0.);float see=1.,step1=span/14.;vec3 p=at+d*step1*hash(at*917.+time);
+     for(int i=0;i<14;i++){
+       float r=length(p);vec3 q=p*(2.1-time*.5)+vec3(seed,-time*.8,seed*.73);
+       float n=cloud(q)*.52+cloud(q*2.3+seed)*.3+cloud(q*5.1)*.18;
+       float dens=smoothstep(.0,.3,n*1.35-r*(.78+time*.35)-time*.2)*(1.-smoothstep(.82,1.,r));
+       float hot=clamp(1.35-r*1.1-time*1.25+(n-.5)*1.5,0.,1.);
+       vec3 fire=mix(vec3(.55,.05,.01),vec3(1.,.36,.06),smoothstep(.08,.42,hot));
+       fire=mix(fire,vec3(1.,.86,.55),smoothstep(.5,.95,hot))*(.1+hot*hot*5.2);
+       fire=mix(fire,vec3(.3,.8,1.)*hot*3.2,shield);
+       float a=1.-exp(-dens*step1*11.);
+       sum+=see*a*(fire*smoothstep(0.,.2,hot)+vec3(.035,.032,.03)*(1.-shield));see*=1.-a*(1.-shield*.7);p+=d*step1;
+     }
+     float gone=1.-smoothstep(.7,.98,time);
+     gl_FragColor=vec4(sum*gone,(1.-see)*gone);${screenColor}
    }`
  }))
  const count=38,chip=new T.InstancedMesh(new T.BoxGeometry(),finish(0x453c36,.61,.53),count)
@@ -86,9 +94,10 @@ function detonation(parent,seed){
      if(!root.visible)return
      const t=(this.age+=dt)/this.duration
      if(t>1){root.visible=false;return}
-     u.time.value=t*1.6
-     core.visible=t<.6;core.scale.setScalar(.13+Math.sqrt(t)*1.67)
-     flash.material.opacity=1.24*Math.exp(-7.5*t)
+     // Fast at first, then it coasts as it cools.
+     u.time.value=t
+     core.scale.setScalar(.3+(1-Math.exp(-t*4.2))*1.35)
+     flash.material.opacity=.95*Math.exp(-13*t)
      chip.visible=!this.blocked
      if(!chip.visible)return
      for(let i=0;i<count;i++){
@@ -101,7 +110,7 @@ function detonation(parent,seed){
    }}
 }
 export function effects(parent){
- const pool=Array.from({length:6},(_,i)=>detonation(parent,729+i*31))
+ const pool=Array.from({length:9},(_,i)=>detonation(parent,729+i*31))
  const light=new T.PointLight(0xff7e38,0,29);parent.add(light)
  let seen=0,slot=0
  return (s,dt,hostile,indoors)=>{
@@ -113,10 +122,10 @@ export function effects(parent){
      const age=s.t-e.t
      if(age>1.5||e.kind==='Beam')continue
      const own=e.who==='ship',heavy=e.kind==='Torpedo',wreck=e.kind==='Breakup'
-     const point=e.who==='range'?V(0,4,-90):own?platePoint(e.zone):hostile.clone().add(V(0,.39,wreck?0:e.absorbed?9:4.1))
+     const point=e.who==='range'?V(0,4,-90):e.at?V(...e.at):own?platePoint(e.zone):hostile.clone().add(V(0,.39,wreck?0:e.absorbed?9:4.1))
      if(own&&indoors)point.z=-12
-     const size=wreck?8.7:heavy?5.5:own?2.67:1.68
-     const duration=wreck?2.55:heavy?1.67:1.06
+     const size=(wreck?8.7:heavy?5.5:own?2.67:1.68)*(e.scale||1)
+     const duration=wreck?4.2:heavy?2.6:1.9
      pool[slot++%pool.length].ignite(point,size,e.absorbed,duration,Math.min(age,.13))
      light.position.copy(point);light.position.y+=2
      light.intensity=size*69;light.color.set(e.absorbed?0xc8ffef:0xff8d39)

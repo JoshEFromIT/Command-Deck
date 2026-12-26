@@ -1,4 +1,5 @@
 import {Structure,sections} from './structure.js'
+import {Battle,scenarios} from './battle.js'
 export const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(n,b))
 export const systems={air:'Life support',drive:'Engines',guns:'Weapons',field:'Shield grid',hull:'Hull'}
 export const places=['Bridge','Habitation corridor','Captain’s quarters','Crew lounge','Medical bay','Hydroponics','Engineering','Command corridor','Engineering corridor','Lift','Surface','Boarding bridge','Haven atrium','Airlock','Stellar cartography','Shuttle hangar','Tactical operations','Science corridor','Hangar corridor','Tactical corridor']
@@ -33,7 +34,7 @@ export class Ship {
     this.message='';this.until=0;this.restored()
   }
   restored(){
-    this.frame=new Structure();this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
+    this.frame=new Structure();this.heard=0;this.perish=0;this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
     this.purged=-100;this.history=[];this.nextSample=this.t;this.heat=32;this.cooling=false;this.flushes=2;this.spares=2
     this.filters=2;this.farm=0;this.coffee=3;this.cup=false;this.caffeine=0;this.shade=false
     this.hp={air:100,drive:100,field:100,guns:100,hull:100}
@@ -45,6 +46,7 @@ export class Ship {
     this.stop(false)
   }
   stop(report=true){
+    this.battle=null;this.setback=0;this.escaping=false
     this.drill='';this.target='';this.incoming='';this.eta=0;this.wave=0;this.n=0;this.delay=0
     this.torpedo=null;this.enemyDrive=100;this.enemyGuns=100;this.enemyShield=0;this.enemyFlare=0;this.enemyBlock=false;this.rounds=[];this.salvo=0;this.shotMissile=false
     this.dodged=false;this.enemyGun='Lance';this.evade=0
@@ -53,7 +55,7 @@ export class Ship {
   }
   get running(){return this.drill!==''}
   get duel(){return this.drill==='duel'}
-  get combat(){return this.duel||this.drill==='ambush'}
+  get combat(){return this.duel||this.drill==='ambush'||!!this.battle}
   get derate(){return clamp((this.heat-85)*.019,0,.4)}
   get speedNow(){return this.speed*this.frame.thrust*this.hp.drive/100*(1-this.derate)*(this.thermal>=85?.56:1)}
   get heading(){return (Math.round(this.bearing*180/Math.PI)%360+360)%360}
@@ -80,6 +82,19 @@ export class Ship {
       this.say('Incoming strike · '+systems[type])
     }
   }
+  // A running battle. Unlike the drills it has several attackers, and it can be left.
+  engage(kind){
+    this.stop(false);this.drill='battle';this.report=null;this.reported=false;this.debriefAt=undefined;this.battle=new Battle(kind,this);this.locked=true
+    this.say(scenarios[kind].name+' · Red alert',3);this.sound('alarm')
+  }
+  // The instruments and the guns read one target; in a battle that is the one selected.
+  follow(){
+    const h=this.battle?.current
+    if(!h){this.enemy=this.enemyShield=0;return}
+    const at=this.battle.local(h,this)
+    this.enemy=Math.ceil(100*h.hull/h.most.hull);this.enemyShield=h.most.shield?Math.ceil(100*h.shield/h.most.shield):0
+    this.distance=Math.hypot(...at);this.enemyDrive=h.parts.drive;this.enemyGuns=h.parts.guns;this.aside=at[0]/this.distance
+  }
   launch(key){
     this.incoming=key;this.warning=1;this.volleyId++
     this.enemyGun=this.duel&&this.n%4===2?'Torpedo':this.n%2===0?'Missile':'Lance'
@@ -90,19 +105,20 @@ export class Ship {
   }
   // Each event has a unique id and a time. The renderer can miss frames
   // without skipping a detonation or applying damage twice.
-  impact(who,kind,zone,absorbed=false){
-    this.impacts.push({id:++this.sequence,t:this.t,who,kind,zone,absorbed})
+  impact(who,kind,zone,absorbed=false,at=null,scale=1){
+    this.impacts.push({id:++this.sequence,t:this.t,who,kind,zone,absorbed,at,scale})
     if(this.impacts.length>24)this.impacts.shift()
   }
   // `force` is what reaches the plating once the shields have had their share.
-  strike(key,penetration,force=penetration*1.15){
-    this.impact('ship',this.enemyGun,key,!penetration)
+  // `point` places the hit; without one it lands on that system's own plating.
+  strike(key,penetration,force=penetration*1.15,point=null){
+    this.impact('ship',this.enemyGun,key,!penetration,point?.p)
     this.records.unshift({time:this.t,zone:key,kind:!penetration?'Shields':this.enemyGun,damage:Math.round(penetration)})
     if(this.records.length>4)this.records.pop()
     this.lastImpact=this.t
     this.energy=penetration?clamp(.29+penetration/79+(key==='hull'?.31:.11),.28,1):.25
     if(!penetration)return
-    this.frame.strike(key,clamp(force,12,96))
+    if(point)this.frame.hit({...point,force:clamp(force,8,96)});else this.frame.strike(key,clamp(force,12,96))
     this.scars[key]=this.t
     if(this.hp.hull<67)this.scars.hull=this.t
     this.isolated[key]=false
@@ -113,17 +129,30 @@ export class Ship {
     if(this.hp.hull<67)this.hazards.hull='Breach'
     if(this.hazards[key]||this.breach)this.sound('rupture')
   }
+  // Turns what happened to the structure into flashes, sound and words.
+  relay(){
+    for(const e of this.frame.events)if(e.id>this.heard){
+      this.heard=e.id
+      if(e.kind==='blast'){this.impact('ship','Missile',sections[e.section].zone,false,e.p,e.scale);this.hit=Math.max(this.hit,.35*e.scale);this.sound(e.scale>2?'boom':'impact')}
+      if(e.kind==='failing'&&!this.perish){this.say(sections[e.section].name+' is failing · Repair '+systems[sections[e.section].zone].toLowerCase()+' to save it',4);this.sound('alarm')}
+      if(e.kind==='torn'){
+        const {name,zone}=sections[e.section]
+        if(!this.perish){this.hp[zone]=Math.min(this.hp[zone],30);this.pressure=clamp(this.pressure-9);this.say(name+' has broken away',4)}
+        this.blackout=Math.max(this.blackout,.8);this.hit=1;this.sound('rupture');this.sound('boom')
+      }
+    }
+  }
   // Damage dealt at a chosen point on the hull. Shields are ignored: this is a trial of the
   // structure, and its consequences for the ship and her crew are the real ones.
   wreck(point,normal,force){
-    const w=this.frame.hit({p:point,n:normal,force}),torn=!w&&this.frame.events.at(-1)?.kind==='torn'
-    const last=this.frame.events.at(-1),section=last?.section;if(!section)return null
+    const w=this.frame.hit({p:point,n:normal,force});if(!w)return null
+    const {section}=w
     const {zone,name}=sections[section]
-    this.hp.hull=clamp(this.hp.hull-force*.16,6);if(zone!=='hull')this.hp[zone]=clamp(this.hp[zone]-force*.34,4)
+    this.hp.hull=clamp(this.hp.hull-force*.13);if(zone!=='hull')this.hp[zone]=clamp(this.hp[zone]-force*.26,4)
     this.scars[zone]=this.t;this.hit=1;this.lastHit=zone;this.lastImpact=this.t;this.blocked=false;this.energy=clamp(force/90,.25,1)
-    this.blackout=Math.max(this.blackout,force/110);this.sound('hit');if(w?.deep||torn)this.sound('rupture')
+    this.blackout=Math.max(this.blackout,force/110);this.sound('hit');if(w.deep)this.sound('rupture')
     if(this.hp.hull<67)this.hazards.hull='Breach'
-    this.say(this.frame.shed[section]?name+' torn away':w?.deep?name+' breached':name+' scorched',2.2);return w
+    this.say(name+(this.frame.failing[section]?' is failing':w.deep?' breached':' scorched'),2.2);return w
   }
   // Structural damage from flying, not from weapons.
   jolt(amount,cause='impact'){
@@ -139,7 +168,7 @@ export class Ship {
     if(this.hp.guns<20||!this.tubes||this.reload>0){this.say('Torpedoes · '+this.tubeStatus,1.2);return}
     if(this.enemy>0&&!this.locked){this.say('Lock the target first');return}
     const test=this.enemy<=0
-    this.torpedo={side:this.tubes%2,age:0,test,duration:test?2.4:clamp((this.distance-18)/31+.38,1.23,3.1)}
+    this.torpedo={side:this.tubes%2,age:0,test,duration:test?2.4:this.battle?clamp(this.distance/46,1,4):clamp((this.distance-18)/31+.38,1.23,3.1)}
     this.tubes--;this.reload=5.4+(100-this.hp.guns)*.036
     this.heat=clamp(this.heat+5,25,115);this.kick=1;this.sound('torpedo')
     this.say(test?'Test torpedo · Range 90 m':'Torpedo away · '+this.tubes+' remaining',1.3)
@@ -216,7 +245,8 @@ export class Ship {
   }
   stabilize(){
     if(!this.failed||!this.pod)return false
-    this.pod--;this.failed='';this.repair=null;this.patch='';this.job=null
+    if(this.perish)this.frame.restore()
+    this.perish=0;this.pod--;this.failed='';this.repair=null;this.patch='';this.job=null
     this.hp.hull=Math.max(47,this.hp.hull);this.hp.air=Math.max(52,this.hp.air)
     this.pressure=Math.max(54,this.pressure);this.o2=Math.max(41,this.o2)
     this.isolated.hull=true;delete this.hazards.hull;this.say('Emergency pod spent · Hull sealed',4);return true
@@ -254,9 +284,15 @@ export class Ship {
     if(this.hp.guns<10){if(manual)this.say('Weapons offline · Repair weapons');return}
     this.cool=(this.boost?.61:.38)*(1+(100-this.hp.guns)*.016)
     this.shots++;this.beam=1
-    this.shotMissile=this.missiles>0&&this.salvo++%(this.duel?5:2)===0
+    this.shotMissile=this.missiles>0&&this.salvo++%(this.duel||this.battle?5:2)===0
     if(this.shotMissile)this.missiles--
     this.sound('fire')
+    if(this.battle){
+      const heavy=this.shotMissile&&this.distance<190
+      this.battle.strike(this,this.boost?3.7:4.2,'Beam')
+      if(heavy){this.rounds.push({duration:clamp(this.distance/62,.5,2.6),age:0,side:this.missiles%2});this.sound('launch')}
+      this.follow();return
+    }
     if(this.enemy<=0){if(manual&&!this.running)this.say('Test fire · No hostile contact',1);return}
     // Turrets keep tracking in either camera, even while walking.
     if(!this.locked&&Math.abs(this.offset)>.065){this.say('Off target · Use Lock',1);return}
@@ -270,6 +306,7 @@ export class Ship {
     }else this.hitEnemy((this.boost?6:8)*(this.missiles===0&&!this.shotMissile?.7:1))
   }
   get offset(){
+    if(this.battle)return this.aside||0
     if(this.duel)return (.128+.00088*this.enemyDrive)*Math.sin((this.t-this.duelStart)*.39+.69)
     return .23*Math.sin(this.t*.58)+.06
   }
@@ -282,7 +319,14 @@ export class Ship {
       return
     }
     this.t+=dt
-    this.frame.update(dt,this.hp.field>12&&this.blackout<.9)
+    this.frame.update(dt,!this.perish&&this.hp.field>12&&this.blackout<.9)
+    this.relay()
+    if(this.perish){
+      // Nobody is flying any more. The hull comes apart in view before the voyage ends.
+      this.perish+=dt;this.speed*=Math.exp(-dt*.3);this.shield=0;this.hit=Math.max(0,this.hit-dt);this.blackout=Math.max(this.blackout-dt*.5,.35+.4*Math.sin(this.t*13)*(this.perish<9))
+      if(this.perish>14)this.failed='Hull breached'
+      return
+    }
     if(this.t>=this.nextSample){
       this.history.push([this.speedNow,this.heat,this.shield])
       if(this.history.length>120)this.history.shift()
@@ -293,14 +337,15 @@ export class Ship {
       if(r.age>=r.duration){
         this.torpedo=null;this.sound('detonate')
         if(r.test)this.impact('range','Torpedo','hull')
+        else if(this.battle){this.battle.strike(this,this.enemyShield>0?40:62,'Torpedo');this.follow()}
         else this.hitEnemy(this.enemyShield>0?29:44,'Torpedo')
       }
     }
     this.enemyFlare=Math.max(0,this.enemyFlare-dt*4.4)
-    if(this.duel&&this.rounds.length){
+    if((this.duel||this.battle)&&this.rounds.length){
       for(const r of this.rounds)r.age+=dt
       if(this.rounds[0].age>=this.rounds[0].duration){
-        this.rounds.shift();this.sound('impact');this.hitEnemy(14,'Missile')
+        this.rounds.shift();this.sound('impact');if(this.battle){this.battle.strike(this,14,'Missile');this.follow()}else this.hitEnemy(14,'Missile')
       }
     }
     for(const [key,factor] of [['cool',1],['reload',1],['blackout',1.25],['kick',3],['beam',5],['hit',1.65],['warning',1.4],['explosion',.53]])this[key]=Math.max(0,this[key]-dt*factor)
@@ -333,8 +378,10 @@ export class Ship {
     // available oxygen while the pump is serviced. Drive management limits thrust.
     const pressureLimit=75+.25*this.hp.hull
     this.pressure=clamp(this.pressure+dt*(this.leak?-this.leak:this.pressure<pressureLimit?3.7:0))
-    const airRate=this.hp.air<50?(this.isolated.air?0:-(50-this.hp.air)*.097):this.o2<70+this.hp.air*.3?2.2:0
-    this.o2=clamp(this.o2+dt*(airRate-this.leak*.55+(this.farm>0?4:0)),0,Math.max(0,this.pressure))
+    // In a battle the crew are in suits: air runs low, but it is the hull that decides the day.
+    const ration=this.battle?.2:1,least=this.battle?5:0
+    const airRate=this.hp.air<50?(this.isolated.air?0:-(50-this.hp.air)*.097*ration):this.o2<70+this.hp.air*.3?2.2:0
+    this.o2=clamp(this.o2+dt*(airRate-this.leak*.55*ration+(this.farm>0?4:0)),least,Math.max(least,this.pressure))
     this.thermal=clamp(this.thermal+dt*(this.hp.drive<50&&!this.isolated.drive&&this.speed>=60&&!this.cooling?6:-9))
     const charge=Math.max(0,Math.min(this.hp.field-this.shield,this.cells,dt*((this.boost?8:2.3)*(this.cooling?.6:1))))
     this.shield=clamp(this.shield+charge,0,this.hp.field);this.cells=Math.max(0,this.cells-charge)
@@ -353,10 +400,15 @@ export class Ship {
         this.next=this.t+(this.duel?1.36+(100-this.enemyGuns)*.009:2.4)
       }
     }
-    if(!this.hp.hull||!this.o2){
-      this.failed=!this.hp.hull?'Hull breached':'Air depleted';this.stop(false);this.sound('alarm');return
+    if(!this.hp.hull){
+      this.battle?.finish(this,'lost');this.stop(false);this.perish=.001;this.frame.collapse();this.blackout=1
+      this.say('Hull failing · All hands abandon ship',6);this.sound('alarm');this.sound('rupture');return
     }
-    if(this.combat){
+    if(!this.o2){
+      this.failed='Air depleted';this.battle?.finish(this,'lost');this.stop(false);this.sound('alarm');return
+    }
+    if(this.battle){this.battle.update(dt,this);this.follow()}
+    else if(this.combat){
       if(this.delay>0){
         this.delay-=dt
         if(this.delay<=0){
@@ -372,6 +424,6 @@ export class Ship {
         if(!this.incoming&&this.t>=this.next){this.launch(cycle[this.n%cycle.length]);this.sound('warn')}
       }
     }
-    if((trigger&&this.delay<=0)||(this.auto&&this.enemy>0)){if(this.auto)this.locked=true;this.fire(trigger)}
+    if((trigger&&this.delay<=0)||(this.auto&&this.enemy>0&&(!this.battle||this.distance<150))){if(this.auto)this.locked=true;this.fire(trigger)}
   }
 }

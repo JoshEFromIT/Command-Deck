@@ -147,8 +147,9 @@ console.log('Pressure, isolation, entry, landing, stall, splashdown and dive che
  s.hp.drive=0;s.parts=0;assert(s.service());assert.equal(s.hp.drive,18)
  assert.equal(s.parts,4);assert.equal(s.berth,0);assert(!s.service());assert.equal(s.parts,4)
  s.parts=0;s.assist=true;run(s,2);assert.equal(s.hp.drive,18);assert(!s.assign('drive'))
- s.hp.hull=0;run(s,.1);assert(s.failed);assert(s.stabilize());assert.equal(s.hp.hull,47)
- s.hp.hull=0;run(s,.1);assert(s.failed);assert(!s.stabilize())
+ // The hull comes apart in view for a while before the voyage is over.
+ s.hp.hull=0;run(s,3);assert(s.perish&&!s.failed);run(s,12);assert(s.failed);assert(s.stabilize());assert.equal(s.hp.hull,47)
+ s.hp.hull=0;run(s,15);assert(s.failed);assert(!s.stabilize())
  assert.equal(s.parts,0);assert.equal(s.berth,0)
  console.log('Repair limits, double-press protection, magazine, shield cells, oxygen, depot and last pod passed')
 }
@@ -182,7 +183,7 @@ for(let i=-1;i<=11;i++){
 }
 for(const fight of [true,false]){
  const s=new Ship();s.drillStart('duel')
- for(let i=0;i<1200&&s.running&&!s.failed;i++){
+ for(let i=0;i<1500&&(s.running||s.perish)&&!s.failed;i++){
    if(fight&&i%115===0)s.launchTorpedo()
    s.update(.05,fight)
  }
@@ -223,13 +224,49 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(let i=0;i<60*6;i++)f.update(1/60);assert.equal(f.wounds[0].sealed,'field');assert.equal(f.leak,0);assert(f.missing>0&&f.missing<sections.port.crew)
  f.update(1/60,false);assert(f.leak>0,'losing power drops the field');for(let i=0;i<60*12;i++)f.update(1/60,false);assert.equal(f.wounds[0].sealed,'bulkhead')
  f.patch('hull');assert(!f.wounds[0].deep&&f.hp.port>=72)
- f=new Structure();for(let i=0;i<3;i++)f.hit({p:hardpoints.plates.drive.p,n:up,force:90})
+ const pound=(f,n=4)=>{for(let i=0;i<n;i++)f.hit({p:hardpoints.plates.drive.p,n:up,force:90})},run=(f,t)=>{for(let i=0;i<60*t;i++)f.update(1/60)}
+ f=new Structure();pound(f);assert(f.failing.starboardPod&&!f.shed.starboardPod,'a spent section fails before it goes')
+ run(f,3);f.patch('drive');run(f,12);assert(!f.shed.starboardPod,'a repair in time saves it');pound(f);run(f,10)
  assert(f.shed.starboardPod&&f.thrust===.5,'an engine can be torn away');assert.equal(f.hit({p:hardpoints.plates.drive.p,n:up,force:90}),null)
+ f=new Structure();f.collapse();run(f,12);for(const k in sections)assert.equal(!!f.shed[k],!!sections[k].tears,'a lost ship sheds every section that can break away')
  for(let i=0;i<40;i++)f.hit({p:ring.point(...ringAt(i*.7,.2+.02*(i%9))),n:up,force:40});assert(f.wounds.length<=capacity)
  const {Ship}=await import('./dist/ship.js'),v=new Ship();v.speed=80;const before=v.speedNow
- v.wreck(hardpoints.plates.drive.p,up,95);v.wreck(hardpoints.plates.drive.p,up,95);assert(v.speedNow<before*.5&&v.hp.drive<100)
+ for(let i=0;i<4;i++)v.wreck(hardpoints.plates.drive.p,up,95);for(let i=0;i<60*10;i++)v.update(1/60);assert(v.frame.shed.starboardPod);v.speed=80;assert(v.speedNow<before*.6&&v.hp.drive<100);assert(!v.failed,'losing an engine is survivable')
  v.wreck(near,up,95);const air=v.pressure;for(let i=0;i<120;i++)v.update(1/60);assert(v.pressure<air,'an open breach vents the cabin')
  const {floorAt}=await import('./dist/displays.js').catch(()=>({}))
  if(floorAt){assert.equal(floorAt({x:.2,y:1-100/384}),0);assert.equal(floorAt({x:.8,y:1-320/384}),5)}
  console.log('Hull sections, breaches, containment, crew loss and engine separation passed')
+}
+
+{
+ // Whole battles, fought at speed by different captains.
+ const {Battle,arcs,arcOf,classes,scenarios,battleSpool}=await import('./dist/battle.js'),{Ship}=await import('./dist/ship.js'),{sight,unsight}=await import('./dist/frames.js')
+ const near=(a,b)=>assert(a.every((v,i)=>Math.abs(v-b[i])<1e-9))
+ for(const v of [[1,2,3],[-4,.5,2]])near(unsight(sight(v,.7,-.3),.7,-.3),v)
+ assert.equal(arcOf([0,0,-1]),'fore');assert.equal(arcOf([-3,0,1]),'port')
+ const fight=(kind,captain,limit=400,seed=5)=>{
+  const s=new Ship();s.t=seed;s.engage(kind);let n=0
+  while(!s.report&&n++<limit*60)s.update(1/60,!!captain?.(s,s.battle))
+  return s
+ }
+ const face=(s,h,away=1)=>{const g=Math.atan2(h.r[0]*away,-h.r[2]*away);s.bearing+=Math.atan2(Math.sin(g-s.bearing),Math.cos(g-s.bearing))*.02}
+ for(const kind in scenarios){const s=fight(kind);assert.equal(s.report.outcome,'lost',kind+' cannot be ignored');assert(s.report.lost>0,'people are lost when nobody acts');assert(!s.battle&&s.perish);for(let i=0;i<60*15;i++)s.update(1/60);assert(s.failed)}
+ const gunner=(s,b)=>{s.boost=true;if(b.current)face(s,b.current);if(s.tubes&&s.enemyShield<30)s.launchTorpedo();if(b.boarders)b.security(s);for(const k in s.hp)if(s.hp[k]<45)s.parts&&s.assign(k);return true}
+ let s=fight('skirmish',gunner);assert.equal(s.report.outcome,'won');assert.equal(s.kills+s.report.driven>=2,true)
+ s=fight('assault',gunner);assert.equal(s.report.outcome,'won');assert(s.report.time>60,'an assault is sustained')
+ // Escape: outrun them, or jump once the interdictor is dealt with.
+ s=fight('skirmish',(s,b)=>{s.speed=84;s.surge=true;if(b.live[0])face(s,b.live[0],-1);if(b.threat)b.decoys&&b.decoy(s)},200);assert.equal(s.report.outcome,'escaped')
+ s=new Ship();s.engage('siege');const b=s.battle;b.waves.forEach(w=>w.sent=true);const shrike=b.spawn('shrike',[0,0,-90]);b.target=shrike.id
+ assert(b.jammer,'a Shrike in range blocks the jump');shrike.shield=0;b.aim='jammer';while(shrike.parts.jammer>35)b.strike(s,4,'Beam');assert(!b.jammer);assert(shrike.hull>0)
+ // The siege lance can be broken by hitting her hard while it charges.
+ b.enter(shrike,'siege',6.5);b.strike(s,60,'Torpedo');assert.notEqual(shrike.mode,'siege')
+ // A weak arc lets a hit through; a strong one on another side does not help.
+ for(const k of arcs)b.arc[k]=k==='fore'?0:100;b.level(s)
+ const hull=s.hp.hull;b.shots=[];b.launch(shrike,s,'torpedo');b.shots[0].duration=0;b.shots[0].evade=0;b.land(b.shots[0],s);assert(s.hp.hull<hull)
+ // Boarders cost lives until security clears them, or the compartment opens to space.
+ b.boarders={section:'port',n:5,t:0,beat:0};const crew=s.frame.aboard.port;for(let i=0;i<60*14;i++)b.boarding(s,1/60);assert(s.frame.aboard.port<crew||!b.boarders)
+ b.boarders={section:'port',n:3,t:0,beat:0};b.rest=0;b.team=0;assert(b.security(s));for(let i=0;i<60*40&&b.boarders;i++){b.boarding(s,1/60);if(!b.team&&!b.rest)b.security(s)}assert(!b.boarders)
+ b.decoys=1;b.launch(shrike,s,'missile');assert(b.decoy(s));assert(!b.decoy(s))
+ assert.equal(classes.kestrel.capital,undefined);assert(battleSpool>2.4)
+ console.log('Battle tactics, shield arcs, boarding, interdiction, escape and debriefs passed')
 }

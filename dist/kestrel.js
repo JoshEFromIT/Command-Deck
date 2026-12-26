@@ -5,7 +5,7 @@ import {sweep} from './skin.js'
 // ship's local frame so its banks and turns carry the firing ports with it.
 export function kestrel(parent){
  const g=group(parent),body=group(g),ports=[],glows=[],damage=[]
- const ceramic=finish(0xb6afa1,.41,.38),slab=finish(0x746f6a,.58,.4),graphite=finish(0x22242b,.64,.4)
+ const ceramic=finish(0x6f685c,.5,.46),slab=finish(0x3f3e3f,.6,.46),graphite=finish(0x22242b,.64,.4)
  const oxide=finish(0x9c3822,.47,.39),window=lit(0xffae70),hot=lit(0xff8556)
  const polygon=[[-.52,1],[.52,1],[1,.19],[.76,-.8],[.46,-1],[-.46,-1],[-.76,-.8],[-1,.19]]
  function forge(m,side,rows){

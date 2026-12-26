@@ -148,8 +148,8 @@ function tactical({a,text,line,arc,bar,dot,dial},s){
  if(s.incoming&&s.fired&&s.enemyGun!=='Lance')shot(s.eta/s.flightTime,red)
  for(let i=0;i<4;i++){const q=x-54+i*36;arc(q,352,11,i<s.tubes?ice:faint,3);if(i<s.tubes)dot(q,352,5,s.reload?amber:ice)}
  const range=hostile?Math.round(s.distance)+' m':s.incoming?s.eta.toFixed(1)+' s to impact':'Clear to 150 m'
- text(hostile?(s.duel?'Kestrel':'Raider '+s.wave+' of 3'):s.incoming?'Incoming fire':'No contacts',300,90,28,hostile||s.incoming?red:pale,'left',{weight:650});text(range,740,90,25,dim,'right')
- const rows=s.duel?[['Their shield',s.enemyShield,amber],['Their hull',s.enemy,red],s.enemyDrive<100?['Their drive',s.enemyDrive,amber]:['Our shield',s.shield,blue]]:[['Shield',s.shield,s.boost?amber:blue],['Hull',s.hp.hull,grade(s.hp.hull)],['Weapons',s.hp.guns,grade(s.hp.guns)]]
+ text(hostile?(s.battle?s.battle.current?.name||'Contact':s.duel?'Kestrel':'Raider '+s.wave+' of 3'):s.incoming?'Incoming fire':'No contacts',300,90,28,hostile||s.incoming?red:pale,'left',{weight:650});text(range,740,90,25,dim,'right')
+ const rows=s.duel||s.battle?[['Their shield',s.enemyShield,amber],['Their hull',s.enemy,red],s.enemyDrive<100?['Their drive',s.enemyDrive,amber]:['Our shield',s.shield,blue]]:[['Shield',s.shield,s.boost?amber:blue],['Hull',s.hp.hull,grade(s.hp.hull)],['Weapons',s.hp.guns,grade(s.hp.guns)]]
  rows.forEach(([name,v,c],i)=>{const q=146+i*62;text(name,300,q,24,dim);text(Math.ceil(v)+'%',740,q,29,pale,'right',{weight:650});bar(300,q+20,440,v/100,c)})
  text(s.reload?'Tubes reload in '+s.tubeStatus:'Tubes ready',300,352,24,s.reload?amber:pale);text(s.missiles+' missiles',740,352,24,pale,'right')
 }

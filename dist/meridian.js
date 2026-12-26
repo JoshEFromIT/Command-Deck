@@ -5,20 +5,20 @@ import {ring,ringAt,trench,truss,crown,drum,fairing,pod,strut,mirrored,frame,har
 import {skin,cap,decalGeometry} from './skin.js'
 import {plated,vanes,intake,dish} from './plating.js'
 import {coat} from './livery.js'
-import {woundable,wreckage} from './wounds.js'
+import {woundable,wreckage,ringBreaks} from './wounds.js'
 
 const glowing=(color,gain)=>{const m=lit(color);m.color.multiplyScalar(gain);return m}
 
 // One instanced quad per lit window, oriented to the hull beneath it.
 function windows(parent,sites,w,h){
-  const o=new T.InstancedMesh(new T.PlaneGeometry(w,h),lit(0xffffff),sites.length),m=new T.Matrix4(),c=new T.Color()
+  const o=new T.InstancedMesh(new T.PlaneGeometry(w,h),woundable(lit(0xffffff)),sites.length),m=new T.Matrix4(),c=new T.Color()
   sites.forEach(({s,u,v,gap=.012,color,gain},i)=>{
     const {p,n,along}=frame(s,u,v),z=V(...n),x=V(...along).normalize(),y=z.clone().cross(x).normalize()
     x.crossVectors(y,z)
     o.setMatrixAt(i,m.makeBasis(x,y,z).setPosition(...p.map((q,k)=>q+n[k]*gap)))
     o.setColorAt(i,c.set(color).multiplyScalar(gain))
   })
-  o.userData.keep=true;o.frustumCulled=false;parent.add(o)
+  o.userData.keep=true;o.frustumCulled=false;parent.add(o);return o
 }
 function cabinLights(){
   const rand=rng(214),sites=[],warm=[0xffe2b0,0xfff1d6,0xffd394,0xcfe9ff]
@@ -61,6 +61,7 @@ export function cruiser(scene){
   for(const m of [iron,slate,saucer,keel,edge,bronze,nozzle,recess,glass,trim,steel,channel,domes,bowl,thrust,seam,amber,core,impulse])woundable(m)
   // Each engine is its own assembly so that it can be shot away.
   const engines={starboardPod:group(hull),portPod:group(hull)}
+  for(const o of Object.values(engines))o.userData.engine=true
   const lay=(geo,mat,to=fixed)=>mesh(to,geo,mat)
   const stripe=(s,u,v,mat,nu=90)=>lay(skin(s,{u,v,nu,nv:1,gap:.009}),mat)
 
@@ -144,7 +145,7 @@ export function cruiser(scene){
     bake(works)
   }
   bake(fixed)
-  windows(hull,cabinLights(),.082,.05)
+  const ports=windows(hull,cabinLights(),.082,.05)
   lifeboats(hull)
 
   // Ship's name across the bow, hull number on the flank of each pod.
@@ -176,6 +177,7 @@ export function cruiser(scene){
   const shield=deflector(hull)
   const damage=wreckage(hull,[[ring,{v:[0,1],nu:150,nv:44}],[truss,{nu:70,nv:30}],[drum,{nu:80,nv:40}],[fairing,{nu:60,nv:28}],[crown,{nu:40,nv:20}],[strut,{nu:36,nv:30}],[mirrored(strut),{nu:36,nv:30}],
     [pod,{nu:60,nv:36},engines.starboardPod],[mirrored(pod),{nu:60,nv:36},engines.portPod]])
+  const breaks=ringBreaks(hull)
   // An engine that has been shot away tumbles aft and is left behind.
   const part=(frame,dt)=>{for(const [k,o] of Object.entries(engines)){
     const since=frame.shed[k]?frame.t-frame.shed[k]:-1,side=k==='portPod'?-1:1
@@ -185,11 +187,14 @@ export function cruiser(scene){
   return {hull,stance,
     // Exterior surfaces reflect whichever light rig surrounds the ship.
     update(s,dt=0,height=720){
-      const drive=s.hp.drive/100
-      damage.update(s.frame,dt,height);part(s.frame,dt)
+      const drive=s.frame.dying>8?0:s.hp.drive/100
+      damage.update(s.frame,dt,height);part(s.frame,dt);breaks(s.frame)
+      // The lights fail in stages when the ship is dying.
+      const {dying}=s.frame,alive=!dying?1-.75*Math.min(1,s.blackout||0):dying>10.4?0:Math.sin(s.t*23)*Math.sin(s.t*7.3)>-.25+dying*.09?.8:.05
+      ports.material.color.setScalar(alive);seam.color.set(0x7fd0ff).multiplyScalar(1.1*alive)
       shield.update(s)
       const flash=(offset,rate,sharp)=>Math.pow(Math.max(0,Math.cos(s.t*rate+offset)),sharp)
-      lamps.forEach(o=>o.material.opacity=.3+.7*flash(0,2.4,6))
+      lamps.forEach((o,i)=>{o.material.opacity=.3+.7*flash(0,2.4,6);o.visible=!s.frame.shed[i?'starboard':'port']||s.frame.dying})
       strobes.forEach((o,i)=>o.material.opacity=flash(i*.5,3.1,60))
       channel.uniforms.power.value=(.28+s.speedNow*.0085)*drive
       channel.uniforms.flow.value=s.t*(1.5+s.speedNow*.03)
@@ -225,7 +230,7 @@ function deflector(hull){
       }`
   }),0,.6,0,13.2,6.4,18.6)
   return {update(s){
-    o.visible=s.hit>0
+    o.visible=s.hit>0&&s.shield>0&&!s.perish
     if(!o.visible)return
     uniforms.opacity.value=Math.min(1,s.hit*(s.blocked?2:1));uniforms.blocked.value=+!!s.blocked
     const plate=hardpoints.plates[s.lastHit]||hardpoints.plates.guns

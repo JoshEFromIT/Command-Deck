@@ -5,19 +5,22 @@ import {hardpoints,lifted,frame,ring,ringAt,truss,drum,strut,pod,mirrored} from 
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 
 // zone: the ship system a hit here also harms. crew: people normally in the compartment.
+// area: its plating in square units, measured from the hull surfaces.
+// tears: seconds from structural failure until the section breaks away, if it can.
 export const sections={
- bow:{name:'Bow ring',zone:'guns',crew:3},
- port:{name:'Port ring',zone:'hull',crew:5},
- starboard:{name:'Starboard ring',zone:'air',crew:5},
- bridge:{name:'Bridge module',zone:'field',crew:4},
- engineering:{name:'Engineering hull',zone:'drive',crew:4},
- spine:{name:'Engine struts',zone:'hull',crew:0},
- portPod:{name:'Port engine',zone:'drive',crew:0,sheds:-1},
- starboardPod:{name:'Starboard engine',zone:'drive',crew:0,sheds:1}
+ bow:{name:'Bow ring',tears:14,zone:'guns',crew:6,area:64},
+ port:{name:'Port ring',tears:14,zone:'hull',crew:10,area:133},
+ starboard:{name:'Starboard ring',tears:14,zone:'air',crew:10,area:133},
+ bridge:{name:'Bridge module',zone:'field',crew:8,area:198},
+ engineering:{name:'Engineering hull',zone:'drive',crew:9,area:342},
+ spine:{name:'Engine struts',zone:'hull',crew:0,area:67},
+ portPod:{name:'Port engine',zone:'drive',crew:0,area:111,sheds:-1,tears:9},
+ starboardPod:{name:'Starboard engine',zone:'drive',crew:0,area:111,sheds:1,tears:9}
 }
 // What a trial strike can be. Force is on the scale that `hit` takes.
 export const strikes=[['Light',24],['Heavy',58],['Devastating',95]]
 export const capacity=10                 // wounds shown at once
+const plating=Object.values(sections).reduce((sum,v)=>sum+v.area,0)
 const fieldDelay=4.6,bulkheadDelay=11    // seconds before an opening is closed off
 
 // Which section a point on the hull belongs to, in the ship's own frame (bow is -z).
@@ -49,15 +52,14 @@ export class Structure{
  constructor(){this.sequence=0;this.restore()}
  restore(){
    this.hp=Object.fromEntries(Object.keys(sections).map(k=>[k,100]))
-   this.wounds=[];this.events=[];this.shed={};this.missing=0;this.t=0
+   this.wounds=[];this.events=[];this.shed={};this.spent=false;this.failing={};this.dying=0;this.pulse=0;this.missing=0;this.wounded=0;this.care=0;this.t=0
    this.aboard=Object.fromEntries(Object.entries(sections).map(([k,v])=>[k,v.crew]))
  }
  emit(kind,wound,more){this.events.push({id:++this.sequence,t:this.t,kind,wound,section:wound?.section,...more});if(this.events.length>24)this.events.shift()}
  // `force` runs from 0 (a graze) to 100 (a heavy torpedo).
  hit({p,n,force,section=sectionAt(p)}){
    if(this.shed[section])return null
-   const {sheds}=sections[section]
-   this.hp[section]=clamp(this.hp[section]-force*(sheds?.62:.5),0,100)
+   this.hp[section]=clamp(this.hp[section]-force*(sections[section].sheds?.55:.42),0,100)
    const r=clamp(.16+force*.0115,.2,1.25),through=force>=38||this.hp[section]<45&&force>14
    // A second hit in the same place opens the first hole wider.
    let w=this.wounds.find(o=>Math.hypot(...o.p.map((v,i)=>v-p[i]))<(o.r+r)*.62)
@@ -67,8 +69,24 @@ export class Structure{
      this.wounds.push(w);if(this.wounds.length>capacity)this.wounds.splice(this.wounds.indexOf([...this.wounds].sort((a,b)=>a.deep-b.deep||a.r-b.r)[0]),1)
      this.emit(through?'breach':'scorch',w)
    }
-   if(sheds&&this.hp[section]<=0)this.tear(section,w)
+   this.hurt(section,force)
+   // Nothing breaks at once. A spent section groans, blows out and burns before it lets go.
+   if(this.hp[section]<=0&&sections[section].tears&&!this.failing[section]){this.failing[section]={t:0,next:.5};this.emit('failing',w)}
    return w
+ }
+ // Blast injures people before any air is lost. Medical returns them to duty in time.
+ hurt(section,force){
+   const n=Math.min(this.aboard[section],Math.max(0,Math.floor((force-26)/24+(this.sequence*.618)%1)))
+   if(n>0){
+     // About one in four of those caught by a blast do not survive it.
+     const killed=Math.floor(n*.25+(this.sequence*.382)%1)
+     this.aboard[section]-=n;this.wounded+=n-killed;this.missing+=killed;this.emit('hurt',null,{section,n,killed})
+   }
+   return n
+ }
+ lose(section,n=1,wound=null){
+   n=Math.min(n,this.aboard[section]);if(n<=0)return 0
+   this.aboard[section]-=n;this.missing+=n;this.emit('lost',wound,{section,n});return n
  }
  // Combat and flying report a system, not a place. Each one has a home on the hull.
  strike(zone,force){
@@ -76,23 +94,70 @@ export class Structure{
    const a=u+Math.cos(k)*reach,b=v+Math.sin(k)*reach
    return this.hit({p:lifted(s,a,b),n:frame(s,a,b).n,force})
  }
- tear(section,wound){this.shed[section]=this.t+.001;this.wounds=this.wounds.filter(w=>w.section!==section);this.emit('torn',null,{section,side:sections[section].sheds,p:wound?.p})}
+ tear(section){
+   this.lose(section,this.aboard[section])
+   this.shed[section]=this.t+.001;delete this.failing[section];this.hp[section]=0
+   // Holes stay on a ring quarter that drifts off; an engine takes its own with it.
+   if(sections[section].sheds)this.wounds=this.wounds.filter(w=>w.section!==section)
+   else for(const w of this.wounds)if(w.section===section)w.sealed='gone'
+   this.emit('torn',null,{section,side:sections[section].sheds})
+ }
+ // The ship is lost: every section that can break away does so in turn over about ten seconds.
+ collapse(){
+   this.dying=.001
+   for(const [k,after] of Object.entries({starboardPod:2.6,portPod:4.2,port:5.4,starboard:7,bow:8.4}))if(!this.shed[k])this.failing[k]={t:sections[k].tears-after,next:.2}
+ }
+ noise(k){return (this.sequence*k)%1}
+ blast(section,scale=1){
+   const a=this.noise(.618),b=this.noise(.382),at=spotOn(section,a,b)
+   this.emit('blast',null,{section,p:at.p,n:at.n,scale});return at
+ }
+ unravel(dt){
+   for(const [k,f] of Object.entries(this.failing)){
+     f.t+=dt;f.next-=dt
+     if(f.next<=0){
+       // Blasts come faster as the end approaches; every third one opens another hole.
+       f.next=.35+1.5*(1-f.t/sections[k].tears);f.n=(f.n||0)+1
+       const at=this.blast(k,.7+.5*this.noise(.71));if(f.n%3===1)this.hit({...at,force:42,section:k})
+     }
+     if(f.t>=sections[k].tears)this.tear(k)
+   }
+   if(!this.dying)return
+   this.dying+=dt;this.pulse-=dt
+   if(this.pulse<=0&&this.dying<11){this.pulse=.55;this.blast(this.sequence%2?'bridge':'engineering',.9);}
+   if(this.dying>10.4&&!this.spent){this.spent=true;for(const k of ['engineering','bridge'])this.blast(k,3.2)}
+ }
  // `power` is whether the containment emitters have anything to work with.
  update(dt,power=true){
    this.t+=dt
+   this.unravel(dt)
    for(const w of this.wounds){
-     w.heat=Math.max(0,w.heat-dt*.075)
+     w.heat=Math.max(0,w.heat-dt*.045)
      if(!w.deep||w.sealed)continue
      const before=w.open;w.open+=dt
      // Whoever was in the compartment has moments. Fewer are lost each second as it empties.
-     if(this.aboard[w.section]>0&&Math.floor(before/1.3)!==Math.floor(w.open/1.3)&&w.r>.5&&w.open<4.2){this.aboard[w.section]--;this.missing++;this.emit('lost',w)}
+     if(Math.floor(before/1.3)!==Math.floor(w.open/1.3)&&w.r>.38&&w.open<4.2)this.lose(w.section,1,w)
      if(w.open>(power?fieldDelay:bulkheadDelay)){w.sealed=power?'field':'bulkhead';this.emit('sealed',w)}
+   }
+   if(this.wounded&&(this.care+=dt/22)>=1){
+     this.care=0;this.wounded--
+     const share=k=>this.aboard[k]/sections[k].crew
+     this.aboard[Object.keys(sections).filter(k=>sections[k].crew).sort((a,b)=>share(a)-share(b))[0]]++
    }
    // A field holds only while it has power.
    if(!power)for(const w of this.wounds)if(w.sealed==='field'){w.sealed='';w.open=0;this.emit('breach',w)}
  }
  get venting(){return this.wounds.filter(w=>w.deep&&!w.sealed)}
- get leak(){return this.venting.reduce((sum,w)=>sum+w.r*w.r*3.2,0)}
+ // The more holes there are, the less each one adds: doors shut between them. Sections nobody
+ // lives in are not part of the cabin, so holes there cost structure and not air.
+ get leak(){const sum=this.venting.reduce((t,w)=>t+(sections[w.section].crew?w.r*w.r*2:0),0);return sum/(1+sum*.14)}
+ get crew(){return Object.values(this.aboard).reduce((a,b)=>a+b,0)+this.wounded}
+ get integrity(){return Object.values(this.hp).reduce((a,b)=>a+b,0)/Object.keys(sections).length}
+ // Share of the hull plating that is no longer there.
+ get lost(){
+   const holes=this.wounds.reduce((sum,w)=>sum+(w.deep||w.sealed==='field'?Math.PI*w.r*w.r:0),0)
+   return (holes+Object.keys(this.shed).reduce((sum,k)=>sum+sections[k].area,0))/plating
+ }
  // Share of the engines still attached.
  get thrust(){return 1-.5*(!!this.shed.portPod+!!this.shed.starboardPod)}
  // Pressure doors shut round the damage in the sections that belong to a system.
@@ -100,6 +165,6 @@ export class Structure{
  // Plates are welded over the holes in the sections a repair team has worked on.
  patch(zone){
    for(const w of this.wounds)if(sections[w.section].zone===zone){w.deep=false;w.sealed='plate';w.r*=.82;w.heat=0}
-   for(const k in sections)if(sections[k].zone===zone&&!this.shed[k])this.hp[k]=Math.max(this.hp[k],72)
+   for(const k in sections)if(sections[k].zone===zone&&!this.shed[k]){this.hp[k]=Math.max(this.hp[k],72);delete this.failing[k]}
  }
 }

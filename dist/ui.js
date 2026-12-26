@@ -1,4 +1,6 @@
 import {sections,strikes} from './structure.js'
+import {scenarios,battleSpool} from './battle.js'
+import {battleView,drawSheet,sheet,debrief} from './tactics.js'
 import {dispatch} from './missions.js'
 import {roster} from './crew.js'
 import {advice,top,crushDepth} from './aero.js'
@@ -65,7 +67,7 @@ export function hud(s,p){
    document.body.classList.toggle('travel',!!p.trip)
    document.body.classList.toggle('surface',protectedSpace)
    last=barKey
-   $('#attack').innerHTML=icon('drill')+(s.running?(s.duel?'Disengage':'End drill'):'Combat')+key('D▶')
+   $('#attack').innerHTML=icon('drill')+(s.running?(s.duel?'Disengage':s.battle?'Battle':'End drill'):'Combat')+key('D▶')
    $('#attack').classList.toggle('active',s.running)
    const camera=btn('view',p.out?(p.ground?'Surface':p.walk?'Inside':'Bridge'):'Exterior',p.out?'bridge':'view','View')
    const sys=btn('systems','Systems','systems','Y','action')
@@ -94,7 +96,7 @@ export function hud(s,p){
    $('#voyage').innerHTML=p.trip?btn('view',p.out?'Bridge':'Exterior','view','View')+(canFly?btn('manual','Take control','nav','X'):'')+btn('skip','Finish','jump','A'):''
    $('#compass').hidden=p.walk||p.landed||s.combat||atHelm
    $('#hostile').hidden=!s.duel
-   document.body.classList.toggle('battle',s.combat)
+   document.body.classList.toggle('battle',s.combat);document.body.classList.toggle('perishing',!!s.perish&&!s.failed)
    $('#stick').hidden=(p.landed||p.docked)&&!p.walk||p.walk&&p.out||!!p.lift||!!p.stand
    document.body.classList.toggle('aboard',p.walk&&!p.out&&!p.ground)
  }
@@ -157,7 +159,7 @@ export function hud(s,p){
  $('#gate').style.setProperty('--actual',Math.min(100,s.speedNow).toFixed(1)+'%')
  const hyper=$('#hyper'),ready=!p.trip&&!p.airborne&&!s.running
  hyper.style.setProperty('--charge',(p.nav.spool*100).toFixed(1)+'%');hyper.classList.toggle('live',p.nav.charging);hyper.disabled=!ready
- text('#hyper b',p.nav.charging?'HOLD FOR JUMP':'HYPER');text('#hyper small',p.nav.charging?((1-p.nav.spool)*2.4).toFixed(1)+' s':p.sector==='Vesper'?'LYRA':'VESPER')
+ text('#hyper b',p.nav.charging?'HOLD FOR JUMP':'HYPER');text('#hyper small',p.nav.charging?((1-p.nav.spool)*(s.battle?battleSpool:2.4)).toFixed(1)+' s':p.sector==='Vesper'?'LYRA':'VESPER')
  $('#burn').classList.toggle('live',!!p.burn);$('#burn').disabled=s.heat>=85
  if(lastHeading!==s.heading){
    lastHeading=s.heading
@@ -181,6 +183,8 @@ export function hud(s,p){
  if(s.duel&&s.incoming)contact=(s.evade>=1?'EVADED':s.enemyGun.toUpperCase()+'  /  '+systems[s.incoming])+'  '+s.eta.toFixed(1)+' s'
  else if(s.duel)contact=s.enemy>0?'KESTREL  /  '+Math.ceil(s.enemy)+'%':'CONTACT LOST'
  else if(s.incoming)contact=systems[s.incoming]+' · Impact in '+s.eta.toFixed(1)+' s'
+
+ else if(s.battle)contact=s.battle.boarders?'Boarders aboard':s.battle.current?.mode==='siege'?'Siege lance charging':s.frame.venting.length?'Hull breach · '+Math.round(s.pressure)+'% pressure':''
  else if(s.combat)contact='Raider '+s.wave+'/3 · '+s.enemy+'%'+(s.locked?' · Locked':'')
  else if(s.breach)contact='Hull breach · '+Math.round(s.pressure)+'% pressure'
  else if(p.airborne&&!p.trip&&advice(p.air)[1])contact=advice(p.air)[0]
@@ -190,7 +194,7 @@ export function hud(s,p){
  text('#contact',contact);$('#contact').classList.toggle('alert',!!s.incoming||s.critical||p.airborne&&!p.trip&&advice(p.air)[1])
  let msg=s.duel&&s.incoming&&s.enemyGun!=='Lance'&&s.evade<1?'Shift thrust by '+s.evadeBy+' to evade':p.trip?p.trip.label:p.lift?'Lift · '+decks[p.lift.to]:s.t<s.until?s.message:
  atLift?'Touch a deck on the wall display':p.walk?(p.out?'Inside to resume walking':''):
- s.combat?'Hold Fire · Tap Torpedo  ·  '+Math.round(s.distance)+' m':s.hp.air<50?'Systems · Repair life support':
+ s.battle?'Hold Fire · Turn a strong shield to the attack':s.combat?'Hold Fire · Tap Torpedo  ·  '+Math.round(s.distance)+' m':s.hp.air<50?'Systems · Repair life support':
  s.auto||s.boost?[s.auto?'Auto fire':'',s.boost?'Shield boost':''].filter(Boolean).join('  /  '):''
  if(!msg&&p.pad&&!p.unlocked&&p.sound)msg='Tap the screen once to enable audio'
  if(p.ground&&!p.out)msg=s.t<s.until?s.message:'Surface  /  '+p.planet
@@ -200,6 +204,8 @@ export function hud(s,p){
  if(p.route&&!p.lift)msg=(p.route.lift?'Lift to '+decks[p.route.dest.point[3]]:p.route.dest.name||'Walking')+'  ·  '+distance(p)+' m'
  text('#event',!leg.hidden&&s.t>=s.until&&!p.airborne?'':msg)
  if(p.menu==='systems')drawConsole(s,p)
+ else drawSheet(s)
+ battleView(s,p)
 }
 export function drawMenu(s,p,keep=false){
  const menu=p.menu
@@ -224,7 +230,9 @@ export function drawMenu(s,p,keep=false){
    break
  case 'drill':
    title='Combat'
-   html=(p.walk?para('Return to the bridge chair for the Kestrel duel.'):row('attack-duel','Engage Kestrel','1 vs 1','danger')+
+   html=s.battle?para('The battle is paused.')+row('close','Return to the fight','','primary')+row('battle-end','End the battle','Damage and losses stay','danger'):h('Under attack')+para('Several ships that manoeuvre, charge heavy weapons and send boarders. Hold, drive them off, or escape: outrun them, or open the range and jump.')+
+   Object.entries(scenarios).map(([k,v])=>row('battle-'+k,v.name,v.detail,'danger')).join('')+h('Drills')+
+   (p.walk?para('Return to the bridge chair for the Kestrel duel.'):row('attack-duel','Engage Kestrel','1 vs 1','danger')+
    para('Hold Fire for beams and guided missiles. Launch a heavy torpedo after the shield drops for maximum damage. Change thrust by 40 points to evade a missile or 50 to evade a torpedo.'))+
    row('attack-ambush','Run ambush drill','3 raiders','primary')+h('Simulate a system hit')+
    Object.keys(systems).map(k=>row('attack-'+k,systems[k],{air:'Oxygen loss',guns:'Firing delay',drive:'Thrust loss',field:'Lower capacity',hull:'Hull breach'}[k])).join('')+
@@ -233,13 +241,21 @@ export function drawMenu(s,p,keep=false){
  case 'trial':{
    const f=s.frame,state=k=>f.shed[k]?'Torn away':f.wounds.some(w=>w.section===k&&w.deep&&!w.sealed)?'Venting · '+Math.round(f.hp[k])+'%':f.wounds.some(w=>w.section===k&&w.sealed==='field')?'Field holding · '+Math.round(f.hp[k])+'%':Math.round(f.hp[k])+'%'
    title='Damage trial'
-   html=para(p.live?'Interlocks are off. Every strike is real: compartments vent, people aboard can be lost and an engine can be torn away.':'Strike your own hull to test how the ship and crew cope. Shields are bypassed and the results are real until you refit.')+
+   html=sheet+para(p.live?'Interlocks are off. Every strike is real: compartments vent, people aboard can be lost and an engine can be torn away.':'Strike your own hull to test how the ship and crew cope. Shields are bypassed and the results are real until you refit.')+
    row('trial-arm',p.live?'Interlocks released':'Release interlocks',p.live?'Tap to make safe':'Required',p.live?'danger':'primary')+
    (p.live?row('trial-force','Strength',strikes[p.force][0])+row('trial-aim','Aim by hand','Tap the hull from outside','primary')+h('Strike a section')+
      Object.entries(sections).map(([k,v])=>row('trial-hit-'+k,v.name,state(k),f.shed[k]?'spent':'')).join(''):'')+
    (f.wounds.length||Object.keys(f.shed).length?h('Afterwards')+(f.missing?para(f.missing+(f.missing===1?' person has':' people have')+' been lost through the hull.'):'')+row('trial-refit','Refit the ship','Hull, systems and crew restored'):'')
    break
  }
+ case 'structure':
+   title='Structural plan'
+   html=sheet+(s.frame.missing?para(s.frame.missing+(s.frame.missing===1?' person has':' people have')+' been lost.'):'')+
+   col(row('systems','Damage control','Repair systems'),row('trial','Damage trial','Strike the hull'))+row('close','Return to duty','','primary')
+   break
+ case 'debrief':
+   [title,html]=debrief(s,{row,para,h})
+   break
  case 'systems':
    title='Systems control'
    html=consoleView(s,p,row,col)
@@ -341,12 +357,12 @@ export function drawMenu(s,p,keep=false){
    row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
    col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('restart','New voyage','Start over')
  }
- text('#caption',title);text('#category','MERIDIAN  /  '+(menu==='systems'||menu==='trial'?'DAMAGE CONTROL':'COMMAND'))
+ text('#caption',title);text('#category','MERIDIAN  /  '+(['systems','trial','structure'].includes(menu)?'DAMAGE CONTROL':menu==='debrief'?'AFTER ACTION':'COMMAND'))
  text('#hint',hint)
- $('article').classList.toggle('wide',menu==='systems')
+ $('article').classList.toggle('wide',['systems','trial','structure','debrief'].includes(menu))
  $('#close').hidden=menu==='failed'
  $('#content').innerHTML=html
- if(menu==='systems')drawConsole(s,p)
+ if(menu==='systems')drawConsole(s,p);else drawSheet(s)
  buttons=Array.from(document.querySelectorAll('#content button'))
  if(!keep){p.choice=0;$('article').scrollTop=0}
  highlight(p)

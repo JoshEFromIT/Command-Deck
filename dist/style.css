@@ -493,3 +493,34 @@ html{font-variant-numeric:tabular-nums}
 /* Aiming a damage trial from outside. */
 body.aiming #world{cursor:crosshair}
 #content button.spent{opacity:.42;pointer-events:none}
+
+/* Hull damage card and the battle panel. */
+#plan{padding:6px 7px 4px;min-height:0;background:var(--pane);backdrop-filter:var(--veil);border:1px solid var(--edge);border-radius:12px 2px 12px 2px;width:206px;pointer-events:auto}
+#plan canvas{display:block;width:100%}
+body:not(.pilot) #plan{top:calc(var(--y) + 208px)}
+.mapping #plan,.fold-readings #plan,.travel #plan{display:none}
+#battle{position:absolute;right:var(--x);top:calc(var(--y) + 62px);width:236px;padding:9px 10px 10px;background:var(--pane);backdrop-filter:var(--veil);border:1px solid var(--edge);border-top:2px solid var(--red);border-radius:2px 2px 2px 14px;font:500 13px/1.3 var(--mono);pointer-events:auto}
+#battle header{position:static;display:flex;justify-content:space-between;padding:0;margin:0 0 6px}
+#battle strong{color:#ffb394}#clock{color:var(--muted)}
+#contacts{display:grid;gap:4px}
+#contacts button{display:grid;grid-template-columns:1fr auto;gap:3px 8px;min-height:0;padding:5px 7px;text-align:left;font-size:13px;background:rgba(8,26,46,.5);border:1px solid transparent;border-radius:4px}
+#contacts button.on{border-color:var(--key);background:rgba(40,96,150,.42)}
+#contacts button.hot small{color:var(--red)}
+#contacts small{color:var(--muted);font-size:12px;text-align:right}
+#contacts i{grid-column:1/-1;height:3px;background:linear-gradient(to right,var(--tone) 0 var(--v),rgba(81,157,224,.2) var(--v) 100%)}
+#contacts i.s{--tone:#83d8f5}#contacts i.h{--tone:#f0606a}
+#threat{margin:7px 1px;min-height:17px;color:var(--led)}#threat.bad{color:#ff9d8a}
+#orders{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#orders button{min-height:34px;padding:4px 6px;font-size:13px}#order-security{grid-column:1/-1}
+#orders .urgent{background:rgba(215,70,80,.5);border-color:var(--red)}
+#sheet{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:3px 18px 3px 18px;background:rgba(4,14,27,.66)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px}.facts div{padding:8px 10px;background:rgba(81,157,224,.14);border-left:2px solid var(--key)}.facts span{display:block;font-size:12px;color:var(--muted)}.facts b{font-size:21px;font-weight:650}
+.battle #compass{display:none}
+@media(max-width:1040px),(max-height:620px){
+ #battle{top:calc(var(--y) + 50px);width:196px;padding:7px;font-size:12px}#contacts button{padding:4px 6px;font-size:12px}#contacts small{font-size:11px}
+ #orders button{min-height:32px;font-size:12px}#plan{width:158px}body:not(.pilot) #plan{top:calc(var(--y) + 160px)}
+}
+@media(max-width:680px){#battle{width:174px}#plan{width:132px}body:not(.pilot) #plan{top:calc(var(--y) + 142px)}.battle #contact{display:none}}
+@media(max-height:480px) and (min-width:590px){#battle{width:186px;top:calc(var(--y) + 44px)}#contacts button:not(.on):not(.hot){display:none}#threat{margin:4px 1px}#plan{width:128px}}
+/* While the ship is breaking up there is nothing left to operate: clear the view. */
+.perishing #hud>*{opacity:0!important;pointer-events:none!important;transition:opacity 1s}
