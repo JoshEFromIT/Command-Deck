@@ -25,7 +25,7 @@ export function conn(p,s,{sound=()=>{},store}={}){
    const a=p.air
    if(on&&!canHover(a)){say(a.v>=34?'Too fast for the lift field · Slow down':a.sub>=1?'Surface first':'Too high for the lift field',2);sound('warn');return false}
    a.hover=on;a.manual.hover=!on;p.lever=0;p.motion.target=on?0:40
-   sound(on?'field':'shift');say(on?'Hover · Stick slides her, lever sets the height':'Under way · Forty percent',2.6);return true
+   sound(on?'field':'fieldoff');say(on?'Hover · Stick slides her, lever sets the height':'Under way · Forty percent',2.6);return true
  }
  function engage(name,aim={}){
    if(p.landed){rise(p);p.touch=null}
@@ -75,9 +75,9 @@ export function conn(p,s,{sound=()=>{},store}={}){
    if(a.v>38)a.manual.hover=false
    if(!p.auto){
      if(!a.hover&&!a.manual.hover&&a.sub<.02&&a.agl<36&&a.v<15&&p.motion.target<=20&&!a.contact)hover(true)
-     else if(a.hover&&a.agl>fieldTop){a.hover=false;p.lever=0;p.motion.target=50;say('Above the lift field · Under way',2.4);sound('shift')}
+     else if(a.hover&&a.agl>fieldTop){a.hover=false;p.lever=0;p.motion.target=50;say('Above the lift field · Under way',2.4);sound('fieldoff')}
    }
-   if(was.hover&&!a.hover&&a.sub>.2){p.motion.target=0;say('Afloat · Push to dive, lift to take off',3)}
+   if(was.hover&&!a.hover&&a.sub>.2){p.motion.target=0;say('Afloat · Push to dive, hover to take off',3)}
    const m=a.vh<-.15&&(a.hover||a.gear>.5)&&!a.contact?call(was.agl,a.agl):0
    if(m){p.called={m,t:s.t};sound('call',m)}
  }

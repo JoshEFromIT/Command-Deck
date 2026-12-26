@@ -82,3 +82,8 @@ export function elevation(x,z){
 // What the ship would touch: the pad deck, the mesh, or the platform's landing ring.
 export const ground=(x,z)=>Math.hypot(x,z)<sites.pad.r?0:elevation(x,z)
 export const shallow=(x,z)=>elevation(x,z)<sea-.5
+// How much of the land around is really sea, 0 inland to 1 on the water.
+export function shoreline(x,z,far=70){
+ let wet=0;for(let i=0;i<8;i++){const a=i*Math.PI/4;if(ground(x+Math.cos(a)*far,z+Math.sin(a)*far)<sea)wet++}
+ return Math.min(1,wet/4)
+}

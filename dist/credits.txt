@@ -71,10 +71,21 @@ Metal and plastic from ambientCG (CC0 Textures), https://ambientcg.com/, CC0
 
 SOUND
 
-Explosions, falling girders, breaking glass and fire: layered from Sci-fi Sounds
-and Impact Sounds by Kenney, CC0
+Console, doors, gear, drives, weapons, impacts, weather, water, surf, crowds, the park and
+the foundry: layered by sounds.py from CC0 recordings over sound made for this project
+Sci-fi Sounds, Impact Sounds and RPG Audio by Kenney, CC0
 https://kenney.nl/assets/sci-fi-sounds
-and from FastMotion SFX by Wyzowl, CC0
+https://kenney.nl/assets/impact-sounds
+https://kenney.nl/assets/rpg-audio
+Surf, gulls, birds, water, bubbles, splashes, crowd, steam, sparks and hammers by authors on
+OpenGameArt, and generator and fire by authors on Freesound through the FSD50K dataset, CC0,
+from Game Sound Effects 0.2.6 by Anvol, which lists every author file by file
+https://www.npmjs.com/package/game-sound-effects
+https://opengameart.org/
+https://zenodo.org/records/4060432
+SFX Kit by Wyzowl, CC0, from fastmotion-sfx 0.7.0
+https://github.com/wyzowl/sfx-kit
+Explosions, falling girders, breaking glass and fire: the same Kenney and Wyzowl recordings
 Straining structure: RPG Audio by Kenney, CC0, slowed
 Klaxon and the four other alarms (deep horn, rising sweep, two-tone, gong): synthesised for this project
 Spacecraft Engine Loop 01 by Tim_Verberne, Freesound, CC0
@@ -82,8 +93,6 @@ https://freesound.org/people/Tim_Verberne/sounds/488959/
 SCI_FI_DOOR by alexo400, Freesound, CC0
 https://freesound.org/people/alexo400/sounds/543404/
 Footsteps from Impact Sounds and RPG Audio by Kenney, CC0
-https://kenney.nl/assets/impact-sounds
-https://kenney.nl/assets/rpg-audio
 These excerpts have been edited for interactive playback.
 https://creativecommons.org/publicdomain/zero/1.0/
 

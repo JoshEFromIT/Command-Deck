@@ -25,7 +25,7 @@ export function closeCity(n,s,dt,held=false){
 }
 export const words={in:['Concord Control has you · Follow the lane','Through the gate · Hold your line','Harbour basin · Berth 07 ahead','Alongside · Hold','Clamps closing','Boarding bridge out','Equalizing pressure','Docked'],
  out:['Clear of the gate','Outbound through the gate','Coming about in the basin','','Clamps open','Boarding bridge in','Sealing the airlock','']}
-const cues={in:['radio','entry','radio','thrust','couple','lift','door','ok'],out:['ok','entry','thrust','','couple','lift','door','']}
+const cues={in:['radio','shift','radio','thrust','couple','lift','door','ok'],out:['ok','shift','thrust','','couple','lift','door','']}
 // Starts a passage. `z` is where along the lane she is; a trip with a lead flies there first.
 export function setSail(p,s,type,manual=false){
  const n=p.nav.city;p.nav.charging=false;p.nav.clear=null

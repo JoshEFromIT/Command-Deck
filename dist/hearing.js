@@ -1,0 +1,49 @@
+// What the captain can hear from here: the level of every looping sound, worked out from the
+// state of the ship. Pure arithmetic, so the tests can listen without an audio device.
+//
+// Each loop gets {gain, rate, cut}. `cut` is the brightest pitch that arrives: with a hull
+// between you and the wind, only the low part of it comes through.
+import {density} from './aero.js'
+import {clamp} from './ship.js'
+import {ASHORE} from './floors.js'
+const smooth=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)}
+
+// Every level by deck: engine felt through the plates, how close the walls answer, how far away
+// the hall answers, and whatever lives there.
+const at=(engine,walls,hall=0,life={})=>({engine,walls,hall,...life})
+export const acoustics=[
+ at(.24,.12),at(.11,.07),at(.42,.16,.04),at(.13,.18),at(.32,.16,.16),at(.23,.11),                 // command to tactical
+ at(.13,.12,.05),at(.07,.12,.14,{crowd:.3,people:1}),at(.05,.05,.05,{park:.6}),at(.05,.05),at(.09,.1),at(.07,.12,.1,{crowd:.16,people:1}),at(.26,.12,.24,{works:.1}),at(.46,.12,.26),
+ at(.03,.1,.24,{crowd:.5}),at(.03,.12,.1,{crowd:.12}),at(.09,.1,.3,{works:.5}),at(.02,.14,.1,{crowd:.09}),at(.02,.1,.26,{crowd:.05}),at(.01,.03,.03,{park:.95,crowd:.12})  // the city
+]
+const silent=()=>({gain:0,rate:1,cut:9000})
+// The loops and their length in seconds; each file holds a little more than one turn.
+export const loops={hum:11,wind:9,fury:8,field:8,deep:12,shore:15,crowd:14,park:15,works:13}
+
+export function surround(s,p){
+ const out=Object.fromEntries(Object.keys(loops).map(k=>[k,silent()])),a=p.air,inside=!p.out&&!p.ground,deck=acoustics[p.deck]
+ const under=p.airborne?smooth(.45,1,a.sub):0,open=1-under
+ // The ship's own voice. Without power it stops, which is the loudest thing that can happen.
+ const dead=Math.max(clamp(p.outage||0,0,1),clamp((s.blackout||0)*1.2-.3,0,1))
+ out.hum=inside?{gain:(p.deck>=ASHORE?.12:.38)*(1-.92*dead),rate:.98+.05*s.speedNow/100-.25*dead,cut:p.walk?4200:3400}:{gain:p.ground?0:.1,rate:1,cut:700}
+ // Moving air: its pressure goes with density and the square of speed.
+ const push=p.airborne?Math.sqrt(density(a.h))*Math.abs(a.v)/60:0,cloud=p.airborne?clamp(p.murk||0,0,1):0,gale=clamp(p.gale||0,0,1)
+ const rush=Math.min(1.15,push)*(1+.35*cloud)*open
+ out.wind={gain:Math.max(rush*(inside?.42:.72),p.ground?.13:0,gale*.75),rate:.84+.3*Math.min(1.3,push)+.2*gale,cut:gale>.05?1200+4200*gale:inside?360+1000*Math.min(1,push):900+8000*Math.min(1,push)}
+ // Burning air, and the drives held above their rating.
+ const blaze=p.airborne?smooth(.06,1.5,a.plasma)*open:0
+ out.fury={gain:Math.max(blaze*(inside?.7:.95),p.burn?(inside?.2:.34):0),rate:blaze>.1?.8+.18*Math.min(1.6,a.plasma):1.25,cut:inside?520+620*blaze:2400+5600*blaze}
+ // The lift field works harder on the way up.
+ const lifting=p.airborne&&a.hover?1:0
+ out.field={gain:lifting*open*(inside?.34:.42)*(.8+.2*Math.abs(p.lever||0)),rate:1+.09*(p.lever||0)+clamp(a.vh*.015,-.08,.08),cut:inside?900:3200}
+ out.deep={gain:under*.7,rate:1-.12*clamp(a.depth/128,0,1),cut:inside?620:1800}
+ // The sea, close to it and out in the open.
+ const near=(p.coast||0)*(p.landed?1:p.airborne?smooth(46,7,a.agl):0)*open
+ out.shore={gain:near*(inside?.05:p.ground?.5:.34),rate:1,cut:inside?480:9000}
+ // Decks with a life of their own fall quiet as people leave them.
+ if(inside&&!p.lift?.car){
+   const home=p.deck<ASHORE&&s.hab?s.hab.list[p.deck]:null,people=home&&deck.people?clamp((home.people+home.civil)/45,0,1):1
+   for(const k of ['crowd','park','works'])if(deck[k])out[k]={gain:deck[k]*(k==='crowd'?people*(s.alert&&p.deck<ASHORE?.4:1):1)*(p.walk?1:.4),rate:1,cut:7500}
+ }else if(p.lift?.car)Object.assign(out.wind,{gain:.3,rate:1.1,cut:1500}),Object.assign(out.field,{gain:.24,rate:1.3,cut:1200})
+ return out
+}

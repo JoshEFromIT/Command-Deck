@@ -31,11 +31,12 @@ export const programmes={
    return {ahead:clamp(clamp(g.forth*.36,-4.5,9)/(13*near),-1,1),x:clamp(clamp(g.side*.36,-5.5,5.5)/(10*near),-1,1),rudder:clamp(wrap(a.yaw)*1.5,-1,1),
      lift:still||a.agl<4?-.5:clamp((slope(0)-g.h)*.12,-.75,.5),label:still?'Descending to the pad':'Hover'}
  }},
- // Straight up off the ground, then nose up and away until the air is gone.
+ // Straight up off the ground, then nose up and away until the air is gone. A gentle climb keeps
+ // under the 1.6 g that patients can take.
  orbit:{name:'Climb to orbit',fly(a,{gentle}={}){
-   if(a.sub>.05||a.hover&&a.agl<15)return {hover:true,lift:1,label:'Lift off'}
+   if(a.sub>.05||a.hover&&a.agl<15)return {hover:true,lift:gentle?.7:1,label:'Lift off'}
    if(a.hover)return {hover:false,gear:false,label:'Climbing'}
-   return {x:clamp(a.turn*.8,-1,1),y:-smooth(0,26,a.v)*(gentle?.5:.82),thrust:gentle?.8:1,label:a.h>470?'Leaving the air':'Climbing'}
+   return {x:clamp(a.turn*.8,-1,1),y:-smooth(0,26,a.v)*(gentle?.4:.82),thrust:gentle?.7:1,label:a.h>470?'Leaving the air':'Climbing'}
  }},
  // Off the ground to a low hover, and then the ship is the pilot's.
  lift:{name:'Lift off',fly(a){return a.agl>9?{done:true}:{hover:true,lift:clamp((13-a.agl)*.14,.3,.9),label:'Lift off'}}},

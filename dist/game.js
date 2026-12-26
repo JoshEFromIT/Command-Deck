@@ -20,7 +20,7 @@ import {conn} from './conn.js'
 import {flightDeck} from './flightdeck.js'
 import {pad as landingPad,guide as bearings} from './glide.js'
 import {fly,toggle,toll,settled,sea,orbital} from './aero.js'
-import {ground} from './world.js'
+import {ground,shoreline} from './world.js'
 import {folding} from './hud.js'
 import {wear,next} from './livery.js'
 import {navState,closeRange,steerTo,spool,sight,kilometres} from './helm.js'
@@ -228,7 +228,7 @@ function blocked(type){
 // A gas giant has no ground. A pass through the cloud tops fills the cells, and warms the core.
 function skim(){
  p.nav.range=.09;p.nav.rate=Math.max(.05,p.nav.rate);if(s.t<(p.skimmed||0)+6)return
- p.skimmed=s.t;s.cells=Math.min(120,s.cells+30);s.heat=Math.min(108,s.heat+14);s.hit=Math.max(s.hit,.35);sound('wind');s.say('Cloud tops · Shield cells '+Math.round(s.cells)+' of 120',3)
+ p.skimmed=s.t;s.cells=Math.min(120,s.cells+30);s.heat=Math.min(108,s.heat+14);s.hit=Math.max(s.hit,.35);sound('gust');s.say('Cloud tops · Shield cells '+Math.round(s.cells)+' of 120',3)
 }
 // One latch for every hyperdrive control: engage to spool up, again to stand down.
 function hyperdrive(on=!p.nav.charging){
@@ -361,9 +361,12 @@ function order(k){
 }
 const swaps={lock:'target-next',aim:'order-aim',heatshield:'order-decoy',gear:'order-arc',land:'order-security'}
 const live=new Set(['systems','trial','structure','compartments'])
+// A gamepad's triggers brake and turn in the air, so they give no orders there; the D-pad does.
+const aloft={fire:'',aim:'',deck:'hold',drill:'land'}
 function act(k){
- if(!k)return
  if(s.battle&&!p.menu&&swaps[k])k=swaps[k]
+ if(p.pad&&p.airborne&&!p.menu&&!p.walk)k=aloft[k]??k
+ if(!k)return
  if(!['fire','up','down','plus','minus','aim','yawl','yawr'].includes(k))sound('tick')
  if(k.startsWith('stop-')){visitStop(+k.slice(5));return}
  if(k==='audio'){p.sound=!p.sound;unlock();audio.volume();sound('ok');if(p.menu)drawMenu(s,p,true);return}
@@ -532,7 +535,7 @@ p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
  if(k==='nearer'||k==='farther'){zoom(k==='nearer'?.8:1.25);return}
  if(k==='gear'||p.airborne&&k==='lock'){
    if(!p.airborne)s.say(p.landed?'Gear is holding the ship':'Fly at '+p.planet+' to enter its air',2)
-   else{const down=toggle(p.air,'gear');sound('lift');s.say(down?'Landing gear down':'Landing gear up',1.8)}
+   else{const down=toggle(p.air,'gear');s.say(down?'Landing gear down':'Landing gear up',1.8)}
    return
  }
  if(k==='heatshield'||p.airborne&&k==='boost'){
@@ -933,6 +936,8 @@ function draw(dt){
  const lurch=recoil*Math.sin(s.t*36)
  const air=p.air,planet=p.airborne||p.landed
  const berth=(p.docked||portTrip(p.trip?.type))&&!p.sail&&!p.trip?.sail,moored=p.docked||portTrip(p.trip?.type)
+ // For the ears: cloud against the hull, and surf and gulls where the world is alive enough for them.
+ p.murk=cloud;p.coast=planet&&stars[p.sector].ground?.woods?shoreline(air.x,air.z):0
  const orbitalY=planet?4.71+air.h:0
  const walking=p.walk&&!outside
  const cameraY=p.seat?1.26:1.69+(p.stand?.rise||0)+(p.walk?.04:0)+(walking?.022*Math.sin(p.stride)*p.bob:0)
@@ -970,7 +975,7 @@ function draw(dt){
  scene.background=planet?fog.color:deepSpace
  // Ashore, or in a transit car, everything outside turns to the ground you stand on.
  const car=p.lift?.car?p.lift.pose:null,view=car?seen(car,seatInCar):p.walk&&!outside&&ashore(p.deck)?seen(districts[p.deck-ASHORE].site,[0,deckY,10]):null
- space.sky.visible=density<.999;space.update(s,dt);if(view)space.sky.quaternion.premultiply(view.back);cinema.update(s,p,dt,wave,density,p.nav)
+ space.sky.visible=density<.999;space.update(s,dt,1-density);if(view)space.sky.quaternion.premultiply(view.back);cinema.update(s,p,dt,wave,density,p.nav)
  space.sky.position.y=planet&&outside?air.h:0
  ship.hull.visible=outside
  ship.hull.position.set(0,orbitalY,0)
@@ -1105,18 +1110,19 @@ const surroundings={ground,get drive(){return s.hp.drive/100},assist:true}
 function atmosphere(stick,dt){
  const a=p.air,before=a.h,was=helmsman.before()
  for(const {kind,power,damage=0,sink=0,drift=0} of fly(a,stick,surroundings,dt)){
-   if(kind==='splash'||kind==='surface'){land.spray.burst(power);sound(power>.7?'boom':'wind')}
+   if(kind==='splash'||kind==='surface'){land.spray.burst(power);sound(kind);if(power>.9)sound('hit')}
    if(kind==='touch'||kind==='crash')helmsman.touch({sink,drift})
-   if(kind==='touch'){land.spray.burst(.35+power*.4,true);sound('couple')}
-   if(kind==='crash'){land.spray.burst(1.3,true);sound('boom');s.say('Hard landing · Damage control to all decks',4)}
+   if(kind==='touch'){land.spray.burst(.35+power*.4,true);sound('touch')}
+   if(kind==='crash'){land.spray.burst(1.3,true);sound('hit');sound('crash');s.say('Hard landing · Damage control to all decks',4)}
    if(damage>1){s.jolt(damage,kind);if(kind!=='crash')s.say(kind==='splash'?'Hard water entry':a.gear<.6?'Belly landing':'Heavy touchdown',2.4)}
    s.hit=Math.max(s.hit,Math.min(1,power*.5))
  }
  helmsman.after(was);toll(a,s,dt)
+ if(a.gearDown!==p.legs){p.legs=a.gearDown;if(Math.abs(a.gear-(a.gearDown?1:0))>.3)sound('gear')}
  // High cloud hides the stars, so the sky can turn to where a climb will need it.
  if(a.h<450)Object.assign(s,clearance(p.nav))
  if(before>=620&&a.h<620)sound('entry')
- for(const deck of [330,215])if((before-deck)*(a.h-deck)<0)sound('wind')
+ for(const deck of [330,215])if((before-deck)*(a.h-deck)<0)sound('gust')
  if(settled(a)&&p.motion.target===0){
    p.airborne=false;p.landed=true;const t=helmsman.arrived()
    s.say('Touchdown'+(p.onPad?' · Pad 07':'')+' · '+t.word,4);sound('ok')
@@ -1151,7 +1157,7 @@ function frame(ms){
    // the burn holds the drives above their rating for as long as the core stays cool.
    if(p.landed&&!p.walk&&(p.motion.target>0||p.lever>.1||ctrl.step>0)){openLand();p.motion.target=0;p.touchdown=null;helmsman.engage('lift');sound('thrust');s.say('Lift off',2)}
    s.compass=p.airborne||p.landed?-p.air.yaw:null
-   p.burn=!!(ctrl.burn||ctrl.aim&&!s.running)&&!p.walk&&!p.landed&&!p.docked&&!(p.airborne&&p.air.hover)&&s.heat<85;s.surge=p.burn
+   const burning=p.burn;p.burn=!!(ctrl.burn||ctrl.aim&&!s.running)&&!p.walk&&!p.landed&&!p.docked&&!(p.airborne&&p.air.hover)&&s.heat<85;s.surge=p.burn;if(p.burn&&!burning)sound('ignite')
    const goal=p.burn?130:p.motion.target
    s.speed=ease(s.speed,goal,p.missions.guided||s.running?2.24:p.burn?1.5:goal>s.speed?.95:1.45,dt)
    if(Math.abs(p.motion.target-s.speed)<.05)s.speed=p.motion.target

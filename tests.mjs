@@ -379,7 +379,7 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  const fresh=()=>{const p={harbour:'Concord',sector:'Vesper',nav:{city:cityState(),charging:false,clear:null},docked:false,sail:null,trip:null},s={bearing:.8,angle:.2,speedNow:0,t:0,said:[],hurt:0,say(x){this.said.push(x)},jolt(n){this.hurt+=n}};return {p,s}}
  const run=(p,s,stick,limit=240)=>{let t=0;const cues=[];while(p.trip&&t<limit){passage(p,s,typeof stick==='function'?stick(p.sail):stick,.05,c=>cues.push(c));t+=.05}return {t,cues}}
  {const {p,s}=fresh();setSail(p,s,'dock');const {t,cues}=run(p,s,{})
-  assert(p.docked&&!p.trip,'she docks by herself');assert(t>25&&t<75,'the run in takes '+t.toFixed(0)+' s');assert.equal(s.hurt,0);assert.equal(p.sail.x,berth[0]);assert(['radio','entry','couple','lift','door'].every(c=>cues.includes(c)))
+  assert(p.docked&&!p.trip,'she docks by herself');assert(t>25&&t<75,'the run in takes '+t.toFixed(0)+' s');assert.equal(s.hurt,0);assert.equal(p.sail.x,berth[0]);assert(['radio','shift','couple','lift','door'].every(c=>cues.includes(c)))
   assert(Math.abs(s.bearing-course)<1e-9);setSail(p,s,'undock');const out=run(p,s,{});assert(!p.docked&&!p.sail,'and leaves again');assert(out.t<60);assert(distance(p.nav.city.range)>gate.front,'clear of the gate')}
  {const {p,s}=fresh();s.bearing=course;s.angle=0;s.speedNow=100;p.nav.city.range=1;let t=0;while(!closeCity(p.nav.city,s,.05)){t+=.05;assert(t<60)}assert(t>6);setSail(p,s,'dock',true);assert(p.sail.manual&&Math.abs(p.sail.z-distance(0))<40)
   // A steady hand passes without a mark; a careless one meets the gate.
@@ -454,4 +454,38 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  assert.ok(peak>150&&peak<320,'mountains stand above the snow line and below the high cloud');assert.ok(worst<4,'mesh follows the ground near the pad: '+worst.toFixed(1))
  assert.ok(Number.isFinite(relief(-horizon,horizon)))
  console.log('Lagoon, coast, landing places and mountains passed')
+}
+{// What can be heard follows from what the ship is doing.
+ const {surround,loops}=await import('./dist/hearing.js')
+ const listen=(set={},air={})=>{const s=new Ship(),p={out:false,ground:false,walk:false,deck:0,airborne:false,landed:false,lever:0,air:Object.assign(airState(),air),...set};return surround(s,p)}
+ const space=listen({out:true}),low=listen({airborne:true,out:true},{h:60,v:60,agl:60}),high=listen({airborne:true,out:true},{h:600,v:60,agl:600}),fast=listen({airborne:true,out:true},{h:60,v:110,agl:60})
+ for(const k of ['wind','fury','field','deep','shore'])assert.equal(space[k].gain,0,'no '+k+' in space')
+ assert.ok(low.wind.gain>high.wind.gain*3,'thin air is quiet');assert.ok(fast.wind.gain>low.wind.gain,'speed is loud')
+ const outside=listen({airborne:true,out:true},{h:500,v:115,plasma:1.4,agl:500}),aboard=listen({airborne:true},{h:500,v:115,plasma:1.4,agl:500})
+ assert.ok(outside.fury.gain>.6&&aboard.fury.gain>.4&&aboard.fury.cut<outside.fury.cut/3,'the hull muffles the fire outside')
+ assert.ok(listen({airborne:true},{h:12,agl:12,hover:true}).field.gain>.2);assert.equal(listen({airborne:true},{h:12,agl:12,v:40}).field.gain,0)
+ const under=listen({airborne:true},{h:-40,sub:1,depth:36,v:20});assert.ok(under.deep.gain>.5&&under.wind.gain===0&&under.shore.gain===0,'only the sea under water')
+ const {shoreline}=await import('./dist/world.js');assert.equal(shoreline(0,0),1,'the pad stands in the lagoon');assert.equal(shoreline(places.basin.x,places.basin.z),0)
+ assert.ok(listen({landed:true,out:true,coast:1}).shore.gain>.3&&listen({landed:true,out:true,coast:0}).shore.gain===0,'surf only by the sea')
+ assert.ok(listen({walk:true,deck:1}).hum.gain>.3&&listen({walk:true,deck:1,outage:1}).hum.gain<.05,'a dark deck is silent')
+ assert.ok(listen({walk:true,deck:19}).park.gain>.5&&listen({walk:true,deck:16}).works.gain>.3)
+ for(const r of [space,low,outside,under])for(const k in loops)assert.ok(r[k].gain>=0&&r[k].gain<1.2&&r[k].rate>.5&&r[k].rate<1.8&&r[k].cut>200,k+' in range')
+ console.log('Hearing passed')
+}
+{// Every key and every gamepad button that does something is on the help page.
+ const {keys,bindings}=await import('./dist/controls.js'),{manual}=await import('./dist/manual.js')
+ const written=new Set(manual.flatMap(m=>m.rows.flatMap(r=>r[0].split(/ +/)))),pads=new Set(manual.flatMap(m=>m.rows.flatMap(r=>(r[2]||'').split(/ +/))))
+ const named={ShiftLeft:'Shift',Escape:'Esc',Comma:',',Period:'.',Equal:'=',Minus:'−',NumpadAdd:'=',NumpadSubtract:'−',Digit0:'0'}
+ const label=code=>named[code]||(code.startsWith('Arrow')?'Arrows':/^Digit/.test(code)?'1–9':code.replace('Key',''))
+ for(const code of Object.keys(keys))assert.ok(written.has(label(code)),'the help page leaves out '+code+' ('+keys[code]+')')
+ const buttons=['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS','D▲','D▼','D◀','D▶'];assert.equal(buttons.length,bindings.length)
+ for(const b of buttons)assert.ok(pads.has(b),'the help page leaves out gamepad '+b)
+ console.log('Help page covers every control')
+}
+{// Every sound the game asks for by name is in the mixer, and every recording is on disk.
+ const {readdirSync,readFileSync,existsSync}=await import('node:fs'),{effects,alarms,others}=await import('./dist/sound.js'),{loops}=await import('./dist/hearing.js')
+ const special=new Set(['alarm','hull','step','call']),at=new URL('./dist/',import.meta.url)
+ for(const f of readdirSync(at).filter(f=>f.endsWith('.js')))for(const [,a,b] of readFileSync(new URL(f,at),'utf8').matchAll(/\b(?:sound|cue)\('([\w-]+)'|\bcue:'([\w-]+)'/g))assert.ok(effects[a||b]||special.has(a||b),f+' plays an unknown sound: '+(a||b))
+ for(const take of [...Object.entries(effects).map(([k,e])=>e.take||k),...Object.values(alarms).map(a=>a[0]),...others,...Object.keys(loops),'engine'])assert.ok(existsSync(new URL('sound/'+take+'.mp3',at)),'no recording for '+take)
+ console.log('Every sound has a recording')
 }

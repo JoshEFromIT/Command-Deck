@@ -15,6 +15,7 @@ import {ashore,ASHORE} from './floors.js'
 import {districts} from './districts.js'
 import {phaseOf} from './flightdeck.js'
 import {consoleView,drawConsole} from './engineering.js'
+import {manual,topics} from './manual.js'
 const $=s=>document.querySelector(s)
 const paths={
  dock:'M5 4H19L22 9V15L19 20H5L2 15V9Z M8 8H16V16H8Z M2 12H8 M16 12H22',
@@ -102,7 +103,7 @@ export function hud(s,p){
     p.docked?btn('service','Service','systems')+btn('dock','Undock','dock'):
     p.landed?btn('ground','Explore','walk'):
     ['land','orbit'].includes(p.auto?.name)?btn(p.auto.name==='land'?'land':'climb','Take over','nav','','active')+btn('skip','Finish','jump','A'):
-    p.airborne?btn('gear',p.air.gearDown?'Gear up':'Gear down','land','X',p.air.gearDown?'active':'')+(p.air.hover?btn('yawl','Left','turnL','LT')+btn('yawr','Right','turnR','RT'):btn('heatshield',p.air.shieldUp?'Stow shield':'Heat shield','shield','D▲',p.air.shieldUp?'active':''))+(p.air.sub>=1?'':btn('hover',p.air.hover?'Fly on':'Hover','hover','D▼',p.air.hover?'active':''))+(p.air.sub>.25?'':btn('land','Autoland','nav')):
+    p.airborne?btn('gear',p.air.gearDown?'Gear up':'Gear down','land','X',p.air.gearDown?'active':'')+(p.air.hover?btn('yawl','Left','turnL','LT')+btn('yawr','Right','turnR','RT'):btn('heatshield',p.air.shieldUp?'Stow shield':'Heat shield','shield','D▲',p.air.shieldUp?'active':''))+(p.air.sub>=1?'':btn('hover',p.air.hover?'Fly on':'Hover','hover','D▼',p.air.hover?'active':''))+(p.air.sub>.25?'':btn('land','Autoland','nav','D▶')):
     btn('nav','Flight','nav','A')+btn('cruise',(stars[p.sector].giant?'Skim ':'Fly to ')+p.planet,'land')+btn('chart','Chart','nav')
    $('#throttle').hidden=p.walk||p.docked
    $('#voyage').hidden=!p.trip&&!p.lift?.car
@@ -368,28 +369,14 @@ export function drawMenu(s,p,keep=false){
       '<a target="_blank" rel="noopener" href="https://www.solarsystemscope.com/textures/">Source maps</a> · <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">License</a>')+
      h('Crew')+para('Microsoft Rocketbox Avatar Library · MIT, © 2020 Microsoft. Avatars and motion capture, adapted with ship’s uniforms.')+
      h('Materials and equipment')+para('Poly Haven · CC0. Industrial pipes, microscope, medical box, utility box, cart, tool chest and plant. Furniture by Kirill Sannikov, Ulan Cabanilla, James Ray Cock and others. Leather, linen, wool and terrazzo by Rob Tuytel, colormass, Rico Cilliers and Amal Kumar. Metal and plastic from ambientCG · CC0.')+
-     h('Audio')+para('Spacecraft Engine Loop 01 by Tim_Verberne and SCI_FI_DOOR by alexo400, Freesound · CC0. Footsteps from Impact Sounds and RPG Audio by Kenney · CC0. Edited for interactive playback.')+
+     h('Audio')+para('Spacecraft Engine Loop 01 by Tim_Verberne and SCI_FI_DOOR by alexo400, Freesound · CC0. Everything else is layered from recordings by Kenney, by authors on OpenGameArt and Freesound (collected in Game Sound Effects) and by Wyzowl (SFX Kit), all CC0, over sound made for this project.')+
      h('Type and renderer')+para('Michroma and Inter Tight · SIL Open Font License. Three.js and GLTFLoader · MIT.')+'<a href="credits.txt" target="_blank" rel="noopener">Sources and acknowledgments</a></div>'+row('pause','Back to settings','','primary')
    break
  case 'help':
    title='Controls'
-   html=para('Drag to look or orbit. Use the left stick or W A S D to steer and walk. Slide the throttle or tap a notch. Hold Burn or Shift for a short surge. Idle cuts thrust. Hold Fire for beams and guided missiles. Tap Torpedo to launch a heavy round. Four rounds per voyage. Dock at Haven to rearm. With no target you can test fire into space.')+
-   para('Walk from the chair to the doors behind you. Follow the corridor to the lift and touch its display. Deck 02 has quarters, lounge, medical and hydroponics. Deck 03 has cooling, heat purge and drive repair.')+
-   para('Gold squares on the map are stations. Approach one and use its action. Return to the bridge chair to pilot. A hot drive loses thrust above 85 °C. Boosted cooling slows shield recharge.')+
-   para('Xbox · Left stick steers, right stick looks. View changes camera. B stands, A interacts or cycles decks in the lift. LB / RB change thrust. X locks, RT fires, click the left stick for torpedoes. Y opens systems.')+
-   para('D-pad · Left toggles the map, right opens combat, up boosts shields and down toggles auto fire. Menu opens flight control and settings.')+
-   para('Keyboard · N missions, V camera, B walk, E interact, 1–9 inside lift, Q / R throttle, X lock, Space fire, Z torpedo, Y systems, T drill, M map, H flight, O dock, C cruise, J jump, G land or launch. Escape pauses.')+
-   para('Entry · Follow the planet marker, line it up and thrust to fly into the air. A shallow glide keeps the hull cool. The heat shield carries the worst of it but wears down. Pull up with thrust on to climb back to space.')+
-   para('Landing · Fly low and slow. Gear comes down by itself, or press G. Cut thrust to settle anywhere level. Add thrust to lift off. Too slow up high and the ship falls: nose down and add thrust.')+
-   para('Water · Level off low over the sea below 34% thrust and ease down. Push to dive, pull to surface. The hull is safe to about 770 m.')+
-   para('Star chart · Seven systems. Pick one, and the drive is set for the next jump toward it. Some need two. Concord keeps the harbour at Vesper. Haven has relays at Lyra and Halcyon. Skim Goliath to refill the shield cells.')+
-   para('Concord · Line up the harbour city and thrust. Past the outer mark you can fly her in by hand or press Autodock. Stay in the lane through the gate and slow down.')+
-   para('Hyperspace · Push the lever past 100% into the Hyper gate, press J or tap Hyper. The drive spools for 2.4 s. Do it again to stand down.')+
-   para('Pitch · Push forward to dive and pull back to climb. Change it under Flight pitch in settings.')+
-   para('Damage · Select a section in Systems. Repair uses a spare. Walk to the panel, isolate the fault, then fit a spare for a stronger repair. Flashing dots on the map mark damage. Go to damage, or 0, flies the outside camera to it, or walks you there on foot. Press again for the next place. Follow damage in settings does this by itself.')+
-   para('Fourteen decks. 01–06 hold the bridge, lounge, engineering, science, shuttles and tactical. 07 is operations, 08 the promenade, 09 the arboretum, 10 cabins, 11 medical and research, 12 recreation, 13 cargo, 14 the reactor.')+
-   para('Compartments · Darken, seal, evacuate or vent any deck, or jettison a section. Orders that can kill ask twice. Power you save goes to shields and engines. Find it in the pause menu, in Systems or on deck 07.')+
-   para(' Tap the floor to walk or steer with the stick. Walk through the Deck 01 airlock to board Haven.')+row('pause','Back to settings','','primary')
+   html='<div class="manual">'+manual.map(m=>'<section>'+h(m.name)+'<dl>'+m.rows.map(([key,what,pad=''])=>'<dt>'+key.split(/  | (?=[A-Z])/).map(k=>'<kbd>'+k+'</kbd>').join('')+'</dt><dd>'+what+'</dd><dd>'+pad+'</dd>').join('')+'</dl>'+(m.notes||[]).map(para).join('')+'</section>').join('')+'</div>'+
+    para('Flight pitch is '+(p.invert?'inverted: push to dive, pull to climb.':'standard: push to climb, pull to dive.')+' Change it in settings.')+
+    topics.map(([name,text])=>h(name)+para(text)).join('')+row('pause','Back to settings','','primary')
    break
  default:
    title='Command paused · v6'
@@ -400,7 +387,7 @@ export function drawMenu(s,p,keep=false){
  html=html.replaceAll('Haven',(menu==='missions'?s.home:s.port)||'Haven');title=title.replace('Haven',s.port||'Haven')
  text('#caption',title);text('#category','MERIDIAN  /  '+(['systems','trial','structure','compartments'].includes(menu)?'DAMAGE CONTROL':menu==='debrief'?'AFTER ACTION':'COMMAND'))
  text('#hint',hint)
- $('article').classList.toggle('wide',['systems','trial','structure','debrief','compartments'].includes(menu))
+ $('article').classList.toggle('wide',['systems','trial','structure','debrief','compartments','help'].includes(menu))
  $('#close').hidden=menu==='failed'
  $('#content').innerHTML=html
  if(menu==='systems')drawConsole(s,p);else if(menu==='compartments')drawWards(s,p);else drawSheet(s)

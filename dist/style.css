@@ -432,7 +432,7 @@ button.meter{padding:0;background:none;border:0;min-height:0;box-shadow:none;tex
 #hyper b,#hyper small{position:relative}#hyper b{font:600 14px/1 var(--display);letter-spacing:.14em}#hyper small{font-size:10px;letter-spacing:.08em;color:#8fb9d6}
 #hyper.live{border-color:#d7f1ff;box-shadow:0 0 18px #3fa9ee99}#hyper.live b{font-size:11px;letter-spacing:.06em;color:#fff}#hyper.live small{color:#fff}
 #hyper:disabled,#burn:disabled{opacity:.38;pointer-events:none}
-#throttle .pair{gap:4px}#idle,#burn{flex:1;min-width:0;min-height:30px;padding:2px;font-size:12px;letter-spacing:.06em}
+#throttle .pair{gap:4px}#idle,#burn{flex:1;min-width:0;min-height:30px;padding:0;font-size:12px;letter-spacing:0}
 #burn{color:var(--brass);border-color:rgba(242,186,101,.5);background:rgba(242,186,101,.1)}#burn.live{background:#c9762c;color:#fff;box-shadow:0 0 14px #ff9b3d88}
 /* Planet marker */
 .beacon{--mark:#a9dcff;position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:4px;color:var(--mark);text-align:center;text-shadow:0 1px 5px #000,0 0 12px #000;white-space:nowrap}
@@ -494,6 +494,12 @@ button.meter{padding:0;background:none;border:0;min-height:0;box-shadow:none;tex
 .fold-all #glass{display:none}
 html{font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){.face,.tab i{transition:none}.tab.urgent{animation:none!important}}
+/* Small screens: the dismiss key moves up into the title line, labels wrap, and the lever's own
+   zero does the work of Idle so Burn gets the full width. */
+@media(max-width:1040px){#throttle .pair{gap:2px}#idle,#burn{padding:0;font-size:10px;letter-spacing:0}#throttle .nameplate{letter-spacing:.04em}#glass .tab{top:-5px;right:1px;width:32px;height:28px}.tab i{width:11px;height:11px}}
+@media(max-width:710px){#glass .tab{top:-3px;right:1px;width:30px;height:26px}.tab i{width:11px;height:11px}}
+@media(max-height:480px) and (min-width:590px){#glass .tab{top:-7px;right:0;width:26px;height:24px}.tab i{width:9px;height:9px}#glass .switches button{font-size:11px;line-height:1.02;white-space:normal;padding:0 2px}}
+@media(max-width:710px),(max-height:480px){#idle{display:none}}
 #rack>.fold{left:auto;right:-34px;bottom:50%;margin:0 0 -8px;width:30px}
 @media(max-width:710px){
  #rack>.fold{left:50%;right:auto;bottom:calc(100% + 1px);width:58px;margin:0 0 0 -29px}
@@ -582,3 +588,9 @@ body:not(.pilot) #harm{top:calc(var(--y) + 208px)}
 #vector.low{color:var(--red)}
 @media(max-width:710px) and (min-height:481px){#instruments.deck{width:44vw;padding:5px}}
 @media(max-height:480px){#instruments.deck{width:178px;padding:4px 5px 2px}}
+
+/* The controls page: keys, what they do, and the same on a gamepad. */
+.manual{columns:2 370px;column-gap:34px}.manual section{break-inside:avoid}
+.manual dl{display:grid;grid-template-columns:auto 1fr auto;gap:7px 14px;margin:6px 0 10px;font-size:15px;line-height:1.3;align-items:baseline}
+.manual dt{display:flex;gap:4px;white-space:nowrap}.manual dd{margin:0}.manual dd+dd{color:var(--led);font-size:13px;text-align:right;white-space:nowrap}
+.manual kbd{font:600 13px/1 var(--mono);min-width:25px;padding:5px 6px;text-align:center;border:1px solid var(--edge);border-bottom-width:2px;border-radius:5px;background:rgba(81,157,224,.13);color:var(--iv)}

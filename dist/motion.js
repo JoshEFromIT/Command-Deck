@@ -13,8 +13,8 @@ export function motionState(p){
 export function flySpace(p,s,ctrl,dt){
  const m=p.motion,steps=Math.max(1,Math.ceil(dt*60)),step=dt/steps
  for(let i=0;i<steps;i++){
-   m.turn=ease(m.turn,(ctrl.x||0)*p.sens,3.7,step)
-   m.nod=ease(m.nod,(ctrl.y||0)*p.sens,3.55,step)
+   m.turn=ease(m.turn,(ctrl.x||0)*p.sens,2.7,step)
+   m.nod=ease(m.nod,(ctrl.y||0)*p.sens,2.6,step)
    s.bearing+=(m.turn*.74+s.speedNow*.000066)*step
    s.angle=clamp(s.angle+m.nod*step*.64,-1.4,1.4)
  }
@@ -26,7 +26,7 @@ export function viewDynamics(p,s,dt){
  const down=p.airborne&&p.trip
  const pitch=p.airborne?(down?((['climb','launch'].includes(p.trip.type)?1:-1)*.135*Math.sin(f*Math.PI)):clamp(a.pitch*.8+a.vh*.0012,-.55,.55)):p.trip?0:-m.nod*.134
  m.pitch=ease(m.pitch,p.landed&&!p.airborne?0:pitch,4.77,dt)
- m.bank=ease(m.bank,p.airborne?a.bank:p.landed||p.trip||p.docked?0:-m.turn*.44,3.4,dt)
+ m.bank=ease(m.bank,p.airborne?a.bank:p.landed||p.trip||p.docked?0:-m.turn*.6,2.7,dt)
  m.az+=loop(p.orbit-m.az)*(1-Math.exp(-dt*(jump?2.33:4.78)))
  m.el=ease(m.el,p.elev,5.1,dt)
  const travel=p.airborne?smooth5((orbitHeight-a.h)/300):p.landed?1:0

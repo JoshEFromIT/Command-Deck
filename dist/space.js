@@ -116,10 +116,16 @@ export function universe(scene){
    #include <colorspace_fragment>
   }`}));rings.rotation.set(1.36,.32,0);rings.renderOrder=-10;rings.visible=false
  const arc=world.position.clone(),studio=light.clone(),blaze=source.children.map(o=>o.material.color.clone()),tone=new T.Color()
- let drift=[]
- for(let i=0;i<450;i++)drift.push(rand()*240-120,rand()*140-70,rand()*340-170)
- const cloud=new T.BufferGeometry();cloud.setAttribute('position',new T.Float32BufferAttribute(drift,3))
- const dust=new T.Points(cloud,new T.PointsMaterial({color:0xe7faff,size:.14,transparent:true,opacity:0,depthWrite:false}));sky.add(dust)
+ // Dust, each grain drawn as long as it travels while a shutter would be open. The grains stay
+ // among the stars and the ship moves through them, so they stream from wherever the bow points
+ // and swing round in a turn. The graphics card moves them; nothing is uploaded after the start.
+ const box=190,spots=[],ends=[];for(let i=0;i<450;i++){const at=[rand()*box,rand()*box,rand()*box];spots.push(...at,...at);ends.push(0,1)}
+ const grains=new T.BufferGeometry();grains.setAttribute('position',new T.Float32BufferAttribute(spots,3));grains.setAttribute('end',new T.Float32BufferAttribute(ends,1))
+ const dust=new T.LineSegments(grains,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{past:{value:V()},blur:{value:V()},fade:{value:0}},
+  vertexShader:`attribute float end;uniform vec3 past,blur;uniform float fade;varying float f;
+  void main(){vec3 q=mod(position+past,190.)-95.;float r=length(q);f=fade*(1.-end)*smoothstep(17.,34.,r)*smoothstep(95.,58.,r);gl_Position=projectionMatrix*modelViewMatrix*vec4(q-blur*end,1.);}`,
+  fragmentShader:'varying float f;void main(){gl_FragColor=vec4(vec3(.8,.92,1.)*f,1.);}'}));dust.frustumCulled=false;sky.add(dust)
+ const flow=V(),still=new T.Quaternion()
  return {sky,world,moon,source,arc,light:studio.clone(),backdrop:new T.Color(0xb4c2dc),gas:.55,
   // Turns the sky into that of another system. Returns the direction of its planet.
   chart(name){
@@ -133,11 +139,13 @@ export function universe(scene){
    const shell=world.children[1].material.uniforms.air.value.set(...g.air);shell.multiplyScalar(1/Math.max(shell.x,shell.y,shell.z));if(name==='Vesper')shell.set(.2,.52,1.)
    world.scale.setScalar(g.size||1);rings.visible=!!g.rings;rings.material.uniforms.size.value=484*(g.size||1);world.children[1].visible=g.kind!=='giant'
    return g.dir
-  },update(s,dt){
+  },update(s,dt,open=1){
    sky.rotation.set(s.angle,s.bearing,0,'XYZ');orb.rotation.y=.86+s.t*.002;mat.uniforms.time.value=s.t
-   const a=cloud.attributes.position;dust.material.opacity=s.speedNow*.006
-   for(let i=0;i<a.count;i++){let z=a.getZ(i)+dt*s.speedNow*.72;a.setZ(i,z>170?z-340:z)}
-   a.needsUpdate=true
+   // Aft along the keel, as seen from among the stars.
+   const {past,blur,fade}=dust.material.uniforms,wrap=x=>((x%box)+box)%box
+   flow.set(0,0,1).applyQuaternion(still.copy(sky.quaternion).invert());blur.value.copy(flow).multiplyScalar(s.speedNow*.03)
+   const at=past.value.addScaledVector(flow,dt*s.speedNow*.72);at.set(wrap(at.x),wrap(at.y),wrap(at.z))
+   fade.value=Math.min(.8,s.speedNow*.0085)*open;dust.visible=fade.value>.004
  }}
 }
 import {warhead,platePoint,effects} from './ordnance.js'
