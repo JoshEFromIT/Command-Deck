@@ -108,7 +108,7 @@ function flight(k,s,p){
    if(on){const e=m.bearing-s.bearing;dot(cx+172*Math.sin(e),66,7,amber)}
    return
  }
- text(p.docked?'Alongside Haven':p.landed?'On the pad · '+p.planet:'Course for '+p.planet,28,y,24,ice)
+ text(p.docked?'Alongside '+(s.port||'Haven'):p.landed?'On the pad · '+p.planet:'Course for '+p.planet,28,y,24,ice)
  text(air?(p.air.gearDown?'Gear down':'Gear up')+' · '+(p.air.vh>=0?'▲ ':'▼ ')+Math.abs(Math.round(p.air.vh*6))+' m/s':'Pitch '+(s.pitch||0)+'°',740,y,24,pale,'right')
 }
 function engine({text,line,rect,bar,arc,dot,spark},s){

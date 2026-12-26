@@ -5,8 +5,8 @@ import {T} from './art.js'
 import {R,hoop,discs,core,sunward} from './concord.js'
 
 // Shared by every surface in the city; the scene writes them once a frame.
-export const city={toCity:{value:new T.Matrix4()},eyeCity:{value:new T.Vector3()},sunCity:{value:new T.Vector3(...sunward)},clock:{value:0},
- glow:{value:1},alarm:{value:0},air:{value:.34},
+export const city={toCity:{value:new T.Matrix4()},eyeCity:{value:new T.Vector3()},sunCity:{value:new T.Vector3(...sunward)},clock:{value:0},cabin:{value:0},sunOut:{value:new T.Vector3(...sunward)},
+ glow:{value:1.75},alarm:{value:0},air:{value:.24},
  plateAt:{value:discs.map(d=>new T.Vector4(...d.at,d.r))},plateUp:{value:discs.map(d=>new T.Vector3(...d.up))}}
 
 const common=`
@@ -37,7 +37,7 @@ vec3 throughAir(vec3 c,vec3 p){
   sky=mix(sky,vec3(.3,.05,.05)*air*2.,alarm*.35);
   return mix(c,sky,f);}`
 
-const vertexPars='varying vec3 vCity;varying vec2 vFace;varying vec4 vLook;uniform mat4 toCity;\n#ifdef TOWER\nattribute vec4 look;\n#endif\n'
+const vertexPars='varying vec3 vCity;varying vec2 vFace;flat varying vec4 vLook;uniform mat4 toCity;\n#ifdef TOWER\nattribute vec4 look;\n#endif\n'
 const place=`#include <project_vertex>
  {vec4 cw=vec4(transformed,1.);
  #ifdef USE_INSTANCING
@@ -60,7 +60,7 @@ const tower=`
  }else{
    float bay=style<.5?.82:style<1.5?.5:style<2.5?.46:1.3;vec2 cell=vFace/vec2(bay,.62),id=floor(cell),f=fract(cell),px=fwidth(cell)+.0001;
    float up=band(f.x,style<.5?.36:style<1.5?.09:style<2.5?.3:.5,px.x),across=band(f.y,style<1.5&&style>.5?.16:style<.5?.42:.24,px.y),pane=(1.-up)*(1.-across);
-   vec3 frame=style<.5?vec3(.80,.84,.88):style<1.5?vec3(.33,.45,.58):style<2.5?vec3(.86,.89,.92):vec3(.42,.47,.53);
+   vec3 frame=style<.5?mix(vec3(.62,.66,.7),vec3(.62,.56,.48),step(.7,fract(s*23.))):style<1.5?vec3(.2,.29,.4):style<2.5?vec3(.72,.76,.8):vec3(.3,.35,.41);
    vec3 tint=style<.5?vec3(.16,.27,.38):style<1.5?mix(vec3(.12,.33,.62),vec3(.2,.5,.66),fract(s*5.3)):vec3(.14,.26,.42);
    // Every tenth floor or so is a plant level: recessed, with a line of light.
    float n=8.+floor(fract(s*31.)*7.),level=mod(id.y+floor(s*9.),n),deck=step(level,.5)*(1.-smoothstep(.6,1.4,px.y));
@@ -149,13 +149,15 @@ export function civic(material,kind='works',{panel=3,rows,line,disc}={}){
  material.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,city,own)
    shader.vertexShader=vertexPars+shader.vertexShader.replace('#include <project_vertex>',place)
-   shader.fragmentShader=('varying vec3 vCity;varying vec2 vFace;varying vec4 vLook;uniform float course;uniform vec4 rows;uniform vec2 rowEnd,strip,disc;uniform vec3 stripHue;\n'+common+'\n'+shader.fragmentShader)
+   shader.fragmentShader=('varying vec3 vCity;varying vec2 vFace;flat varying vec4 vLook;uniform float course;uniform vec4 rows;uniform vec2 rowEnd,strip,disc;uniform vec3 stripHue;\n'+common+'\nuniform float cabin;uniform vec3 sunOut;\n'+shader.fragmentShader)
     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nfloat metalnessFactor=metalness;')
     .replace('#include <metalnessmap_fragment>',kinds[kind]+'\nroughnessFactor=rough;metalnessFactor=metal;')
     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=lamp*glow*mix(vec3(1.),vec3(1.,.35,.28),alarm);\nfloat sunHere=daylight(vCity);')
     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );directLight.color*=sunHere*mix(1.,ao,.5);'))
-    .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=ao;reflectedLight.indirectSpecular*=ao;')
-    .replace('#include <opaque_fragment>','#include <opaque_fragment>\ngl_FragColor.rgb=throughAir(gl_FragColor.rgb,vCity);')
+    .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=ao*.62;reflectedLight.indirectSpecular*=ao*.8;')
+    .replace('#include <opaque_fragment>',`// Through a window the lamps of the cabin must not reach the city, so it lights itself.
+     if(cabin>.5){float k=max(dot(normal,normalize((viewMatrix*vec4(sunOut,0.)).xyz)),0.);outgoingLight=diffuseColor.rgb*(1.-.35*metalnessFactor)*(vec3(1.,.96,.9)*k*sunHere*mix(1.,ao,.5)*.86+vec3(.21,.25,.32)*ao)+totalEmissiveRadiance;}
+     #include <opaque_fragment>`+'\ngl_FragColor.rgb=throughAir(gl_FragColor.rgb,vCity);')
  }
  return material
 }
@@ -172,7 +174,7 @@ export const canopy=side=>film(`uniform float ripple;
    float a=atan(p.y,p.x)/6.28318,b=acos(clamp(p.z,-1.,1.))/3.14159,near=sin(b*3.14159);vec2 q=vec2(a*48.,b*30.),px=fwidth(q);if(px.x>4.)px.x=.02;
    vec2 d=min(fract(q),1.-fract(q));float bar=max((1.-smoothstep(.012,.012+px.x,d.x))*clamp(.03/px.x,0.,1.)*smoothstep(.1,.3,near),(1.-smoothstep(.012,.012+px.y,d.y))*clamp(.03/px.y,0.,1.));
    vec2 g=q*4.,gx=px*4.;vec2 dd=min(fract(g),1.-fract(g));bar+=.35*max((1.-smoothstep(.02,.02+gx.x,dd.x))*clamp(.05/gx.x,0.,1.),(1.-smoothstep(.02,.02+gx.y,dd.y))*clamp(.05/gx.y,0.,1.))*smoothstep(.3,.6,near);
-   vec3 view=normalize(at-eyeCity),r=reflect(view,p*${side===T.BackSide?'-1.':'1.'});float s=max(dot(r,sunCity),0.),spec=pow(s,900.)*9.+pow(s,60.)*.28;
+   vec3 view=normalize(at-eyeCity),r=reflect(view,p*${side===T.BackSide?'-1.':'1.'});float s=max(dot(r,sunCity),0.),spec=pow(s,2600.)*2.2+pow(s,60.)*.12;
    float veil=pow(cnoise(vec2(a*22.+clock*.02,b*26.-clock*.03))*cnoise(vec2(a*51.-clock*.05,b*47.)),1.6);
    float wave=exp(-pow((acos(clamp(p.z,-1.,1.))-ripple*.55)*14.,2.))*exp(-ripple*1.4)*step(.001,ripple);
    vec3 c=vec3(.2,.46,.9)*rim*${side===T.BackSide?'.42':'.95'}+vec3(.6,.78,1.)*bar*(.05+.3*rim)+vec3(1.,.95,.86)*spec+vec3(.2,.55,1.)*(veil*.1*(.4+rim*3.)+wave*.7);
@@ -187,7 +189,7 @@ export const curtain=()=>film(`uniform float hull;uniform vec2 where;
    float flow=cnoise(at.xy*.16+vec2(0.,-clock*.7))*.6+cnoise(at.xy*.5+vec2(clock*.4,-clock*1.3))*.4,lines=pow(.5+.5*sin(at.y*2.2+flow*7.-clock*2.),6.);
    float touch=hull*(exp(-abs(d-10.5)*.42)*1.6+.5*pow(.5+.5*sin(d*1.5-clock*9.),5.)*exp(-max(d-9.,0.)*.12));
    vec3 c=vec3(.12,.42,1.)*(.05+.13*flow+.08*lines+edge*.75)+vec3(.55,.85,1.)*(touch*.55+pow(edge,6.)*.8);
-   c=mix(c,vec3(1.,.16,.1)*(edge+.2*lines),alarm*.7);gl_FragColor=vec4(c,.05+edge*.16);
+   c*=.5;c=mix(c,vec3(1.,.16,.1)*(edge+.2*lines),alarm*.7);gl_FragColor=vec4(c,.03+edge*.08);
    #include <colorspace_fragment>
  }`,{hull:{value:0},where:{value:new T.Vector2()}},{side:T.DoubleSide,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor})
 // Transit tubes: clear walls, a lit rail and pulses that run along it.

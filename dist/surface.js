@@ -20,25 +20,29 @@ function groundMaterial(shared){
  m.onBeforeCompile=s=>{
    Object.assign(s.uniforms,shared)
    s.vertexShader='varying vec3 vLand;varying vec3 vUp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLand=position;vUp=normal;')
-   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform float cold,time;\n${noise}\n`+s.fragmentShader
+   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform float cold,time,frost,molten;uniform vec3 soilA,soilB,rockA,rockB;\n${noise}\n`+s.fragmentShader
      .replace('#include <color_fragment>',`#include <color_fragment>
        vec2 g=vLand.xz;float range=length(vViewPosition),near=1.-smoothstep(60.,420.,range),middle=1.-smoothstep(300.,1500.,range);
        float large=fbm2(g*.013),mid=mix(.5,fbm2(g*.11),middle),small=mix(.5,fbm2(g*1.3),near),cut=crag(g*.034+large*1.4);
        float flat0=smoothstep(.72,.93,vUp.y+(mid-.5)*.22),y=vLand.y;
        float strata=value2(vec2(y*.23+large*5.,large*6.));
-       vec3 rock=mix(vec3(.055,.057,.064),vec3(.19,.165,.145),strata*.5+cut*.6);
-       vec3 soil=mix(vec3(.21,.165,.115),vec3(.085,.115,.062),smoothstep(.4,.6,large+(mid-.5)*.5));
-       soil=mix(soil,vec3(.4,.35,.27),1.-smoothstep(1.,9.,y+mid*6.));
-       vec3 frost=vec3(.6,.67,.75);
+       vec3 rock=mix(rockA,rockB,strata*.5+cut*.6);
+       vec3 soil=mix(soilA,soilB,smoothstep(.4,.6,large+(mid-.5)*.5));
+       soil=mix(soil,mix(vec3(.4,.35,.27),soilA*1.9,.5),1.-smoothstep(1.,9.,y+mid*6.));
+       vec3 rime=vec3(.6,.67,.75);
        vec3 c=mix(rock,soil,flat0);
-       float line=mix(142.,8.,cold)+(large-.5)*90.;
-       c=mix(c,frost,smoothstep(line,line+18.,y+(mid-.5)*34.+cut*16.)*smoothstep(.5,.76,vUp.y+(small-.5)*.2+(cut-.4)*.35));
+       float line=frost+(large-.5)*90.;
+       c=mix(c,rime,smoothstep(line,line+18.,y+(mid-.5)*34.+cut*16.)*smoothstep(.5,.76,vUp.y+(small-.5)*.2+(cut-.4)*.35));
        c*=(.5+.9*mix(mid,small,.5*near))*(.68+.62*cut);
        // Below the surface: silt, and sunlight focused by the waves overhead.
        float deep=clamp((${sea.toFixed(2)}-y)/90.,0.,1.),wet=smoothstep(${(sea+1.4).toFixed(2)},${(sea-.6).toFixed(2)},y);
        c=mix(c,mix(vec3(.4,.41,.36),vec3(.16,.2,.22),deep)*(.7+.6*small),wet*.86);
-       c+=wet*vec3(.32,.5,.5)*caustic(g*.32,time)*exp(-deep*3.2)*near;
-       diffuseColor.rgb=c;`)
+       c+=wet*vec3(.32,.5,.5)*(1.-molten)*caustic(g*.32,time)*exp(-deep*3.2)*near;
+       diffuseColor.rgb=c;
+       // Young lava in the low ground, brightest in its cracks.
+       float vein=pow(1.-abs(fbm2(g*.021+large)*2.-1.),20.)+.5*pow(1.-abs(value2(g*.19+mid*2.)*2.-1.),9.)*smoothstep(.52,.72,large);lava=molten*vein*smoothstep(52.,2.,y)*(.75+.25*sin(time*.7+large*30.));`)
+     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=mix(vec3(1.,.12,.02),vec3(1.,.55,.16),clamp(lava,0.,1.))*lava*2.4;')
+     .replace('void main() {','float lava=0.;\nvoid main() {')
      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
        {float e=.35,h0=fbm2(g*.42),hx=fbm2((g+vec2(e,0.))*.42),hz=fbm2((g+vec2(0.,e))*.42);
         vec3 slope=vec3(h0-hx,0.,h0-hz)*2.6*(1.-smoothstep(140.,900.,range))*mix(1.6,.7,flat0);
@@ -64,7 +68,7 @@ function seaMesh(parent,shared){
  const m=mesh(parent,g,new T.ShaderMaterial({uniforms:shared,transparent:true,side:T.DoubleSide,
    vertexShader:`attribute float depth;varying vec3 world;varying vec2 at;varying float under;
    void main(){at=position.xz;under=depth;vec4 p=modelMatrix*vec4(position,1.);world=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
-   fragmentShader:`varying vec3 world;varying vec2 at;varying float under;uniform float time,fade,hazeDensity,cold;uniform vec3 haze;${noise}
+   fragmentShader:`varying vec3 world;varying vec2 at;varying float under;uniform float time,fade,hazeDensity,cold,molten;uniform vec3 haze,high,shoal,abyss;${noise}
    // Long swell everywhere, chop only where it is large enough on screen to resolve.
    float swell(vec2 p,float t,float f){return .34*value2(p*.031+vec2(t*.05,t*.03))+mix(.12,.32,f)*value2(p*.09+vec2(t*.12,t*.05))+f*(.2*value2(p*.31-vec2(t*.19,-t*.11))+.1*value2(p*.9+vec2(-t*.35,t*.4))+.045*value2(p*2.7+t*.6));}
    void main(){
@@ -80,10 +84,10 @@ function seaMesh(parent,shared){
     }
     float fresnel=.03+.97*pow(1.-max(0.,dot(n,view)),5.);
     vec3 r=reflect(-view,n);r.y=abs(r.y);
-    vec3 sky=mix(vec3(.68,.8,.9),vec3(.12,.32,.62),pow(r.y,.55));
+    vec3 sky=mix(mix(vec3(.68,.8,.9),haze,.4),high*1.35,pow(r.y,.55));
     float body=1.-exp(-max(0.,under)*.055);
-    vec3 water=mix(mix(vec3(.12,.42,.46),vec3(.3,.56,.62),cold*.5),vec3(.008,.055,.105),body)*(.86+.3*h);
-    vec3 c=mix(water,sky,fresnel);
+    vec3 water=mix(shoal,abyss,body)*(.86+.3*h);
+    vec3 c=mix(water,mix(sky,haze,.35*molten),fresnel);c+=molten*vec3(1.,.2,.04)*(.12+.5*pow(value2(at*.05+time*.05),4.))*(1.-fresnel);
     c+=vec3(1.,.93,.8)*(pow(max(0.,dot(r,sun)),420.)*3.+pow(max(0.,dot(r,sun)),46.)*.16);
     float surf=1.-smoothstep(.2,3.4,under+(value2(at*.35+time*.2)-.5)*2.6);
     float caps=smoothstep(.69,.82,h)*fine*smoothstep(12.,40.,under)*.5;
@@ -150,14 +154,14 @@ function spray(parent){
 
 export function landscape(parent){
  const land=group(parent),seed=rng(4703)
- const shared={time:{value:0},fade:{value:0},cold:{value:0},haze:{value:new T.Color(0xc4d6e4).convertLinearToSRGB()},hazeDensity:{value:.0012}}
+ const shared={time:{value:0},fade:{value:0},cold:{value:0},soilA:{value:V(.21,.165,.115)},soilB:{value:V(.085,.115,.062)},rockA:{value:V(.055,.057,.064)},rockB:{value:V(.19,.165,.145)},frost:{value:142},shoal:{value:V(.12,.42,.46)},abyss:{value:V(.008,.055,.105)},molten:{value:0},high:{value:V(.055,.19,.46)},haze:{value:new T.Color(0xc4d6e4).convertLinearToSRGB()},hazeDensity:{value:.0012}}
  const sky=mesh(land,new T.SphereGeometry(2350,44,32),new T.ShaderMaterial({
-   side:T.BackSide,depthWrite:false,transparent:true,uniforms:{air:{value:1},fade:{value:1},cold:shared.cold,haze:shared.haze},
+   side:T.BackSide,depthWrite:false,transparent:true,uniforms:{air:{value:1},fade:{value:1},high:shared.high,haze:shared.haze},
    vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   fragmentShader:`varying vec3 dir;uniform float air,fade,cold;uniform vec3 haze;${noise}void main(){
+   fragmentShader:`varying vec3 dir;uniform float air,fade;uniform vec3 haze,high;${noise}void main(){
    vec3 d=normalize(dir),sun=normalize(vec3(.67,.42,.48));float y=max(0.,d.y),s=max(dot(d,sun),0.);
    // Blue deepens with height above the horizon and thins to black with altitude.
-   vec3 zenith=mix(vec3(.004,.01,.035),mix(vec3(.055,.19,.46),vec3(.1,.27,.5),cold),air);
+   vec3 zenith=mix(vec3(.004,.01,.035),high,air);
    float veil=exp(-y*mix(9.,3.4,air));
    vec3 c=mix(zenith,haze,veil);
    c=mix(c,vec3(1.,.84,.66),veil*pow(s,5.)*.5*air);
@@ -240,10 +244,9 @@ export function landscape(parent){
    shared.time.value=time;shared.fade.value=value
    // These shaders mix in display space, so hand them the haze as it looks on screen.
    if(fog){shared.haze.value.copy(fog.color).convertLinearToSRGB();shared.hazeDensity.value=fog.density}
- },setBiome(cold){
-   shared.cold.value=cold?1:0
-   moon.position.x=cold?195:-228;moon.position.y=cold?141:115
-   moon.scale.setScalar(cold?73:41)
-   moon.material.color.set(cold?0xe4f5ff:0xffdaab)
+ },setBiome({cold,zenith,soil,rock,frost,sea,moon:[x,y,size,tint],glow=0}){
+   shared.cold.value=cold;shared.frost.value=frost;shared.high.value.set(...zenith);shared.molten.value=glow
+   shared.soilA.value.set(...soil[0]);shared.soilB.value.set(...soil[1]);shared.rockA.value.set(...rock[0]);shared.rockB.value.set(...rock[1]);shared.shoal.value.set(...sea[0]);shared.abyss.value.set(...sea[1])
+   moon.position.x=x;moon.position.y=y;moon.scale.setScalar(size);moon.material.color.set(tint)
  }}
 }

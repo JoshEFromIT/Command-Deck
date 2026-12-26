@@ -24,7 +24,7 @@ export function readings(s,p){
  if(page==='air')return ['ATMOSPHERIC FLIGHT',p.planet.toUpperCase(),[
    ['Altitude',p.landed?'Grounded':altitude(a.h),Math.min(1,a.h/900),ice],['Airspeed',speedLabel(a.v||0),Math.min(1,(a.v||0)/118),ice],['Hull temperature',Math.round(20+(a.heat||0)*1180)+' °C',Math.min(1,a.heat||0),a.heat>.6?red:amber],['Heat shield',Math.round((a.shield??1)*(a.shield>1?1:100))+'%',Math.min(1,a.shield>1?a.shield/100:a.shield??1),ice],['Landing gear',a.gearDown?'Down':'Up',null,ice]]]
  if(page==='jump')return ['HYPERDRIVE',p.trip?'IN TRANSIT':'FIELD SPOOLING',[
-   ['Field strength',Math.round((p.trip?1:p.nav.spool)*100)+'%',p.trip?1:p.nav.spool,ice],['Origin',p.sector,null,ice],['Destination',p.sector==='Lyra'?'Vesper':'Lyra',null,amber],['Core temperature',Math.round(s.heat)+' °C',s.heat/115,s.heat>84?red:amber],['Drive integrity',Math.ceil(s.hp.drive)+'%',s.hp.drive/100,ice]]]
+   ['Field strength',Math.round((p.trip?1:p.nav.spool)*100)+'%',p.trip?1:p.nav.spool,ice],['Origin',p.sector,null,ice],['Destination',p.dest,null,amber],['Core temperature',Math.round(s.heat)+' °C',s.heat/115,s.heat>84?red:amber],['Drive integrity',Math.ceil(s.hp.drive)+'%',s.hp.drive/100,ice]]]
  return [page==='damage'?'DAMAGE CONTROL':'NAVIGATION',(p.docked?'HAVEN':p.planet).toUpperCase(),[
    ['Range',p.docked?'Alongside':kilometres(p.nav.range).toLocaleString('en-US')+' km',p.docked?0:p.nav.range,ice],['Closing',Math.round(Math.max(0,-(p.nav.rate||0))*3880)+' km/s',Math.min(1,-(p.nav.rate||0)*8),ice],['Thrust',Math.round(s.speedNow)+'%',s.speedNow/100,ice],['Core temperature',Math.round(s.heat)+' °C',s.heat/115,s.heat>84?red:amber],['Cabin oxygen',Math.floor(s.o2)+'%',s.o2/100,s.o2<60?red:ice]]]
 }

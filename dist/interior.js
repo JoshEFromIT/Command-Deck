@@ -345,7 +345,7 @@ export function interior(scene,screens){
  }
  ground(pier,26,35,16,18)
  wall(pier,34,35,18,-PI/2,true)
- gate(0,pier,18,35,PI/2,'HAVEN    /    07')
+ gate(0,pier,18,35,PI/2,'BERTH    /    07')
  doors.at(-1).berth=true;doors.at(-1).station=true
  for(let i=0;i<3;i++){
    ring(pier,[silver,ink,ice][i],26,4.29,35,6.63-i*.27,.194-i*.067)
@@ -354,7 +354,7 @@ export function interior(scene,screens){
  rounded(pier,rim,31.25,.62,35,1.5,1.15,4.5,.23)
  rounded(pier,walnut,31.25,1.21,35,1.66,.16,4.64,.07)
  instrument(pier,31.38,35,-PI/2,2.55,screen)
- sign(pier,'HAVEN     /     SHIP SERVICES',31.43,3.37,35,4.53,.53,-PI/2)
+ sign(pier,'HARBOUR     /     SHIP SERVICES',31.43,3.37,35,4.53,.53,-PI/2)
  block(0,31.25,35,1.7,4.66)
  for(let z of [30.56,39.44])instrument(pier,18.29,z,PI/2,3.17,screen)
  for(let i=0;i<4;i++)box(pier,ice,5.6+3*i,.045,35,.39,.023,.105)

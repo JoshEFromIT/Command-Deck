@@ -3,12 +3,16 @@ import {clamp} from './ship.js'
 import {smooth,entryTrip,portTrip,dockingState} from './harbor.js'
 import {smooth5,orbitHeight,skyState} from './motion.js'
 import {hardpoints} from './hullform.js'
+import {berth,gate} from './concord.js'
+import {room,limit} from './docking.js'
+import {distance} from './harbourmaster.js'
+import {planetOf,lightYears} from './stars.js'
 import {aimAt,steerTo} from './helm.js'
 import {entrySpeed,altitude,speedLabel,liftOff,metres} from './aero.js'
 export function startApproach(p,type){
   // Descents from orbit open with a burn toward the planet, in proportion to its range.
   const range=p.nav?.range??1,lead=type==='land'||type==='cruise'?2.5+6*range:0
-  const duration=lead+{jump:6.9,land:34,cruise:0,launch:22,climb:16,return:18,dock:13,undock:9}[type]
+  const duration=lead+{jump:5.6+.2*(p.dest?lightYears(p.sector,p.dest):6.5),land:34,cruise:0,launch:22,climb:16,return:18,dock:13,undock:9}[type]
   p.trip={type,duration,lead,range,t:0,fraction:0,start:{...p.air},label:'',phase:-1}
   if(entryTrip(type)&&!lead)p.airborne=true
 }
@@ -58,10 +62,10 @@ export function advance(p,s,dt,sound){
  if(t.type==='jump'){
    if(f>=.5&&!t.switched){
      t.switched=true
-     p.sector=p.sector==='Vesper'?'Lyra':'Vesper';p.planet=p.sector==='Vesper'?'Caldera':'Selene'
+     t.from=p.sector;p.sector=p.dest;p.planet=planetOf(p.sector)
    }
    if(f<.05)step(0,'Drive field stable')
-   else if(f<.78)step(1,'Hyperspace   /   '+(t.switched?p.sector:p.sector==='Lyra'?'Vesper':'Lyra'),'jumpIn')
+   else if(f<.78)step(1,'Hyperspace   /   '+p.dest,'jumpIn')
    else step(2,'Decelerating   /   '+p.sector,'jumpOut')
  }else if(portTrip(t.type)){
    const near=t.type==='dock'?f:1-f
@@ -128,9 +132,15 @@ export function advance(p,s,dt,sound){
  }
  sound(p.landed?'couple':'ok')
 }
+function sailInfo(p,s){
+ const d=p.sail,name='CONCORD   /   BERTH 07';if(!d)return [name,(distance(p.nav.city.range)*.006).toFixed(1)+' km','Running in']
+ const left=d.z-berth[2],to=d.way==='in'?left:gate.front+190-d.z
+ return [name+(d.stage<2?'   /   LANE '+(room(d.z)>90?'WIDE':'±'+Math.round(room(d.z)*6)+' m'):''),d.stage>2&&d.way==='in'?['CLAMPS','BRIDGE','PRESSURE'][Math.max(0,d.stage-4)]:to*6>1500?(to*.006).toFixed(1)+' km':Math.round(Math.max(0,to)*6)+' m',d.stage>2&&d.way==='in'?Math.round([d.clamp,d.bridge,d.seal][Math.max(0,d.stage-4)]*100)+'%':Math.round(Math.abs(d.v)*6)+' m/s'+(d.manual&&d.v>limit(d.z)*1.1?'  ·  SLOW DOWN':'')+(d.manual&&d.off>room(d.z)*.6&&d.z<900?'  ·  OFF CENTRE':'')]
+}
 export function flightInfo(p,s){
  let t=p.trip
  if(t&&portTrip(t.type)){
+    if(t.sail)return sailInfo(p,s)
     const {gap}=dockingState(p)
     return ['HAVEN   /   BERTH 07',gap<.01?'SEALED':(gap*6).toFixed(1)+' m',Math.ceil(t.duration-t.t)+' s']
  }

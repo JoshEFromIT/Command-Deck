@@ -1,6 +1,7 @@
 import {clamp} from './ship.js'
 import {sites,ground} from './world.js'
 import {keel} from './aero.js'
+import {nextHop} from './stars.js'
 // Each transfer is committed at the named berth, landing site or rendezvous.
 // A reload resumes the last completed transfer. No flight inputs are replayed.
 const port='Haven',west='Vesper',east='Lyra'
@@ -47,7 +48,20 @@ export const contracts=[
  {title:'Thetis',type:'DEEP DIVE',brief:'Thetis Habitat sits on the sea bed at 600 m with failing air. Load five cells at Haven, land on the water, flood the ballast tanks and take them down. The hull is rated to 770 m. Bring the night shift home.',legs:[
    transfer(west,port,'Load air cells',5),
    flight(west,'thetis','dive','Transfer air cells',-5,4),
-   transfer(west,port,'Disembark night shift',0,-4)]}
+   transfer(west,port,'Disembark night shift',0,-4)]},
+ // Out along the chart: each of these needs a course plotted through other systems.
+ {title:'Reef clinic',type:'SUPPLY',brief:'The reef settlements on Thalassa are out of antivirals. Load four cold cases at Haven, jump to Halcyon and set down on the water beside the platform.',legs:[
+   transfer(west,port,'Load cold cases',4),
+   flight('Halcyon','brine','float','Hand over the cases',-4)]},
+ {title:'Ember watch',type:'SURVEY',brief:'Brannoc is splitting along its eastern ridge. Carry three seismographs to Cinder and land them on the ridge. The star there flares: raise the shields when the warning comes.',legs:[
+   transfer(west,port,'Load seismographs',3),
+   flight('Cinder','ridge','land','Set the seismographs',-3)]},
+ {title:'Long silence',type:'RESCUE',brief:'The freighter Lantern stopped answering nine days ago in the veil at Morrow. Find her, take off six crew and bring them home. The gas slows your shields.',legs:[
+   transfer('Morrow','Lantern','Take off the crew',0,6,820,118),
+   transfer(west,port,'Disembark crew',0,-6)]},
+ {title:'Safe conduct',type:'EVACUATION',brief:'Eight families of salvage workers want to leave Teth, and the raiders at Harrow would rather they stayed. Take them off the pad and carry them to Thalassa.',legs:[
+   transfer('Harrow','Teth','Board the families',0,8),
+   transfer('Halcyon','Thalassa','Disembark families',0,-8)]}
 ]
 for(const c of contracts)for(const l of c.legs)if(l.goal){l.site=sites[l.at];l.name=l.site?.name||'Wren'}else l.name=l.at
 const key='meridian.relief.v1'
@@ -109,7 +123,7 @@ export class Missions{
    if(s.running)return step('drill','End combat')
    if(p.walk)return step('wait','Return to helm','Deck 01')
    if(this.working)return step('wait',l.dist?'Retrieving':'Transferring',Math.floor(100*this.ratio)+'%')
-   if(p.docked&&(p.sector!==l.sector||l.at!==port))return step('undock','Undock','Haven')
+   if(p.docked&&(p.sector!==l.sector||l.at!==port))return step('undock','Undock',s.port||'Haven')
    if(l.goal&&p.sector===l.sector){
      const goal=goals[l.goal],there=goal.done(p,l,this)
      if(there)return step('transfer',l.action)
@@ -121,8 +135,8 @@ export class Missions{
    if(p.landed&&p.onPad===false)return step('liftoff','Lift off','Add thrust')
    if(p.landed&&(p.sector!==l.sector||l.at!==p.planet))return step('launch','Launch',p.planet)
    if(p.airborne)return p.sector===l.sector&&l.at===p.planet?step('return','Land'):step('climb','Climb to orbit',p.planet)
-   if(p.sector!==l.sector)return step('jump','Jump to '+l.sector,l.at)
-   if(l.at===port&&!p.docked)return step('dock','Dock at Haven','Berth 07')
+   if(p.sector!==l.sector)return step('jump','Jump to '+(nextHop(p.sector,l.sector)||l.sector),l.sector===nextHop(p.sector,l.sector)?l.at:'For '+l.sector)
+   if(l.at===port&&!p.docked)return step('dock','Dock at '+(s.port||'Haven'),'Berth 07')
    if(l.at===p.planet&&!p.landed)return step('land','Land on '+l.at,'Pad 07')
    if(l.dist){
      const range=Math.ceil(this.distance)+' m'

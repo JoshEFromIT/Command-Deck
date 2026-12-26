@@ -372,3 +372,30 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  s=new Ship();tick(1);s.jettison('starboard');s.jettison('starboard');tick(1);assert(s.frame.missing>30&&s.hab.dead>5,'and a full one does');assert(s.log.length)
  console.log('Eight larger decks, residents, compartment orders and jettison passed')
 }
+{
+ // Concord: the lane, the gate, the berth, and hands on or off all the way in.
+ const {cityState,closeCity,setSail,passage,breakOff,distance,course,harbour}=await import('./dist/harbourmaster.js')
+ const {berth,gate}=await import('./dist/concord.js'),{room}=await import('./dist/docking.js')
+ const fresh=()=>{const p={harbour:'Concord',sector:'Vesper',nav:{city:cityState(),charging:false,clear:null},docked:false,sail:null,trip:null},s={bearing:.8,angle:.2,speedNow:0,t:0,said:[],hurt:0,say(x){this.said.push(x)},jolt(n){this.hurt+=n}};return {p,s}}
+ const run=(p,s,stick,limit=240)=>{let t=0;const cues=[];while(p.trip&&t<limit){passage(p,s,typeof stick==='function'?stick(p.sail):stick,.05,c=>cues.push(c));t+=.05}return {t,cues}}
+ {const {p,s}=fresh();setSail(p,s,'dock');const {t,cues}=run(p,s,{})
+  assert(p.docked&&!p.trip,'she docks by herself');assert(t>25&&t<75,'the run in takes '+t.toFixed(0)+' s');assert.equal(s.hurt,0);assert.equal(p.sail.x,berth[0]);assert(['radio','entry','couple','lift','door'].every(c=>cues.includes(c)))
+  assert(Math.abs(s.bearing-course)<1e-9);setSail(p,s,'undock');const out=run(p,s,{});assert(!p.docked&&!p.sail,'and leaves again');assert(out.t<60);assert(distance(p.nav.city.range)>gate.front,'clear of the gate')}
+ {const {p,s}=fresh();s.bearing=course;s.angle=0;s.speedNow=100;p.nav.city.range=1;let t=0;while(!closeCity(p.nav.city,s,.05)){t+=.05;assert(t<60)}assert(t>6);setSail(p,s,'dock',true);assert(p.sail.manual&&Math.abs(p.sail.z-distance(0))<40)
+  // A steady hand passes without a mark; a careless one meets the gate.
+  const steady=run(p,s,d=>({throttle:.5,x:0,y:0}));assert(p.docked);assert.equal(s.hurt,0)}
+ {const {p,s}=fresh();s.bearing=course;p.nav.city.range=0;setSail(p,s,'dock',true);run(p,s,d=>({throttle:1,x:d.z>600?.5:0,y:0}));assert(s.hurt>0,'the gate scrapes a ship that is off the lane');assert(p.docked)}
+ {const {p,s}=fresh();s.bearing=course;p.nav.city.range=0;setSail(p,s,'dock',true);for(let i=0;i<40;i++)passage(p,s,{throttle:.6},.05,()=>{});assert(breakOff(p,s)&&!p.trip);assert(p.nav.city.range<0&&distance(p.nav.city.range)>gate.front)}
+ assert(room(gate.z)<gate.bore/2&&harbour({harbour:'Concord',sector:'Vesper'})&&!harbour({harbour:'Haven',sector:'Vesper'}))
+ console.log('Concord approach, gate, berth and departure passed')
+}
+{
+ // The chart: every system can be reached, hazards act and pass, and missions follow the course.
+ const {stars,charted,linked,plot,nextHop,weather,weatherState}=await import('./dist/stars.js')
+ for(const a of charted){const q=stars[a];assert(q.planet&&q.survey&&q.note);assert(q.giant||q.ground.soil.length===2);for(const b of charted){const path=plot(a,b);assert(a===b?!path.length:path.at(-1)===b,a+' to '+b);let at=a;for(const k of path){assert(linked(at,k));at=k}}}
+ assert.equal(nextHop('Vesper','Harrow'),'Lyra');assert.equal(plot('Vesper','Morrow').length,2)
+ const w=weatherState(),s=new Ship();let warned=0,low=100;for(let t=0;t<200;t+=.1){const n=weather(w,'Cinder',s,{open:true,dt:.1,roll:()=>.5});if(n.say)warned++;low=Math.min(low,s.shield)}assert(warned>=2,'flares give warning');assert(low<70,'and cost shields')
+ let raids=0;const v=weatherState();for(let t=0;t<400;t+=.1)if(weather(v,'Harrow',s,{open:true,dt:.1,roll:()=>0}).attack)raids++;assert(raids>=2)
+ const {contracts}=await import('./dist/missions.js');for(const c of contracts)for(const l of c.legs)assert(l.sector in stars,c.title)
+ console.log('Seven systems, routes, hazards and missions among them passed')
+}

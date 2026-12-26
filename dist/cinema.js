@@ -134,12 +134,11 @@ function atmosphere(hull){
 }
 export function filmicFX(scene,ship,space){
  const exhaust=plasma(ship.hull),heat=atmosphere(ship.hull)
- const arc=space.world.position.clone(),axis=V(),dir=V(),q=new T.Quaternion(),base=V(),up=V(0,1,0)
+ const arc=space.arc,axis=V(),dir=V(),q=new T.Quaternion(),base=V(),up=V(0,1,0)
  const shift=new T.PointLight(0x62c9ff,0,41)
  shift.position.set(0,6,7);ship.hull.add(shift)
  const light=new T.PointLight(0xff813b,0,28);light.position.set(0,4,-11);ship.hull.add(light)
- const sunColor=space.world.children[0].material.uniforms.sun.value.clone()
- const orbitPlanet=space.world.children[0],backdropColor=space.sky.children[0].material.color.clone()
+ const orbitPlanet=space.world.children[0]
  let pack=''
  return {update(s,p,dt,wave,density,nav){
    exhaust(s,p,wave);heat(s,p)
@@ -148,7 +147,6 @@ export function filmicFX(scene,ship,space){
    const orient=space.sky.quaternion.clone().invert()
    const real=space.world.position
    base.copy(arc)
-   if(p.sector==='Lyra'){base.x*=-1;base.z*=-1}
    const start=base.clone().normalize().applyQuaternion(space.sky.quaternion)
    // Let the spherical limb slip beneath the bow during the descent. The
    // curved high atmosphere and the valley share a common sun direction.
@@ -161,11 +159,10 @@ export function filmicFX(scene,ship,space){
    real.copy(start).applyQuaternion(rotation).applyQuaternion(orient).multiplyScalar(far-(far-525)*high)
    const illum=V(.43,.85,.55).applyQuaternion(orient)
    // Daylight turns with the star, so the lit side stays lit however the ship is pointed.
-   orbitPlanet.material.uniforms.sun.value.copy(sunColor).applyQuaternion(space.sky.quaternion).addScaledVector(start,-.85).normalize().lerp(illum,high).normalize()
+   orbitPlanet.material.uniforms.sun.value.copy(space.light).applyQuaternion(space.sky.quaternion).addScaledVector(start,-.85).normalize().lerp(illum,high).normalize()
    space.world.visible=density<.999
    space.moon.children[0].material.uniforms.fade.value=(1-smooth5(high/.53))*(1-density)
    space.moon.visible=high<.53
-   space.moon.position.x=p.sector==='Lyra'?588:-313
    space.source.visible=density<.69
    space.world.children[1].material.uniforms.sun.value.copy(orbitPlanet.material.uniforms.sun.value)
    for(let k=0;k<2;k++){
@@ -174,13 +171,14 @@ export function filmicFX(scene,ship,space){
      o.material.depthWrite=k===0&&density<.001;o.renderOrder=-12+k
      o.material.uniforms.fade.value=1-density
    }
+   if(space.world.children[2]){space.world.children[2].material.uniforms.sun.value.copy(orbitPlanet.material.uniforms.sun.value)}
    shift.intensity=p.graphics==='Performance'?0:56*wave+7*s.speedNow/100
    light.intensity=p.airborne?70*Math.min(1.3,p.air.heat):0
    const hide=1-smooth5((wave-.54)/.41)
    for(const obj of space.world.children)obj.material.uniforms.fade.value*=hide
    space.sky.visible=space.sky.visible&&hide>.003
-   space.sky.children[0].material.color.copy(backdropColor).multiplyScalar(hide)
-   space.sky.children[0].children[0].material.opacity=hide*(1-density)*.55
+   space.sky.children[0].material.color.copy(space.backdrop).multiplyScalar(hide)
+   space.sky.children[0].children[0].material.opacity=hide*(1-density)*space.gas
    for(let j=1;j<=3;j++)space.sky.children[j].material.opacity=(1-density)*hide*[0,.46,.65,.9][j]
  }}
 }

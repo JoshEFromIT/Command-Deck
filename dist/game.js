@@ -20,6 +20,9 @@ import {folding} from './hud.js'
 import {wear,next} from './livery.js'
 import {navState,closeRange,steerTo,spool,sight,kilometres} from './helm.js'
 import {dockingState,portTrip,entryTrip,harbor,smooth} from './harbor.js'
+import {cityView} from './berth.js'
+import {cityState,closeCity,setSail,passage,breakOff,harbour,distance} from './harbourmaster.js'
+import {stars,charted,nextHop,linked,planetOf,home as homeSystem,weather,weatherState} from './stars.js'
 import {amenities} from './amenities.js'
 import {T,PI,V} from './art.js'
 import {Ship,clamp,room,entries,sites,systems,decks,places,limit,number} from './ship.js'
@@ -42,7 +45,10 @@ const p={map:true,page:'flight',stand:null,officer:0,ambience:true,alarms:true,o
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
 p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm')}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
+if(p.harbour!=='Haven')p.harbour='Concord'
+p.nav.city=cityState();p.sail=null;p.dest='Lyra';p.course=null;p.sky=weatherState();p.visited=new Set([homeSystem])
+try{for(const k of JSON.parse(checkpoint?.getItem('meridian.charts')||'[]'))if(k in stars)p.visited.add(k)}catch{}
 if(!(p.alarm in alarms))p.alarm='Deep horn'
 p.missions=new Missions(checkpoint)
 let savedLevel;try{savedLevel=checkpoint?.getItem('meridian.damage')}catch{}
@@ -63,23 +69,29 @@ scene.add(shine)
 const rigs=reflections(renderer),camera=lens(renderer),probe=probes(renderer,scene),ceiling=fixtures(scene)
 scene.environment=rigs.space
 if(document.fonts)await Promise.all(['22px Michroma','500 22px "Inter Tight"','600 22px "Inter Tight"'].map(f=>document.fonts.load(f))).catch(()=>{})
-const space=universe(scene),planetDirection=space.world.position.clone().normalize(),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull),warp=warpEffect(scene)
+const space=universe(scene),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull),warp=warpEffect(scene)
 installGlass(station)
-const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),map=floorMap($('map'))
+const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),city=cityView(scene),map=floorMap($('map'))
 const rescue=rescuePod(scene,inside)
 const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space)
 let vapor
 const fog=new T.FogExp2(0xf5d6c1,.0055)
 let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0
-// Lyra's world stands on the far side of the sky from Vesper's.
-function chart(){
- const {x,y,z}=planetDirection,side=p.sector==='Lyra'?-1:1
- p.nav.dir=[x*side,y,z*side]
-}
+// Turns the sky, the world and the ground into those of the current system.
+function chart(){p.nav.dir=space.chart(p.sector);p.planet=planetOf(p.sector);p.sky=weatherState()}
 chart()
+// Sets the drive for the next jump toward a system; some take more than one.
+function plotCourse(to){p.course=to===p.sector?null:to;p.dest=nextHop(p.sector,to)||p.dest}
+function arrive(from){
+ chart();p.nav.range=1;p.nav.rate=0;p.nav.city=cityState();s.bearing=s.angle=0
+ if(p.course===p.sector)p.course=null
+ p.dest=p.course?nextHop(p.sector,p.course):linked(p.sector,from)?from:nextHop(p.sector,from)||charted.find(k=>linked(p.sector,k))
+ if(!p.visited.has(p.sector)){p.visited.add(p.sector);s.log.unshift({h:s.hab.hour,text:'First arrival at '+p.sector+' · '+stars[p.sector].star});try{checkpoint?.setItem('meridian.charts',JSON.stringify([...p.visited]))}catch{}}
+ s.say(p.sector+' · '+stars[p.sector].note,6)
+}
 function openLand(){
  if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull)}
- land.setBiome(p.sector==='Lyra')
+ land.setBiome(stars[p.sector].ground)
 }
 function resize(){
  renderer.setPixelRatio(quality*Math.min(devicePixelRatio,1.68,Math.sqrt((p.graphics==='High detail'?2900000:1850000)/(innerWidth*innerHeight))))
@@ -157,9 +169,18 @@ function blocked(type){
    if(s.battle.jammer)return 'Interdictor is holding the drive · Disable it or open the range'
    if(s.hp.drive<25)return 'Engines are too damaged to jump'
  }else if(s.running||p.lift)return 'End the drill or lift ride first'
+ if(type==='jump'&&!linked(p.sector,p.dest))return p.dest+' is beyond one jump'
+ if(type==='dock'&&!stars[p.sector].port)return 'No port at '+p.sector
+ if(type==='land'&&stars[p.sector].giant)return p.planet+' has no ground to land on'
  if(s.ejected&&type==='jump')return 'No reactor aboard · Dock to replace it'
+ if(portTrip(type)&&s.running)return 'End the drill first'
  if(!s.battle&&s.hp.drive<50&&!portTrip(type)&&!(p.airborne&&type==='return'))return 'Repair engines to 50% or dock for service'
  if((p.docked&&type!=='undock')||(p.landed&&type!=='launch')||(p.airborne&&!['return','climb'].includes(type)))return p.docked?'Undock before departure':'Return to orbit first'
+}
+// A gas giant has no ground. A pass through the cloud tops fills the cells, and warms the core.
+function skim(){
+ p.nav.range=.09;p.nav.rate=Math.max(.05,p.nav.rate);if(s.t<(p.skimmed||0)+6)return
+ p.skimmed=s.t;s.cells=Math.min(120,s.cells+30);s.heat=Math.min(108,s.heat+14);s.hit=Math.max(s.hit,.35);sound('wind');s.say('Cloud tops · Shield cells '+Math.round(s.cells)+' of 120',3)
 }
 // One latch for every hyperdrive control: engage to spool up, again to stand down.
 function hyperdrive(on=!p.nav.charging){
@@ -168,12 +189,15 @@ function hyperdrive(on=!p.nav.charging){
    const reason=blocked('jump')
    if(reason){s.say(reason);return}
    p.missions.assist=false;sound('warp')
-   s.say('Hyperdrive spooling · '+(p.sector==='Vesper'?'Lyra':'Vesper'),3)
+   s.say('Hyperdrive spooling · '+p.dest,3)
  }else{sound('shift');s.say('Hyperdrive stood down',1.5)}
  p.nav.charging=on
 }
 // Missions and menus depart through here, so a jump always spools first.
-function depart(type){type==='jump'?hyperdrive():travel(type)}
+function depart(type){
+ if(type==='jump'){const l=p.missions.leg;if(p.missions.active&&l&&l.sector!==p.sector)plotCourse(l.sector);hyperdrive()}
+ else travel(type)
+}
 function travel(type){
  const reason=blocked(type)
  if(reason){s.say(reason);return}
@@ -183,29 +207,42 @@ function travel(type){
  const wasInside=!p.out&&!p.walk
  const fromCruise=p.airborne
  helm();flip(!wasInside||portTrip(type))
+ const sailing=portTrip(type)&&harbour(p)
  if(type==='jump'){p.orbit=.028;p.elev=.145}
+ else if(sailing){p.orbit=type==='dock'?.3:-.55;p.elev=.17;p.zoom=1.15}
  else if(portTrip(type)){p.orbit=-.8;p.elev=.28}
  else if(!fromCruise||type==='return'||type==='climb'){p.orbit=type==='launch'?-.25:.018;p.elev=type==='return'?.37:.21}
  p.motion.turn=0;p.motion.nod=0;p.motion.target=type==='cruise'?Math.max(60,p.motion.target):0
- if(!entryTrip(type)&&type!=='jump'){s.bearing=s.angle=0}
+ if(!entryTrip(type)&&type!=='jump'&&!sailing){s.bearing=s.angle=0}
  if(type!=='cruise')s.speed=0
  s.beam=0;s.explosion=0
- startApproach(p,type)
+ sailing?setSail(p,s,type):startApproach(p,type)
  if(type==='jump')s.speed=p.motion.target=0
 }
 function manual(){
+ if(p.trip?.sail){
+   if(p.sail?.way==='in'&&p.sail.stage<3){const d=p.sail;d.manual=!d.manual;p.motion.target=d.manual?Math.round(d.v/98*10)*10:0;s.speed=d.v;s.say(d.manual?'You have the helm · Stay inside the lane':'Harbour control has the helm',2.5)}
+   return
+ }
  if(!p.trip||!['land','launch','return','cruise'].includes(p.trip.type)||p.air.h>820||p.air.h<20)return
  p.trip=null;p.landed=false;p.motion.target=40;s.speed=36;p.air.manual={};s.say('Pilot control · Push to dive, pull to climb')
 }
-function advanceTrip(dt){
+function advanceTrip(dt,ctrl={}){
+ if(p.trip.sail){
+   const d=p.sail,hand=d?.manual&&d.stage<3,moor=p.docked
+   if(hand)s.speed=ease(s.speed,p.motion.target,1.4,dt)
+   else{p.motion.target=0;s.speed=ease(s.speed,d?Math.min(46,Math.abs(d.v)*.5):60,1.6,dt)}
+   passage(p,s,hand?{x:ctrl.x||0,y:-(ctrl.y||0)*(p.invert?-1:1),throttle:s.speed/100}:{},dt,sound)
+   if(!p.trip){p.motion.target=s.speed=0;if(p.docked&&!moor){p.orbit=-.72;p.elev=.2;p.zoom=1.25}else{p.orbit=.41;p.elev=.24;p.zoom=1}}
+   return
+ }
  const t=p.trip,type=t.type,before=p.sector
  advance(p,s,dt,sound)
  if(type==='jump'){
    if(before!==p.sector){
-     chart();p.nav.range=1;p.nav.rate=0;s.bearing=s.angle=0
-     space.sky.children[0].rotation.y+=2.2
+     arrive(before)
    }
-   if(!p.trip){p.orbit=.38;p.elev=.238}
+   if(!p.trip){p.orbit=-.36;p.elev=.17}
  }
  if(type==='undock'&&!p.trip){p.orbit=.41;p.elev=.28}
 }
@@ -292,6 +329,9 @@ function act(k){
    if(k==='calm'){p.calm=!p.calm;try{checkpoint?.setItem('meridian.motion',p.calm?'gentle':'full')}catch{};drawMenu(s,p,true);return}
    if(k==='alarm'){const all=Object.keys(alarms);p.alarm=all[(all.indexOf(p.alarm)+1)%all.length];try{checkpoint?.setItem('meridian.alarm',p.alarm)}catch{};unlock();audio.audition();drawMenu(s,p,true);return}
    if(k==='follow'){p.follow=!p.follow;try{checkpoint?.setItem('meridian.follow',p.follow?'on':'off')}catch{};drawMenu(s,p,true);return}
+   if(k==='harbour'){
+     if(p.docked||p.trip){s.say('Undock first');return}
+     p.harbour=p.harbour==='Concord'?'Haven':'Concord';p.nav.city=cityState();try{checkpoint?.setItem('meridian.harbour',p.harbour)}catch{};drawMenu(s,p,true);return}
    if(k==='livery'){p.livery=wear(next(p.livery));try{checkpoint?.setItem('meridian.livery',p.livery)}catch{};shadowKey=null;probe.off();drawMenu(s,p,true);return}
    if(k==='volume'){p.volume=p.volume>.98?.2:p.volume+.2;audio.volume();drawMenu(s,p,true);return}
    if(k==='sensitivity'||k==='zone'){
@@ -335,10 +375,10 @@ function act(k){
    if(k==='reset'){
      p.missions.assist=false;p.missions.working=false;p.missions.progress=0
      p.openBay=false;p.bay=-100;p.survey=-100;p.report=null;
-     if(p.sector==='Lyra')space.sky.children[0].rotation.y-=2.2
-     p.sector='Vesper';p.planet='Caldera'
+     p.dest='Lyra';p.course=null
+     p.sail=null;     p.sector=homeSystem
      p.filter=p.scan=p.coffee=-100;p.dim=false;s.auto=s.boost=s.assist=false
-     s.kills=0;s.restored();p.landed=false;p.docked=false;p.airborne=false;p.air=skyState();p.trip=null;p.lift=null;altitude=0;p.nav=navState();chart();s.bearing=s.angle=s.speed=0
+     s.kills=0;s.restored();p.landed=false;p.docked=false;p.airborne=false;p.air=skyState();p.trip=null;p.lift=null;altitude=0;p.nav=navState();p.nav.city=cityState();chart();s.bearing=s.angle=s.speed=0
      helm();flip(true);p.orbit=Math.atan2(home.x,home.z);p.elev=Math.asin(home.y);p.motion=motionState(p);menu('');return
    }
    if(k.startsWith('trial')){trial(k);return}
@@ -346,8 +386,10 @@ function act(k){
    if(k.startsWith('deckorder-')){s.command(p.ward,k.slice(10));return}
    if(k.startsWith('jettison-')){s.jettison(k.slice(9));return}
    if(k.startsWith('room-first-')){const d=+k.slice(11);menu('');goRoom(entries.findIndex(e=>e[3]===d),p.ground);return}
-   if(['compartments','log'].includes(k)){if(k==='compartments')p.ward=p.walk?p.deck:p.ward??0;menu(k);return}
+   if(['compartments','log','chart'].includes(k)){if(k==='compartments')p.ward=p.walk?p.deck:p.ward??0;menu(k);return}
    if(k==='structure'){menu('structure');return}
+   if(k.startsWith('dest-')){const to=k.slice(5);if(to in stars){to===p.sector?(p.course=null):plotCourse(to);sound('tick')}drawMenu(s,p,true);return}
+   if(k==='engage'){menu('');if(p.walk){s.say('Return to the helm on deck 01');return}hyperdrive(true);return}
    if(k==='goto'){menu('');toDamage();return}
    if(k==='battle-end'){menu('');s.stop();return}
    if(k.startsWith('battle-')){menu('');s.engage(k.slice(7));if(p.out||!p.walk)p.page='tactical';return}
@@ -364,12 +406,15 @@ function act(k){
  if(k.startsWith('diagnose-')&&!p.lift&&!p.trip){menu('systems');p.channel=k.slice(9);drawConsole(s,p);return}
  if(k==='pause'){menu('pause');return}
  if(k==='missions'){menu('missions');return}
+ if(k==='chart'){menu('chart');return}
  if(k==='next-leg'){p.missions.act(p,s,depart,menu);return}
  if(k==='report'){menu('report');return}
  if(k==='core'){s.ejectCore();return}
  if(p.trip){
    if(k==='view')flip(!p.out)
    if(k==='manual'||k==='lock')manual()
+   if(k==='plus'||k==='minus'||k==='idle')if(p.sail?.manual)setThrust(k==='idle'?0:p.motion.target+(k==='plus'?10:-10))
+   if(k==='breakoff')breakOff(p,s)
    if(k==='skip'||k==='accept')advanceTrip(p.trip.duration)
    return
  }
@@ -725,6 +770,16 @@ function planetMarker(){
  beacon.children[1].textContent=p.planet+'  '+kilometres(p.nav.range).toLocaleString('en-US')+' km'
  beacon.children[2].textContent=cue
 }
+// The city has a marker of its own, so there is always a way home in sight.
+const haven2=beacon.cloneNode(true);haven2.id='';haven2.className='beacon city';beacon.after(haven2)
+function cityMarker(){
+ const n=p.nav.city,free=harbour(p)&&city.shown&&!p.walk&&!p.trip&&!p.landed&&!p.docked&&!p.airborne&&!s.running&&!p.menu&&!p.missions.tracking(p,s)
+ haven2.hidden=!free;if(!free)return
+ pin(city.city.root.getWorldPosition(V()),haven2)
+ haven2.classList.toggle('lined',n.aligned>.93)
+ haven2.children[1].textContent='Concord  '+(distance(n.range)*.006).toFixed(1)+' km'
+ haven2.children[2].textContent=n.aligned>.93?(s.speedNow>4?'CLOSING':'ON COURSE · THRUST'):'HOME PORT'
+}
 // A named place on the ground, with its bearing off the bow.
 function surfaceMarker({x,z,h,name}){
  const a=p.air,dx=x-a.x,dz=z-a.z,c=Math.cos(a.yaw),k=Math.sin(a.yaw),range=Math.hypot(dx,dz)
@@ -736,7 +791,7 @@ function surfaceMarker({x,z,h,name}){
  beacon.children[2].textContent=range<60?(a.h>h+20?'DESCEND ▾':'IN POSITION'):Math.abs(turn)<.12?'ON COURSE':turn<0?'◂ TURN PORT':'TURN STARBOARD ▸'
 }
 // Places the marker over a point, or at the edge of the view on the side to turn toward.
-function pin(point){
+function pin(point,beacon=$('beacon')){
  const at=point.project(cam),behind=at.z>1
  let x=behind?-at.x:at.x,y=behind?-at.y:at.y
  // Keep clear of the throttle, the gauges and, on the bridge, the console glass.
@@ -773,7 +828,7 @@ function draw(dt){
  const jitter=recoil*.043*Math.sin(s.t*50)+rumble*Math.sin(s.t*32)
  const lurch=recoil*Math.sin(s.t*36)
  const air=p.air,planet=p.airborne||p.landed
- const berth=p.docked||portTrip(p.trip?.type)
+ const berth=(p.docked||portTrip(p.trip?.type))&&!p.sail&&!p.trip?.sail,moored=p.docked||portTrip(p.trip?.type)
  const orbitalY=planet?4.71+air.h:0
  const walking=p.walk&&!outside
  const cameraY=p.seat?1.26:1.69+(p.stand?.rise||0)+(p.walk?.04:0)+(walking?.022*Math.sin(p.stride)*p.bob:0)
@@ -796,8 +851,9 @@ function draw(dt){
  // Haze: thin and blue up high, pale at the horizon, thick inside cloud, and teal under water.
  const eye=planet?cam.position.y-(outside?0:deckY-6-air.h):9
  const diving=planet&&eye<sea&&ground(air.x,air.z)<sea
+ const tint=stars[p.sector].ground?.haze||stars.Vesper.ground.haze
  fog.density=(.00085+.013*cloud)*density
- fog.color.set(0xc6d7e4).lerp(new T.Color(0x9fc0df),smooth((air.h-60)/240)).lerp(new T.Color(0x0b2140),smooth((air.h-330)/240))
+ fog.color.set(tint[0]).lerp(new T.Color(tint[1]),smooth((air.h-60)/240)).lerp(new T.Color(tint[2]),smooth((air.h-330)/240))
  if(diving){const deep=clamp((sea-eye)/95,0,1);fog.color.set(0x14606f).lerp(new T.Color(0x03141f),deep**.6);fog.density=.0105+.004*deep}
  if(land){land.sky.visible=!diving;land.spray.snow.visible=diving}
  scene.fog=planet&&density>.001?fog:null
@@ -807,14 +863,16 @@ function draw(dt){
  ship.hull.visible=outside
  ship.hull.position.y=orbitalY
  ship.hull.rotation.set(m.pitch+s.heel.x*.5,m.bank*.19,m.bank+s.heel.z,'YXZ')
- if(!planet&&!berth)ship.hull.position.y+=.074*Math.sin(s.t*.73)+.27*wave
+ if(!planet&&!moored)ship.hull.position.y+=.074*Math.sin(s.t*.73)+.27*wave
  ship.stance(planet?air.gear:0,air.squat)
  if(planet)ship.hull.position.y+=air.squat+(air.sub>0?.22*Math.sin(s.t*.9)*air.sub*(air.sub<1?1:.3):0)
  // The hull stretches along its axis as the field forms and recovers as it collapses.
  const snap=jumping?Math.exp(-(((phase-.1)/.05)**2))+.6*Math.exp(-(((phase-.88)/.045)**2)):0
  ship.hull.scale.set(1-.12*snap,1-.12*snap,1+1.5*snap+.05*p.nav.spool**4)
  ship.update(s,dt,renderer.domElement.height)
+ s.port=harbour(p)?'Concord':'Haven';s.home=p.harbour
  haven.update(s,p)
+ const wide=city.near>0||city.shown,scale=wide?(ext?2.2:6.5):1;space.sky.scale.setScalar(scale);cam.near=city.near>.02&&ext?.35:.035;cam.far=3400*scale
  inside.root.visible=!outside
  if(!outside)station.update(s,p)
  scars.update(s,p);drama.update(s,p,dt);exposure(dt)
@@ -853,6 +911,7 @@ function draw(dt){
      const k=smooth(p.watchMix),from=cam.quaternion.clone();cam.position.lerp(at.clone().addScaledVector(dir,14.5/Math.min(1,cam.aspect)),k);cam.lookAt(at);cam.quaternion.slerpQuaternions(from,cam.quaternion.clone(),k)
      cam.fov+=(36-cam.fov)*k
    }
+   if(p.sail)city.clear(cam,p)
    cam.rotateZ(jitter-m.bank*.19)
  }else{
    cam.fov=(p.walk?(cam.aspect<1?84:69):(cam.aspect<1?61:49))*clamp(m.zoom,.38,1.12)+wave*12
@@ -861,12 +920,15 @@ function draw(dt){
    stagger(dt)
  }
  cam.updateProjectionMatrix();cam.updateMatrixWorld()
+ city.update(s,p,cam,{tall:renderer.domElement.height,away:planet})
  p.near=facilities.select(p,cam,cam.aspect)
  p.person=inside.people.closest(p,cam)
  if(p.person&&p.near?.action!=='helm'&&(!p.near||!p.near.active||Math.abs(p.person.u-.5)<.082)&&!/^(fault-|hull)/.test(p.near?.action||''))p.near=p.person
  if(p.fall||p.loft>.25)p.near=null
  map(s,p,inside)
  lighting(outside)
+ // Near the city her star and her glow take over from the studio key.
+ if(ext&&city.near>0&&!planet){const w=city.near;sun.position.sub(sun.target.position).normalize().lerp(city.sun,w).normalize().multiplyScalar(41).add(sun.target.position);ambient.intensity+=.3*w}
  if(!outside){
    const flicker=1-Math.min(.67,recoil*(.53+.47*Math.sin(s.t*31)))
    ambient.intensity*=flicker*(1-.78*p.dark);sun.intensity*=flicker*(1-.85*p.dark)
@@ -888,7 +950,7 @@ function draw(dt){
  }else sun.color.set(ext&&!p.landed?0xfff6ea:0xfff2d8)
  // Stars begin to draw out while the drive spools.
  warp.update(phase,Math.max(wave,.2*p.nav.spool**3),!ext,p.graphics)
- fx.fx.visible=!planet&&!berth&&(!p.walk||ext||p.deck===0&&p.z<31)
+ fx.fx.visible=!planet&&!moored&&(!p.walk||ext||p.deck===0&&p.z<31)
  fx.update(s,dt,!outside);rescue(p,s)
  const aim=$('target')
  aim.hidden=true
@@ -902,12 +964,12 @@ function draw(dt){
      aim.style.left=(1+v.x)*50+'%';aim.style.top=(1-v.y)*50+'%';aim.classList.toggle('locked',s.locked)
    }
  }
- planetMarker()
+ planetMarker();cityMarker()
  $('wash').style.opacity=Math.max(jumping?.05*wave+.5*Math.exp(-Math.pow((phase-.5)/.043,2)):0,Math.min(.86,drama.white**2)*(p.calm?.4:1))
  $('edge').style.opacity=Math.min(.86,s.hit+(s.alert?.21+.09*Math.sin(s.t*4):0))
  // Static orbital lighting can reuse the depth pass between camera movements.
  const change=p.sector+outside+p.deck+String(p.landed)+String(p.airborne)+String(berth)
- if(shadowKey!==change||s.t-shadowT>=(p.graphics==='High detail'?0:.08)&&(!outside||p.trip||planet||berth||Math.abs(m.bank)+Math.abs(m.pitch)>.004)){
+ if(shadowKey!==change||s.t-shadowT>=(p.graphics==='High detail'?0:.08)&&(!outside||p.trip||planet||moored||Math.abs(m.bank)+Math.abs(m.pitch)>.004)){
    shadowT=s.t
    renderer.shadowMap.needsUpdate=true
    shadowKey=change
@@ -915,6 +977,7 @@ function draw(dt){
  if(p.graphics==='Performance')probe.off()
  else if(!outside)scene.environment=probe.room(volume(id,p.levelY),[p.lift?'lift':id+'/'+p.deck,s.alert,s.blackout>.2||p.dark>.5,dim,p.livery,inside.furnished()].join(),[...inside.people.figures,drama.root])
  else if(planet&&air.h<460)scene.environment=probe.sky(ship.hull.position,[ship.hull])
+ else if(ext&&p.sail){if(!probe.map||beat++%9===0)probe.sky(ship.hull.position,[ship.hull]);scene.environment=probe.map}
  else probe.off()
  camera.enabled=camera.supported&&p.graphics!=='Performance'&&quality>.7
  camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42})
@@ -942,7 +1005,7 @@ function atmosphere(stick,dt){
  }
  if(a.escape){leaveAir(p);s.say('Clear of the atmosphere · '+p.sector);sound('ok')}
 }
-let last=0,consoleFrame=0
+let last=0,consoleFrame=0,beat=0
 function frame(ms){
  let dt=last?clamp((ms-last)/1000,0,.65):0;last=ms
  if(!p.menu&&p.graphics==='Adaptive'){
@@ -964,7 +1027,7 @@ function frame(ms){
  const pitch=(ctrl.y||0)*(p.invert?-1:1)
  if(p.stand)stepOut(dt)
  else if(p.lift)ride(dt)
- else if(p.trip)advanceTrip(dt)
+ else if(p.trip)advanceTrip(dt,ctrl)
  else if(!p.menu){
    // Mass takes time to move. Guidance keeps its crisper response for precise stops, and
    // the burn holds the drives above their rating for as long as the core stays cool.
@@ -981,16 +1044,23 @@ function frame(ms){
      if(p.nav.clear&&(Math.abs(ctrl.x||0)+Math.abs(pitch)>.1||steerTo(s,p.nav.clear,dt)<.03))p.nav.clear=null
      flySpace(p,s,{...ctrl,y:pitch},dt)
      const held=s.running||p.nav.charging||p.missions.tracking(p,s)||p.missions.working
-     if(closeRange(p.nav,s,dt,held)){
+     const air=closeRange(p.nav,s,dt,held)
+     if(stars[p.sector].giant){if(p.nav.range<.05)skim()}
+     else if(air){
        openLand();meetAir(p);sound('entry')
        s.say('Atmospheric interface · Keep the glide shallow',4)
      }
+     if(harbour(p)&&!p.airborne&&closeCity(p.nav.city,s,dt,held)){setSail(p,s,'dock',true);s.say('Concord Control · Berth 07 is yours',3)}
      // Under fire the drive takes longer to charge, and every hit that gets through sets it back.
      s.escaping=!!s.battle&&p.nav.charging
      if(s.setback){p.nav.spool=Math.max(0,p.nav.spool-s.setback);s.setback=0}
      if(spool(p.nav,s.battle?dt*2.4/battleSpool:dt,!blocked('jump'))){travel('jump');s.battle?.finish(s,'escaped')}
      if(ctrl.aim&&s.enemy)s.locked=true
    }
+ }
+ if(!p.menu){
+   const open=!p.landed&&!p.docked&&!p.airborne&&!p.trip&&!s.perish&&!s.failed,news=weather(p.sky,p.sector,s,{open:open&&!s.running,dt})
+   s.veil=!!p.sky.veil;if(news.say)s.say(news.say,4);if(news.cue)sound(news.cue);if(news.attack&&!p.stand&&!p.lift){s.say('Raiders · They were waiting',3);s.engage('skirmish')}
  }
  if(!p.menu)p.missions.update(p,s,dt,ctrl)
  s.update(dt,!p.walk&&!p.trip&&!p.landed&&!p.airborne&&!p.docked&&ctrl.fire)
@@ -1005,7 +1075,7 @@ function frame(ms){
  if(s.failed){if(p.airborne){p.airborne=false;p.trip=null;p.air=skyState();p.motion.target=s.speed=0}menu('failed')}
  if(p.report&&s.t-p.survey>=5){
    if(!p.trip&&p.planet===p.report){
-     s.say(p.planet==='Caldera'?'Caldera · Basalt ridges · Pad 07 clear':'Selene · Ice basin · Pad 07 clear',5)
+     s.say(p.planet+' · '+stars[p.sector].survey,5)
      sound('ok')
    }
    p.report=null

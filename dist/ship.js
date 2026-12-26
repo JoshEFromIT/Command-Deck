@@ -4,7 +4,7 @@ import {Habitat,quarters,orders} from './habitat.js'
 import {FIRST,names,rooms as larger,roomAt,entry} from './floors.js'
 export const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(n,b))
 export const systems={air:'Life support',drive:'Engines',guns:'Weapons',field:'Shield grid',hull:'Hull'}
-export const places=['Bridge','Habitation corridor','Captain’s quarters','Crew lounge','Medical bay','Hydroponics','Engineering','Command corridor','Engineering corridor','Lift','Surface','Boarding bridge','Haven atrium','Airlock','Stellar cartography','Shuttle hangar','Tactical operations','Science corridor','Hangar corridor','Tactical corridor',...larger.map(r=>r.name)]
+export const places=['Bridge','Habitation corridor','Captain’s quarters','Crew lounge','Medical bay','Hydroponics','Engineering','Command corridor','Engineering corridor','Lift','Surface','Boarding bridge','Arrivals hall','Airlock','Stellar cartography','Shuttle hangar','Tactical operations','Science corridor','Hangar corridor','Tactical corridor',...larger.map(r=>r.name)]
 export const decks=['Command','Habitation','Engineering','Science','Flight bay','Tactical',...names]
 export const lastDeck=decks.length-1
 export const number=deck=>String(deck+1).padStart(2,'0')
@@ -296,14 +296,14 @@ export class Ship {
     this.parts--;this.weld={w,left:weldTime};this.sound('welder');this.say('Welding plate · 1 spare used');return true
   }
   supply(){
-    if(!this.reserve){this.say(this.berth?'Air cylinders empty · Resupply at Haven':'All oxygen reserves spent');return false}
+    if(!this.reserve){this.say(this.berth?'Air cylinders empty · Resupply at '+(this.port||'Haven'):'All oxygen reserves spent');return false}
     const amount=Math.min(28,this.pressure-this.o2)
     if(amount<1){this.say(this.leak?'Seal the hull before adding air':'No additional air needed');return false}
     this.reserve--;this.o2+=amount;this.sound('wind')
     this.say('Oxygen +'+Math.round(amount)+'% · '+this.reserve+' cylinders left');return true
   }
   service(){
-    if(!this.berth){this.say('Haven stores depleted for this voyage');return false}
+    if(!this.berth){this.say((this.port||'Haven')+' stores depleted for this voyage');return false}
     if(this.job){this.say('Finish current repair first');return false}
     if(Object.keys(this.hp).every(k=>this.hp[k]>=97)&&['parts','cells','reserve','missiles','tubes'].every(k=>this[k]>=stores[k])){
       this.say('No service required');return false
@@ -315,7 +315,7 @@ export class Ship {
       if(this.hp[k]>=67){delete this.scars[k];delete this.isolated[k]}
     }
     this.frame.restore();this.core=null;this.ejected=false
-    this.say('Haven · Supply pack installed · '+this.berth+' remaining')
+    this.say((this.port||'Haven')+' · Supply pack installed · '+this.berth+' remaining')
     this.sound('couple');return true
   }
   stabilize(){
@@ -467,7 +467,7 @@ export class Ship {
     const airRate=this.hp.air<50?(this.isolated.air?0:-(50-this.hp.air)*.097*ration):this.o2<70+this.hp.air*.3?2.2:0
     this.o2=clamp(this.o2+dt*(airRate-this.leak*.55*ration+(this.farm>0?4:0)),least,Math.max(least,this.pressure))
     this.thermal=clamp(this.thermal+dt*(this.hp.drive<50&&!this.isolated.drive&&this.speed>=60&&!this.cooling?6:-9))
-    const charge=Math.max(0,Math.min(this.hp.field-this.shield,this.cells,dt*(1+1.5*this.hab.spare)*((this.boost?8:2.3)*(this.cooling?.6:1))))
+    const charge=Math.max(0,Math.min(this.hp.field-this.shield,this.cells,dt*(this.veil?.45:1)*(1+1.5*this.hab.spare)*((this.boost?8:2.3)*(this.cooling?.6:1))))
     this.shield=clamp(this.shield+charge,0,this.hp.field);this.cells=Math.max(0,this.cells-charge)
     if(this.cells<.00001&&this.boost){this.boost=false;this.say('Shield boost offline · No battery energy')}
     if(this.incoming){

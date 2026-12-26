@@ -8,6 +8,8 @@ import {roster} from './crew.js'
 import {advice,top,crushDepth} from './aero.js'
 import {distance} from './passage.js'
 import {flightInfo} from './approach.js'
+import {stars} from './stars.js'
+import {chartView} from './chart.js'
 import {systems,places,number,lastDeck,decks,room,entries,sites,limit,weldTime} from './ship.js'
 import {consoleView,drawConsole} from './engineering.js'
 const $=s=>document.querySelector(s)
@@ -64,9 +66,9 @@ export function hud(s,p){
  const protectedSpace=p.landed||p.docked||p.airborne
  const canFly=p.trip&&['land','launch','return','cruise'].includes(p.trip.type)&&p.air.h<=820&&p.air.h>=20
  const place=p.out?'Exterior':p.ground?'Landing pad':p.walk?places[a]:'Bridge'
- const barKey=[p.out,p.walk,p.ground,p.landed,atLift,p.deck,p.map,!!p.stand,!!p.lift,p.docked,p.airborne,!!p.route,!!canFly,p.brisk,p.air.gearDown,p.air.shieldUp,p.air.sub>.25,p.planet,s.drill,p.pad,p.trip?.type,p.aim,p.force].join()
+ const barKey=[p.out,p.walk,p.ground,p.landed,atLift,p.deck,p.map,!!p.stand,!!p.lift,p.docked,p.airborne,!!p.route,!!canFly,p.brisk,p.air.gearDown,p.air.shieldUp,p.air.sub>.25,p.planet,s.drill,p.pad,p.trip?.type,p.sector,p.aim,p.force,p.sail?.manual,p.sail?.way,p.sail?.stage].join()
  if(last!==barKey){
-   document.body.classList.toggle('travel',!!p.trip)
+   document.body.classList.toggle('travel',!!p.trip);document.body.classList.toggle('conning',!!p.trip&&!!p.sail?.manual&&p.sail.stage<3)
    document.body.classList.toggle('surface',protectedSpace)
    last=barKey
    $('#attack').innerHTML=icon('drill')+(s.running?(s.duel?'Disengage':s.battle?'Battle':'End drill'):'Combat')+key('D▶')
@@ -92,10 +94,10 @@ export function hud(s,p){
     p.docked?btn('service','Service','systems')+btn('dock','Undock','dock'):
     p.landed?btn('ground','Explore','walk'):
     p.airborne?btn('gear',p.air.gearDown?'Gear up':'Gear down','land','X',p.air.gearDown?'active':'')+btn('heatshield',p.air.shieldUp?'Stow shield':'Heat shield','shield','D▲',p.air.shieldUp?'active':'')+(p.air.sub>.25?'':btn('land','Autoland','nav')):
-    btn('nav','Flight','nav','A')+btn('cruise','Fly to '+p.planet,'land')
+    btn('nav','Flight','nav','A')+btn('cruise',(stars[p.sector].giant?'Skim ':'Fly to ')+p.planet,'land')+btn('chart','Chart','nav')
    $('#throttle').hidden=p.walk||p.docked
    $('#voyage').hidden=!p.trip
-   $('#voyage').innerHTML=p.trip?btn('view',p.out?'Bridge':'Exterior','view','View')+(canFly?btn('manual','Take control','nav','X'):'')+btn('skip','Finish','jump','A'):''
+   $('#voyage').innerHTML=p.trip?btn('view',p.out?'Bridge':'Exterior','view','View')+(canFly||p.trip.sail&&p.sail?.way==='in'&&p.sail.stage<3?btn('manual',p.sail?.manual?'Autodock':'Take control','nav','X',p.sail?.manual?'active':''):'')+(p.trip.sail&&p.trip.type==='dock'&&(!p.sail||p.sail.stage<1)?btn('breakoff','Break off','drill'):'')+btn('skip','Finish','jump','A'):''
    $('#compass').hidden=p.walk||p.landed||s.combat||atHelm
    $('#hostile').hidden=!s.duel
    document.body.classList.toggle('battle',s.combat);document.body.classList.toggle('perishing',!!s.perish&&!s.failed)
@@ -116,7 +118,7 @@ export function hud(s,p){
    label=s.repair===k?'Repairing · '+Math.round(s.hp[k])+'%':local.points<.01?'Inspect '+systems[k]:s.isolated[k]?local.blocked||'Fit 1 spare → '+Math.round(local.to)+'%':k==='hull'?(s.leak?'Seal breach':'Isolate panel'):k==='air'?'Bypass air pump':'Isolate '+systems[k]
  }
  if(act==='hull'){const w=p.near.wound;label=s.weld?.w===w?'Welding · '+Math.round(100-100*s.weld.left/weldTime)+'%':w.sealed==='bulkhead'?(s.parts?'Weld hull plate · 1 spare':'No spares'):'Drop bulkhead shutter'}
- if(p.near?.action==='port')label=p.docked?'Board Haven':p.landed?'Sealed':'Dock at Haven'
+ if(p.near?.action==='port')label=p.docked?'Board '+s.port:p.landed?'Sealed':'Dock at '+s.port
  if(act==='reactor'&&s.hp.drive<limit.drive)label='Engine diagnostics'
  if(act==='oxygen')label='Air controls'
  if(p.near?.action==='reactor'&&s.hp.drive>=limit.drive)label=s.boost?'Balance power':'Boost shields'
@@ -151,7 +153,7 @@ export function hud(s,p){
  }
  $('#compass').hidden=!leg.hidden||p.walk||protectedSpace||s.running||atHelm||s.critical||!!s.repair
  if(prevSound!==p.sound){prevSound=p.sound;$('#sound').setAttribute('aria-pressed',p.sound);$('#sound').innerHTML=icon(p.sound?'audio':'muted')}
- text('#where',(p.walk&&!p.out&&!p.ground?'DECK '+number(p.deck):(p.docked?'Haven':p.landed||p.airborne?p.planet:p.sector)).toUpperCase()+'  /  '+place.toUpperCase())
+ text('#where',(p.walk&&!p.out&&!p.ground?'DECK '+number(p.deck):(p.docked?s.port:p.landed||p.airborne?p.planet:p.sector)).toUpperCase()+'  /  '+place.toUpperCase())
  const setting=Math.round(p.motion.target)
  if(lastSetting!==setting){
    lastSetting=setting;$('#gate').setAttribute('aria-valuenow',setting)
@@ -162,7 +164,7 @@ export function hud(s,p){
  $('#gate').style.setProperty('--actual',Math.min(100,s.speedNow).toFixed(1)+'%')
  const hyper=$('#hyper'),ready=!p.trip&&!p.airborne&&!s.running
  hyper.style.setProperty('--charge',(p.nav.spool*100).toFixed(1)+'%');hyper.classList.toggle('live',p.nav.charging);hyper.disabled=!ready
- text('#hyper b',p.nav.charging?'HOLD FOR JUMP':'HYPER');text('#hyper small',p.nav.charging?((1-p.nav.spool)*(s.battle?battleSpool:2.4)).toFixed(1)+' s':p.sector==='Vesper'?'LYRA':'VESPER')
+ text('#hyper b',p.nav.charging?'HOLD FOR JUMP':'HYPER');text('#hyper small',p.nav.charging?((1-p.nav.spool)*(s.battle?battleSpool:2.4)).toFixed(1)+' s':p.dest.toUpperCase())
  $('#burn').classList.toggle('live',!!p.burn);$('#burn').disabled=s.heat>=85
  if(lastHeading!==s.heading){
    lastHeading=s.heading
@@ -299,7 +301,7 @@ export function drawMenu(s,p,keep=false){
    const [name,rank,dept,key,id]=roster[p.officer]
    const lines=[
     'Engines at '+Math.floor(s.hp.drive)+'%. '+(s.thermal>50?'Drive temperature is high. Reduce thrust.':'We can sustain '+Math.round(s.speedNow)+'% thrust on the current setting.'),
-    p.docked?'The collar is locked. You can cross to Haven through the Deck 01 airlock.':p.landed?'We are clear to launch from Pad 07.':'We can dock at Haven or descend to '+p.planet+'. I can guide the approach.',
+    p.docked?'The collar is locked. You can cross to Haven through the Deck 01 airlock.':stars[p.sector].hazard?stars[p.sector].note:p.landed?'We are clear to launch from Pad 07.':'We can dock at Haven or descend to '+p.planet+'. I can guide the approach.',
     'Oxygen at '+Math.round(s.o2)+'%. '+(s.isolated.air?'We have isolated the pump. Fit a spare to bring it back online.':s.hp.air<50?'The pump has failed. We need a bypass in Hydroponics.':'The scanners in Medical are ready.'),
     s.combat?'We have a raider at '+Math.round(s.distance)+' metres. '+(s.locked?'Weapons locked.':'Use target lock before firing.'):'Weapon integrity is '+Math.floor(s.hp.guns)+'%. '+(s.auto?'The turrets are tracking automatically.':'The turrets are under manual control.'),
     'We have '+p.planet+' on the survey table. Run a scan on Deck 04 to check the landing site.',
@@ -320,6 +322,10 @@ export function drawMenu(s,p,keep=false){
    title=s.failed;html=para(s.pod?'Your emergency pod can seal the ship and restore minimum life support once.':'Emergency pod expended. This voyage has ended.')+
      (s.pod?row('rescue','Stabilize ship','Use last pod','primary'):'')+row('reset','New voyage','Start over','danger')
    break
+ case 'chart':{
+   title='Star chart'
+   const v=chartView(s,p,{row,col,para});html=v.html;hint=v.hint;break
+ }
  case 'descent':
    title='Approach '+p.planet
    html=para('You can fly there yourself: aim at the planet and add thrust. Guidance can also take the ship to Pad 07.')+
@@ -332,7 +338,7 @@ export function drawMenu(s,p,keep=false){
    html=p.docked?row('boardStation','Visit Haven','Boarding bridge','primary')+row('dock','Undock','Return to orbit')+row('service','Repair and resupply',s.berth+' packs'):
      p.airborne?row('land','Autoland at Pad 07','Guided','primary')+row('climb','Return to orbit',p.sector):
      p.landed?row('land','Launch',p.sector,'primary')+row('ground','Explore surface',p.planet):
-     row('cruise','Fly into '+p.planet+' atmosphere','Pilot control','primary')+row('land','Land on '+p.planet,'Approach')+row('dock','Dock at Haven','Berth 07')+row('jump','Hyperspace jump',p.sector==='Vesper'?'Lyra':'Vesper')+
+     (stars[p.sector].giant?row('cruise','Skim '+p.planet,'Refill cells','primary'):row('cruise','Fly into '+p.planet+' atmosphere','Pilot control','primary')+row('land','Land on '+p.planet,'Approach'))+(stars[p.sector].port?row('dock','Dock at Haven','Berth 07'):'')+row('chart','Star chart','Seven systems')+row('jump','Hyperspace jump',p.dest)+
      row('drill',s.running?'End drill':'Attack drill')
    html+=row('systems','Ship systems')+row('compartments','Compartments','Decks, crew and residents')
    break
@@ -357,6 +363,8 @@ export function drawMenu(s,p,keep=false){
    para('Entry · Follow the planet marker, line it up and thrust to fly into the air. A shallow glide keeps the hull cool. The heat shield carries the worst of it but wears down. Pull up with thrust on to climb back to space.')+
    para('Landing · Fly low and slow. Gear comes down by itself, or press G. Cut thrust to settle anywhere level. Add thrust to lift off. Too slow up high and the ship falls: nose down and add thrust.')+
    para('Water · Level off low over the sea below 34% thrust and ease down. Push to dive, pull to surface. The hull is safe to about 770 m.')+
+   para('Star chart · Seven systems. Pick one, and the drive is set for the next jump toward it. Some need two. Concord keeps the harbour at Vesper. Haven has relays at Lyra and Halcyon. Skim Goliath to refill the shield cells.')+
+   para('Concord · Line up the harbour city and thrust. Past the outer mark you can fly her in by hand or press Autodock. Stay in the lane through the gate and slow down.')+
    para('Hyperspace · Push the lever past 100% into the Hyper gate, press J or tap Hyper. The drive spools for 2.4 s. Do it again to stand down.')+
    para('Pitch · Push forward to dive and pull back to climb. Change it under Flight pitch in settings.')+
    para('Damage · Select a section in Systems. Repair uses a spare. Walk to the panel, isolate the fault, then fit a spare for a stronger repair. Flashing dots on the map mark damage. Go to damage, or 0, flies the outside camera to it, or walks you there on foot. Press again for the next place. Follow damage in settings does this by itself.')+
@@ -366,10 +374,11 @@ export function drawMenu(s,p,keep=false){
    break
  default:
    title='Command paused · v6'
-   html=row('close','Resume','','primary')+(!p.trip&&!p.lift&&!p.walk?row('nav','Flight control',p.landed?'Launch':p.docked?'Undock':'Fly, land or dock'):'')+row('missions','Relief routes','Missions')+row('compartments','Compartments','Decks, crew and residents')+row('log','Ship’s log',s.log[0]?.text||'')+row('crew','Duty officers','8')+
-   row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+severity()+row('calm','Motion effects',p.calm?'Gentle · Less shake, no slow motion':'Full')+row('follow','Follow damage',p.follow?'On · Camera goes to new damage':'Off')+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
+   html=row('close','Resume','','primary')+(!p.trip&&!p.lift&&!p.walk?row('nav','Flight control',p.landed?'Launch':p.docked?'Undock':'Fly, land or dock'):'')+row('missions','Relief routes','Missions')+row('chart','Star chart',p.sector)+row('compartments','Compartments','Decks, crew and residents')+row('log','Ship’s log',s.log[0]?.text||'')+row('crew','Duty officers','8')+
+   row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+severity()+row('calm','Motion effects',p.calm?'Gentle · Less shake, no slow motion':'Full')+row('follow','Follow damage',p.follow?'On · Camera goes to new damage':'Off')+row('harbour','Home port',p.harbour==='Haven'?'Haven · Relay station':'Concord · Harbour city')+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
    col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('alarm','Alarm sound',p.alarm+' · Tap to change and hear it')+row('restart','New voyage','Start over')
  }
+ html=html.replaceAll('Haven',(menu==='missions'?s.home:s.port)||'Haven');title=title.replace('Haven',s.port||'Haven')
  text('#caption',title);text('#category','MERIDIAN  /  '+(['systems','trial','structure','compartments'].includes(menu)?'DAMAGE CONTROL':menu==='debrief'?'AFTER ACTION':'COMMAND'))
  text('#hint',hint)
  $('article').classList.toggle('wide',['systems','trial','structure','debrief','compartments'].includes(menu))

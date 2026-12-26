@@ -1,3 +1,4 @@
+import {stars} from './stars.js'
 import {T,V,group,rng,paint,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,red,blue,gold,ice,white,ivory,ink,rim,trim,black,silver,bake,PI,tau} from './art.js'
 const rand=rng(9924)
 export const home=V(-.825,.403,-.51).normalize()
@@ -29,23 +30,36 @@ export function universe(scene){
  // Linear HDR shading: sunlit surface, ocean glint, raised cloud deck, a reddened
  // terminator, settlements on the night side and haze that thickens toward the limb.
  const mat=new T.ShaderMaterial({
- transparent:true,toneMapped:true,uniforms:{fade:{value:1},globe:{value:tex},sun:{value:light},vapor:{value:clouds},time:{value:0},lunar:{value:0},ice:{value:.72}},
- vertexShader:`varying vec2 tex;varying vec3 n,eye;
- void main(){tex=uv;n=mat3(modelMatrix)*normal;vec4 p=modelMatrix*vec4(position,1.);eye=cameraPosition-p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
- fragmentShader:`varying vec2 tex;varying vec3 n,eye;
- uniform sampler2D globe,vapor;uniform vec3 sun;uniform float time,lunar,fade,ice;
+ transparent:true,toneMapped:true,uniforms:{fade:{value:1},globe:{value:tex},sun:{value:light},vapor:{value:clouds},time:{value:0},lunar:{value:0},kind:{value:0},cloud:{value:1},town:{value:1},
+  landA:{value:V(.171,.182,.213)},landB:{value:V(.763,.742,.73)},seaA:{value:V(.0098,.0478,.0994)},air:{value:V(.113,.312,.542)}},
+ vertexShader:`varying vec2 tex;varying vec3 n,eye,ball;
+ void main(){tex=uv;ball=normalize(position);n=mat3(modelMatrix)*normal;vec4 p=modelMatrix*vec4(position,1.);eye=cameraPosition-p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
+ fragmentShader:`varying vec2 tex;varying vec3 n,eye,ball;
+ uniform sampler2D globe,vapor;uniform vec3 sun,landA,landB,seaA,air;uniform float time,lunar,fade,kind,cloud,town;
  float hash(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.5);return fract(p.x*p.y);}
+ float h3(vec3 p){p=fract(p*vec3(.1031,.103,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+ float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 o=vec2(1.,0.);return mix(mix(mix(h3(i),h3(i+o.xyy),f.x),mix(h3(i+o.yxy),h3(i+o.xxy),f.x),f.y),mix(mix(h3(i+o.yyx),h3(i+o.xyx),f.x),mix(h3(i+o.yxx),h3(i+1.),f.x),f.y),f.z);}
+ // A gas giant: belts sheared by the wind, curls along their edges and one old storm.
+ vec3 giant(vec3 q){
+   float a=time*.0011,c=cos(a),s=sin(a);q=vec3(q.x*c-q.z*s,q.y,q.x*s+q.z*c);
+   float curl=(n3(q*vec3(4.,13.,4.))-.5)+.55*(n3(q*vec3(11.,30.,11.)+4.)-.5)+.3*(n3(q*vec3(31.,70.,31.)+9.)-.5)+.16*(n3(q*vec3(80.,150.,80.))-.5);
+   float y=q.y*8.5+curl*.62,belt=.5+.5*sin(y*2.3+1.2*sin(y*.8)),fine=n3(vec3(y*3.1,2.,5.));
+   vec3 g=mix(landA,landB,smoothstep(.12,.9,belt*.68+fine*.42));g=mix(g,seaA,smoothstep(.62,.95,n3(vec3(y*1.3,7.,1.)))*.55);
+   vec2 e=vec2(atan(q.z,q.x)+1.9,(q.y+.3)*2.6);float r=length(e*vec2(1.5,1.9)),swirl=sin(atan(e.y,e.x)*2.+r*26.+curl*5.);
+   g=mix(g,mix(seaA*1.3,landB,.3+.25*swirl),smoothstep(.36,.24,r));return mix(g,vec3(.5,.52,.6)*dot(g,vec3(.4)),.5*smoothstep(.72,1.,abs(q.y)));
+ }
  vec3 surface(){
    vec3 v=normalize(eye),N=normalize(n),d=pow(texture2D(globe,tex).rgb,vec3(2.2));
    float l=dot(N,sun),lit=max(l,0.),edge=1.-clamp(dot(v,N),0.,1.);
-   if(lunar>.5)return d*vec3(1.,.98,.95)*(.012+2.6*pow(lit,.85));
+   if(lunar>.5)return d*landB*(.012+2.6*pow(lit,.85));
+   if(kind>.5&&kind<1.5){vec3 g=giant(ball);return g*(.006+1.25*pow(lit,.8))*(1.-.55*pow(edge,2.6))+air*smoothstep(-.12,.4,l)*.35*pow(edge,3.);}
    vec2 uv=tex+vec2(time*.00029,0.);
-   float vap=smoothstep(.06,.8,texture2D(vapor,uv).r);
-   float upwind=smoothstep(.06,.8,texture2D(vapor,uv+vec2(.0024,.0014)).r);
+   float vap=cloud*smoothstep(.06,.8,texture2D(vapor,uv).r);
+   float upwind=cloud*smoothstep(.06,.8,texture2D(vapor,uv+vec2(.0024,.0014)).r);
    float sea=smoothstep(.004,.05,d.b-d.r*1.1);
    float tone=dot(d,vec3(.3,.6,.1));
-   vec3 land=mix(mix(vec3(.2,.085,.04),vec3(.72,.44,.24),smoothstep(.0,.42,tone)),mix(vec3(.16,.22,.28),vec3(.78,.86,.92),smoothstep(.0,.3,tone)),ice);
-   vec3 ocean=mix(vec3(.004,.042,.072),vec3(.012,.05,.11),ice)+d*.12;
+   vec3 land=mix(landA,landB,smoothstep(.0,.34,tone));
+   vec3 ocean=seaA+d*.12*(kind>1.5?0.:1.);
    vec3 ground=mix(land,ocean,sea)*(1.-.6*upwind);
    float glint=pow(max(dot(normalize(v+sun),N),0.),60.)*sea*(1.-vap);
    vec3 c=ground*lit*1.15+vec3(1.,.82,.6)*glint*lit*1.6;
@@ -54,10 +68,12 @@ export function universe(scene){
    float dusk=exp(-pow((l-.05)/.09,2.));
    c*=mix(vec3(1.),vec3(1.2,.8,.62),dusk);
    vec2 grid=tex*vec2(900.,450.);
-   float town=step(.93,hash(floor(grid)))*smoothstep(.55,.1,length(fract(grid)-.5))*smoothstep(.62,.8,hash(floor(grid/14.)));
-   c+=vec3(1.,.55,.2)*town*(1.-sea)*(1.-vap)*smoothstep(.04,-.12,l)*.9;
+   float lights=town*step(.93,hash(floor(grid)))*smoothstep(.55,.1,length(fract(grid)-.5))*smoothstep(.62,.8,hash(floor(grid/14.)));
+   c+=vec3(1.,.55,.2)*lights*(1.-sea)*(1.-vap)*smoothstep(.04,-.12,l)*.9;
+   // Lava shows through the crust wherever it is dark enough to see it.
+   if(kind>1.5){float f=n3(ball*7.)*.5+n3(ball*17.)*.3+n3(ball*41.)*.2,crack=pow(1.-abs(f*2.-1.),15.)+.6*pow(1.-abs(n3(ball*26.)*2.-1.),22.)*smoothstep(.45,.7,f);c+=mix(vec3(1.,.13,.02),vec3(1.,.62,.2),crack)*(crack*1.7+sea*.28*n3(ball*60.))*(1.-vap*.8)*(1.-.86*smoothstep(-.1,.45,l));}
    float day=smoothstep(-.16,.3,l);
-   vec3 sky=mix(vec3(.3,.1,.05),mix(vec3(.07,.24,.52),vec3(.13,.34,.55),ice),smoothstep(-.06,.2,l));
+   vec3 sky=mix(vec3(.3,.1,.05),air,smoothstep(-.06,.2,l));
    c=c*(1.-.6*pow(edge,3.))+sky*day*(.03+.95*pow(edge,3.));
    return c;
  }
@@ -69,13 +85,13 @@ export function universe(scene){
  const orb=mesh(world,new T.SphereGeometry(484,128,88),mat)
  mesh(world,new T.SphereGeometry(510,120,72),new T.ShaderMaterial({
    side:T.BackSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,
-   uniforms:{fade:{value:1},sun:{value:light}},vertexShader:`varying vec3 n,v;void main(){n=mat3(modelMatrix)*normal;v=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   fragmentShader:`varying vec3 n,v;uniform vec3 sun;uniform float fade;
+   uniforms:{fade:{value:1},sun:{value:light},air:{value:V(.2,.52,1.)}},vertexShader:`varying vec3 n,v;void main(){n=mat3(modelMatrix)*normal;v=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec3 n,v;uniform vec3 sun,air;uniform float fade;
    void main(){
      vec3 N=normalize(n);float l=dot(N,sun),depth=abs(dot(N,normalize(v)))/.315;
      // The shell also covers the disc, so it stops at the limb instead of veiling the surface.
      float limb=pow(min(depth,1.),4.4)*smoothstep(1.12,.99,depth);
-     vec3 c=mix(vec3(1.,.34,.12),vec3(.2,.52,1.),smoothstep(-.14,.24,l));
+     vec3 c=mix(vec3(1.,.34,.12),air,smoothstep(-.14,.24,l));
      gl_FragColor=vec4(c*1.1,fade*smoothstep(-.3,.35,l)*limb);
      #include <colorspace_fragment>
    }`
@@ -89,12 +105,35 @@ export function universe(scene){
  halo(source,0,0,0,520,520,0xbcd8ff,.16);halo(source,0,0,0,170,170,0xe6f0ff,.7)
  halo(source,0,0,0,60,60,0xf6faff,1).material.color.multiplyScalar(5)
  oval(source,lit(0xfffaf0),0,0,0,10,10,10).material.color.multiplyScalar(22)
- halo(sky,350,90,-900,150,150,0x7fbcff,.5);halo(sky,350,90,-900,34,34,0xdcecff,1).material.color.multiplyScalar(5)
+ const companion=[halo(sky,350,90,-900,150,150,0x7fbcff,.5),halo(sky,350,90,-900,34,34,0xdcecff,1)];companion[1].material.color.multiplyScalar(5)
+ // Rings: thousands of ringlets, with the planet's shadow lying across them.
+ const rings=mesh(world,new T.RingGeometry(600,1080,220,1),new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,uniforms:{fade:{value:1},sun:{value:light},size:{value:484}},
+  vertexShader:'varying vec3 at;varying float r;void main(){r=length(position.xy);at=mat3(modelMatrix)*position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`varying vec3 at;varying float r;uniform vec3 sun;uniform float fade,size;float h(float x){return fract(sin(x*127.1)*43758.5);}float n(float x){float i=floor(x),f=fract(x);return mix(h(i),h(i+1.),f*f*(3.-2.*f));}
+  void main(){float t=(r-600.)/480.,px=fwidth(r),d=n(r*.021)*.5+n(r*.09)*.3+mix(n(r*.42),.5,clamp(px*.4,0.,1.))*.2;d*=smoothstep(0.,.05,t)*smoothstep(1.,.94,t)*(1.-.93*smoothstep(.02,.012,abs(t-.61)))*(.35+.8*smoothstep(.1,.35,t));
+   float along=dot(at,sun),off=length(at-along*sun),dark=along<0.?smoothstep(size*.97,size*1.02,off):1.;vec3 c=mix(vec3(.5,.42,.36),vec3(.95,.88,.78),n(r*.05+9.));gl_FragColor=vec4(c*(.05+.95*dark)*.95,fade*clamp(d*1.25,0.,.95));
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+  }`}));rings.rotation.set(1.36,.32,0);rings.renderOrder=-10;rings.visible=false
+ const arc=world.position.clone(),studio=light.clone(),blaze=source.children.map(o=>o.material.color.clone()),tone=new T.Color()
  let drift=[]
  for(let i=0;i<450;i++)drift.push(rand()*240-120,rand()*140-70,rand()*340-170)
  const cloud=new T.BufferGeometry();cloud.setAttribute('position',new T.Float32BufferAttribute(drift,3))
  const dust=new T.Points(cloud,new T.PointsMaterial({color:0xe7faff,size:.14,transparent:true,opacity:0,depthWrite:false}));sky.add(dust)
- return {sky,world,moon,source,update(s,dt){
+ return {sky,world,moon,source,arc,light:studio.clone(),backdrop:new T.Color(0xb4c2dc),gas:.55,
+  // Turns the sky into that of another system. Returns the direction of its planet.
+  chart(name){
+   const {sky:k,globe:g}=stars[name],u=mat.uniforms,put=(q,v)=>q.value.set(...v)
+   backdrop.rotation.y=1.86+k.turn;this.backdrop.set(k.tint);nebulae.material.color.set(k.gas);this.gas=k.veil?1:.55
+   source.position.set(...k.sun).normalize().multiplyScalar(1700);source.scale.setScalar(k.size);source.children.forEach((o,i)=>{o.material.color.copy(blaze[i]).multiply(tone.set(k.hue));if(i>1&&k.size>1.6)o.material.color.multiplyScalar(k.size>4?.13:.4)})
+   for(const o of companion)o.visible=!!k.companion
+   moon.position.set(...k.moon.dir).multiplyScalar(k.moon.far);moon.scale.setScalar(k.moon.size);put(moonBall.material.uniforms.landB,k.moon.tint);moonBall.material.uniforms.sun.value.set(...k.sun).addScaledVector(V(...k.moon.dir),-.5).normalize()
+   arc.set(...g.dir).normalize().multiplyScalar(1250);g.light==='studio'?this.light.copy(studio):this.light.set(...k.sun)
+   u.kind.value=g.kind==='giant'?1:g.kind==='molten'?2:0;u.cloud.value=g.cloud??1;u.town.value=g.town;put(u.landA,g.landA);put(u.landB,g.landB);put(u.seaA,g.seaA);put(u.air,g.air)
+   const shell=world.children[1].material.uniforms.air.value.set(...g.air);shell.multiplyScalar(1/Math.max(shell.x,shell.y,shell.z));if(name==='Vesper')shell.set(.2,.52,1.)
+   world.scale.setScalar(g.size||1);rings.visible=!!g.rings;rings.material.uniforms.size.value=484*(g.size||1);world.children[1].visible=g.kind!=='giant'
+   return g.dir
+  },update(s,dt){
    sky.rotation.set(s.angle,s.bearing,0,'XYZ');orb.rotation.y=.86+s.t*.002;mat.uniforms.time.value=s.t
    const a=cloud.attributes.position;dust.material.opacity=s.speedNow*.006
    for(let i=0;i<a.count;i++){let z=a.getZ(i)+dt*s.speedNow*.72;a.setZ(i,z>170?z-340:z)}

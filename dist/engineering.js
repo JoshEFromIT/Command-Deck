@@ -13,7 +13,7 @@ export function consoleView(s,p,row,col){
  keys.map((k,i)=>'<g data-zone="'+k+'" transform="translate('+markers[k].join(' ')+')"><circle r="34" fill="transparent"/><circle class="mark" r="19" fill="#0e1922" stroke="#aae3f8" stroke-width="2"/><text y="9" text-anchor="middle" font-size="25" fill="white">'+(i+1)+'</text></g>').join('')+
  '</svg><canvas id="trace" width="768" height="156" aria-label="24-second system history"></canvas><div class="telemetry"><span>PRESS <b id="pressure"></b></span><span>O₂ <b id="airNow"></b></span><span>HEAT <b id="heat"></b></span></div></div>'
  const rows='<div class="channels">'+keys.map((k,i)=>'<button data-act="select-'+k+'"><i>0'+(i+1)+'</i>'+systems[k]+'<span></span><em><b></b></em></button>').join('')+'</div>'
- const storage='<div class="stock">'+[['parts','Spares','08'],['reserve','O₂ tanks','02'],['cells','Shield energy','120'],['missiles','Missiles','24'],['tubes','Torpedoes','04'],['berth','Haven packs','02']].map(([k,label,num])=>'<div><label>'+label+'</label><strong id="bin-'+k+'"></strong><em> / '+num+'</em></div>').join('')+'</div>'
+ const storage='<div class="stock">'+[['parts','Spares','08'],['reserve','O₂ tanks','02'],['cells','Shield energy','120'],['missiles','Missiles','24'],['tubes','Torpedoes','04'],['berth','Depot packs','02']].map(([k,label,num])=>'<div><label>'+label+'</label><strong id="bin-'+k+'"></strong><em> / '+num+'</em></div>').join('')+'</div>'
  const repair='<div class="workorder"><div class="cyline"><span id="unit"></span><b id="condition"></b></div>'+
     '<div id="casualty"></div><p id="prediction"></p><div class="jobbar"><i></i><b></b></div>'+
     col(row('authorize','Repair','1 spare','primary'),...(!p.airborne?[row('local','Walk to panel','Locate')]:[]))+
@@ -21,7 +21,7 @@ export function consoleView(s,p,row,col){
  return storage+'<div class="sysgrid">'+plot+rows+'</div>'+repair+
     col(row('reserve','Release oxygen','+28%'),row('assist','Auto repair',s.assist?'On':'Off'))+
     col(row('boost','Shield boost',s.boost?'On':'Off'),row('auto','Auto fire',s.auto?'On':'Off'))+
-    (p.docked?row('service','Haven supplies','Open manifest'):'')+
+    (p.docked?row('service',(s.port||'Haven')+' supplies','Open manifest'):'')+
     (s.running?row('drill','End drill','Keep damage'):'')+row('close','Return to duty','Close')
 }
 export function drawConsole(s,p){
@@ -55,8 +55,8 @@ export function drawConsole(s,p){
  const duration=working?s.job.left/s.job.rate:job.points/job.rate
  const eta=Math.ceil(duration*4)+' s here · '+Math.ceil(duration)+' s at full speed'
  text('#prediction',working?'Repairing to '+Math.round(goal)+'% · '+eta:
-    job.points<.01?(local.points>0&&s.parts?'Team limit reached. On site you can reach '+Math.round(local.to)+'% with 1 spare.':h<97&&s.berth?'Field limit reached. Haven can repair to 97%.':'Within operating limits. No repair needed.'):
-    !s.parts?'No spares aboard. '+(s.berth?'Dock at Haven to resupply.':'Haven supplies exhausted.'):
+    job.points<.01?(local.points>0&&s.parts?'Team limit reached. On site you can reach '+Math.round(local.to)+'% with 1 spare.':h<97&&s.berth?'Field limit reached. '+(s.port||'Haven')+' can repair to 97%.':'Within operating limits. No repair needed.'):
+    !s.parts?'No spares aboard. '+(s.berth?'Dock at '+(s.port||'Haven')+' to resupply.':'Station supplies exhausted.'):
     'Team repair   '+Math.round(h)+'% → '+Math.round(goal)+'%   ·   '+eta+'   ·   limit '+job.max+'%')
  $('.jobbar i').style.width=h+'%';$('.jobbar b').style.left=h+'%';$('.jobbar b').style.width=Math.max(0,goal-h)+'%'
  const b=$('[data-act="authorize"]')

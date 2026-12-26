@@ -1,0 +1,38 @@
+// Concord as seen from the ship. One rule keeps every view honest: the ship never moves, the
+// city does. harbourmaster.js says where she is in the city's frame, and the city is drawn at
+// the inverse of that.
+import {T,V} from './art.js'
+import {pier,sunward} from './concord.js'
+import {moored,heading} from './docking.js'
+import {course,distance,harbour} from './harbourmaster.js'
+import {hardpoints} from './hullform.js'
+const smooth=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
+const dock=hardpoints.dock,cabin=[2.75-6*dock[0],1.2-6*dock[1],35-6*dock[2]]
+export function cityView(scene){
+ let city=null,loading=null,near=0;const turn=new T.Quaternion(),nod=new T.Quaternion(),X=V(1,0,0),Y=V(0,1,0),sun=V(),at=V()
+ const fetch=()=>loading||=import('./metropolis.js').then(m=>{city=m.metropolis(scene,{lite:matchMedia('(pointer:coarse)').matches})})
+ return {fetch,sun,get near(){return near},get shown(){return !!city?.root.visible},get city(){return city},
+  // `ashore` is a place in the city to look from: {at,q} in its own frame, scaled for people.
+  update(s,p,cam,{tall,ashore=null,away=false}={}){
+   if(!p.docked&&!p.trip?.sail)p.sail=null
+   const here=harbour(p)&&!away;if(p.docked&&here&&!p.sail)p.sail=moored()
+   near=0;if(here&&!loading)fetch()
+   if(!city)return
+   city.root.visible=here;if(!here)return
+   const d=p.sail,m=p.out?1:6
+   if(ashore){city.root.quaternion.copy(ashore.q).invert();city.root.scale.setScalar(6);city.root.position.set(...ashore.at).multiplyScalar(-6).applyQuaternion(city.root.quaternion).add(at.set(...ashore.eye));near=1}
+   else{
+     const pos=d?[d.x,d.y,d.z]:[0,0,distance(p.nav.city.range)],far=Math.hypot(...pos),k=m*Math.min(1,1500/far)
+     city.root.quaternion.copy(nod.setFromAxisAngle(X,s.angle)).multiply(turn.setFromAxisAngle(Y,s.bearing-course))
+     city.root.position.set(-pos[0],-pos[1],-pos[2]).applyQuaternion(city.root.quaternion).multiplyScalar(k);city.root.scale.setScalar(k)
+     if(m>1)city.root.position.add(at.set(...cabin))
+     near=smooth((3200-far)/1900);tall*=k/m
+   }
+   sun.set(...sunward).applyQuaternion(city.root.quaternion);city.lit(sun,!p.out)
+   city.quay.visible=!(p.docked&&p.walk&&!p.out&&p.deck===0&&p.x>16)
+   city.update(s,cam,d,{alert:s.alert&&d?.6:0,tall})
+  },
+  // Keeps the outside camera out of the pier she is lying against.
+  clear(cam,p){const d=p.sail;if(!d||!city)return;const x=d.x+cam.position.x,y=d.y+cam.position.y,z=d.z+cam.position.z;if(Math.abs(heading(d))<.4&&Math.abs(x-pier.x)<pier.half+2.4&&z>pier.from-4&&z<pier.to+4&&y<pier.y+9&&y>pier.y-8)cam.position.y=pier.y+9-d.y}
+ }
+}

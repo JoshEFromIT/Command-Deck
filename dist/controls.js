@@ -57,7 +57,7 @@ export function controls(ui){
  document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();ui.pause()}})
  addEventListener('pointerdown',e=>{
    switchTo(false);ui.unlock()
-   const btn=e.target.closest('button')
+   const btn=e.target.closest('button,[data-act]')
    if(btn){let act=btn.dataset.act
      if(['fire','minus','plus','burn'].includes(act)){
        btn.setPointerCapture(e.pointerId);press(act)
@@ -73,7 +73,7 @@ export function controls(ui){
  addEventListener('click',e=>{
     const channel=e.target.closest('[data-zone]')?.dataset.zone
     if(channel){ui.action('select-'+channel);return}
-    const btn=e.target.closest('button')
+    const btn=e.target.closest('button,[data-act]')
     if(btn){
       let act=btn.dataset.act
       if(!['fire','minus','plus','burn'].includes(act)||!e.detail)ui.action(act)

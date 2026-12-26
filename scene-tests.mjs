@@ -129,6 +129,7 @@ scene.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite),'invalid 
 console.log('All fourteen decks, service paths, Haven, thirty models, animated crew, combat and ship transforms passed')
 
 import {flySpace,ease} from './dist/motion.js'
+import {nextHop} from './dist/stars.js'
 const {startApproach,advance}=await import('./dist/approach.js')
 for(const dt of [1/20,1/60,1/120]){
  const v=new Ship(),state={sector:'Vesper',planet:'Caldera',air:skyState(),orbit:0,elev:.2,sens:1}
@@ -137,7 +138,7 @@ for(const dt of [1/20,1/60,1/120]){
  const storage={getItem:()=>value,setItem:(_,str)=>{value=str}}
  let m=new Missions(storage),transfers=0
  const trip=id=>{
-   v.speed=state.motion.target=0
+   v.speed=state.motion.target=0;if(id==='jump')state.dest=nextHop(state.sector,m.leg.sector)
    startApproach(state,id)
    assert(state.trip.duration>0,id)
    advance(state,v,state.trip.duration,()=>{})
@@ -158,7 +159,7 @@ for(const dt of [1/20,1/60,1/120]){
    Object.assign(air,{x:site.x,z:site.z,v:0,h:l.goal==='land'?site.h:l.goal==='float'?-9:site.h+12,sub:l.goal==='dive'?1:l.goal==='float'?.5:0})
    if(l.goal==='land'){state.airborne=false;state.landed=true;state.onPad=false}
  }
- for(let guard=0;!m.done&&guard<140;guard++){
+ for(let guard=0;!m.done&&guard<260;guard++){
    if(!m.active)m.begin(v)
    const id=m.order(state,v).id
    if(id==='wait'&&m.working){for(let i=0;i<5/dt&&m.working;i++){if(m.craft)Object.assign(state.air,{x:m.craft.x,z:m.craft.z,h:m.craft.h+8});m.update(state,v,dt)}transfers++;continue}
@@ -186,8 +187,8 @@ for(const dt of [1/20,1/60,1/120]){
      transfers++
    }
  }
- assert(m.done,'stuck at '+m.current?.title+' '+m.stage+' '+m.order(state,v).id);assert(transfers>=19)
- assert.deepEqual(m.cargo,{cargo:0,aboard:0,saved:19,delivered:17})
+ assert(m.done,'stuck at '+m.current?.title+' '+m.stage+' '+m.order(state,v).id);assert(transfers>=27)
+ assert.deepEqual(m.cargo,{cargo:0,aboard:0,saved:33,delivered:24})
  m.restart();assert.equal(new Missions(storage).index,0)
 }
-console.log('Eight missions, landing, splashdown, dive, catch and gentle climb, beacon guidance and checkpoint reloads passed at 20, 60 and 120 Hz')
+console.log('Twelve missions, landing, splashdown, dive, catch and gentle climb, beacon guidance and checkpoint reloads passed at 20, 60 and 120 Hz')

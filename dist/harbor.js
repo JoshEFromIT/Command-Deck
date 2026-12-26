@@ -106,7 +106,7 @@ export function harbor(scene,hull){
  bake(rotor);bake(core);bake(coupling)
  return {port,update(s,p){
    socket.visible=!s.frame.shed.starboard
-   const active=p.docked||portTrip(p.trip?.type)
+   const active=(p.docked||portTrip(p.trip?.type))&&!p.sail&&!p.trip?.sail
    port.visible=active
    if(!active)return
    let {stage,extend,dx,dy,dz}=dockingState(p)
