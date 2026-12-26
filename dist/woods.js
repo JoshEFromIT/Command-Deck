@@ -5,6 +5,7 @@ import {T,V,rng,tau} from './art.js'
 import {terrain,reach,cells,sites} from './world.js'
 import {bend,skyShare} from './air.js'
 import {shapes} from './capital.js'
+import {scars,scarred} from './scars.js'
 
 export const wild={thick:{value:0},pine:{value:1},autumn:{value:0}}      // set per world
 const clearings=Object.values(sites).filter(s=>s.kind==='land').map(s=>`smoothstep(${(s.r*1.5+(s.x?0:30)).toFixed(1)},${(s.r*2.6+(s.x?0:46)).toFixed(1)},length(g-vec2(${s.x.toFixed(1)},${s.z.toFixed(1)})))`).concat('smoothstep(6.,46.,townEdge(toTown(g)))').join('*')
@@ -33,7 +34,7 @@ const raise=`
   float grows=step(h3*.92+.04,dense)*(1.-smoothstep(.62,.95,steep))*step(max(abs(g.x),abs(g.y)),${(reach-30).toFixed(1)});
   float mood=value2(g*.021+19.),form=h1<pine*(.55+mood)?3.:mood<autumn*.8+.1*h2?2.:h2<.5?0.:1.;
   vec2 size=form>2.5?vec2(.418,.98)*(2.3+2.5*h2*h2+.5*h1):(form>1.5?vec2(.662,1.266):form>.5?vec2(.804,1.366):vec2(1.008,1.311))*(1.35+1.1*h2);
-  size*=grows*mix(.55,1.,dense)*(1.-smoothstep(${((rings-9)*gap).toFixed(1)},${((rings-1)*gap).toFixed(1)},length(g-ship)));
+  size*=grows*(1.-smoothstep(.2,.55,scarred(g).y))*mix(.55,1.,dense)*(1.-smoothstep(${((rings-9)*gap).toFixed(1)},${((rings-1)*gap).toFixed(1)},length(g-ship)));
   float turn=h2*6.2832+side*1.5708;vec2 way=vec2(cos(turn),sin(turn));
   vec3 transformed=side<1.5?vec3(way*position.x*size.x,position.y*size.y).xzy:vec3(position.x*size.x*way.x-(position.y*2.-1.)*size.x*way.y,size.y*(form>2.5?.2:.72),position.x*size.x*way.y+(position.y*2.-1.)*size.x*way.x);
   transformed+=vec3(g.x,at0.x-.06*size.x-.25*steep*size.x,g.y);
@@ -53,8 +54,8 @@ export function woodland(parent){
  const material=new T.MeshStandardMaterial({roughness:.9,metalness:0,side:T.DoubleSide,alphaToCoverage:true})
  return {own,make(noise,frost){
    material.onBeforeCompile=s=>{
-     Object.assign(s.uniforms,own,wild,{frost})
-     s.vertexShader=`${noise}\n${grove}\n${plant}\n`+s.vertexShader.replace('#include <begin_vertex>',raise).replace('#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);')
+     Object.assign(s.uniforms,own,wild,scars,{frost})
+     s.vertexShader=`${noise}\n${grove}\n${scarred}\n${plant}\n`+s.vertexShader.replace('#include <begin_vertex>',raise).replace('#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);')
        // Lit as a round crown: the outside faces out, the top faces the sky.
        .replace('#include <defaultnormal_vertex>',`float spin0=hash2((floor(ship/${gap.toFixed(1)})+cell)*1.37+5.3)*6.2832+side*1.5708;objectNormal=normalize(side<1.5?vec3(cos(spin0)*position.x*.8,.45+.6*position.y,sin(spin0)*position.x*.8):vec3(position.x*.4,1.,(position.y*2.-1.)*.4));\n#include <defaultnormal_vertex>`)
      s.fragmentShader='uniform sampler2D leaves;varying vec2 vLeaf;varying float vTone;\n'+s.fragmentShader

@@ -19,6 +19,10 @@ import {thrusterState,work} from './thrusters.js'
 import {jets} from './jets.js'
 import {startApproach,advance,atmosphericFX,meetAir,leaveAir,clearance} from './approach.js'
 import {conn} from './conn.js'
+import {gunner,reading} from './gunner.js'
+import {strike as seek} from './gunnery.js'
+import {siege} from './siege.js'
+import {outline,toTown} from './capital.js'
 import {flightDeck} from './flightdeck.js'
 import {pad as landingPad,guide as bearings} from './glide.js'
 import {fly,toggle,toll,settled,sea,orbital} from './aero.js'
@@ -73,7 +77,7 @@ p.missions=new Missions(checkpoint)
 let savedLevel;try{savedLevel=checkpoint?.getItem('meridian.damage')}catch{}
 const audio=shipAudio(p),{sound,unlock}=audio
 const s=new Ship(sound);s.grade(savedLevel)
-const helmsman=conn(p,s,{sound:(...a)=>sound(...a),store:checkpoint}),flightPanel=flightDeck($('deckpanel'))
+const helmsman=conn(p,s,{sound:(...a)=>sound(...a),store:checkpoint}),tactical=gunner(p,s,{sound:(...a)=>sound(...a),town:()=>p.airborne||p.landed?field?.town:null}),flightPanel=flightDeck($('deckpanel'))
 // Where the pilot is being guided to: the mission's landing place if it has one, or the pad.
 p.marks=()=>[landingPad,landingSite()]
 const landingSite=()=>{if(p.landing)return p.landing.site;const l=p.missions.active&&p.missions.leg;return l&&l.goal==='land'&&l.sector===p.sector?l.site:landingPad}
@@ -100,7 +104,7 @@ const rescue=rescuePod(scene,inside)
 const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space),plumes=jets(ship.hull),blaze=entryFX(scene,ship.hull)
 let vapor
 const fog=new T.FogExp2(0xf5d6c1,.0055)
-let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0,blown=0;const daystar=new T.Color(),white=new T.Color(1,1,1)
+let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0,blown=0,field=null;const daystar=new T.Color(),white=new T.Color(1,1,1)
 // Turns the sky, the world and the ground into those of the current system.
 function chart(){p.nav.dir=space.chart(p.sector);p.planet=planetOf(p.sector);p.sky=weatherState()}
 chart()
@@ -114,9 +118,12 @@ function arrive(from){
  s.say(p.sector+' · '+stars[p.sector].note,6)
 }
 function openLand(){
- if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull)}
- land.setBiome(stars[p.sector].ground)
+ if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull);field=siege(land)}
+ if(land.world===p.sector)return
+ // Each world keeps what has been done to its city for as long as the voyage lasts.
+ const {ground:look}=stars[p.sector];land.world=p.sector;land.setBiome(look);field.visit(p.sector,look.city,look.glow?.8:.2)
 }
+function rebuild(){field.forget(p.sector);land.world=null;openLand();s.say(field.town.name+' · Rebuilt',2.4)}
 // Quiet frames go toward the next world, so that arriving there costs nothing: first the cloud,
 // a slice at a time, then the land itself and its shaders once the planet is near.
 function foresee(dt){
@@ -358,18 +365,21 @@ function order(k){
 // in a table, so the wheel, the bar, a key and a gamepad button all end in the same place.
 const live=new Set(['systems','trial','structure','compartments','orders'])
 // A gamepad's triggers brake and turn in the air, so they give no orders there; the D-pad does.
-const aloft={fire:'',aim:'',deck:'hold'},inAir={auto:'hover',fire:'hover',aim:'hold',lock:'gear',boost:'heatshield'}
+const aloft={fire:'',aim:'',deck:'hold',jump:'arms'},inAir={auto:'hover',fire:'arms',torpedo:'arms',aim:'hold',lock:'gear',boost:'heatshield',drill:'arms'}
+// With the weapons armed, the keys next to the stick belong to them.
+const armed={keys:{fire:'fire',torpedo:'torpedo',lock:'target',cruise:'missile',drill:'arms'},pad:{fire:'fire',torpedo:'torpedo',lock:'missile',aim:'target',jump:'arms'}}
 function meaning(k){
  if(p.trip)return {lock:'manual',accept:'skip'}[k]??k
  if(s.battle&&swaps[k]&&!(k==='lock'&&p.walk&&p.near))return swaps[k]
  // With nobody to shoot at, the auto-fire key hands the stick to the thrusters.
  if(k==='auto'&&!s.combat&&situation(s,p)==='space')return 'thrusters'
  if(!p.airborne||p.walk)return k
+ const weapon=p.guns.armed&&armed[p.pad?'pad':'keys'][k];if(weapon)return weapon
  if(p.pad)k=aloft[k]??k
  if(k==='accept')return p.landing?'proceed':['land','orbit'].includes(p.auto?.name)?'skip':k
  return inAir[k]??k
 }
-const silent=new Set(['fire','up','down','left','right','plus','minus','aim','yawl','yawr','rise','sink'])
+const silent=new Set(['fire','torpedo','missile','target','arms','up','down','left','right','plus','minus','aim','yawl','yawr','rise','sink'])
 function act(k){
  if(!p.menu)k=meaning(k)
  if(!k)return
@@ -425,7 +435,7 @@ function newVoyage(){
  Object.assign(p.missions,{assist:false,working:false,progress:0})
  Object.assign(p,{openBay:false,bay:-100,survey:-100,report:null,dest:'Lyra',course:null,sail:null,sector:homeSystem,filter:-100,scan:-100,coffee:-100,dim:false,auto:null,touch:null,touchdown:null,lever:0,
    landed:false,docked:false,airborne:false,air:skyState(),trip:null,lift:null,nav:navState()})
- s.auto=s.boost=s.assist=false;s.kills=0;s.restored();altitude=0;p.nav.city=cityState();chart();s.bearing=s.angle=s.speed=0
+ s.auto=s.boost=s.assist=false;s.kills=0;s.restored();altitude=0;field?.forget();if(land)land.world=null;tactical.arm(false,true);p.nav.city=cityState();chart();s.bearing=s.angle=s.speed=0
  helm();flip(true);p.orbit=Math.atan2(home.x,home.z);p.elev=Math.asin(home.y);p.motion=motionState(p);menu('')
 }
 function choose(k){
@@ -535,8 +545,10 @@ const commands={
    p.look=p.tilt=p.orbit=0;p.elev=.23
    if(s.enemy>0){s.locked=true;say('Target locked',1.5)}else say('Weapons aligned · No raiders',1.5)
  },
- fire(){if(!p.walk&&!p.landed&&!p.docked&&!p.airborne)s.fire()},
- torpedo(){if(!p.walk&&!p.landed&&!p.docked&&!p.airborne)s.launchTorpedo()},
+ fire(){if(p.airborne)tactical.fire('beam');else if(!p.walk&&!p.landed&&!p.docked)s.fire()},
+ torpedo(){if(p.airborne)tactical.fire('torpedo');else if(!p.walk&&!p.landed&&!p.docked)s.launchTorpedo()},
+ missile(){if(p.airborne)tactical.fire('missile')},target(){if(p.airborne)tactical.choose()},arms(){tactical.arm()},
+ mend(){if(field&&land.world===p.sector)rebuild()},
  auto(){s.auto=!s.auto;say('Auto fire '+(s.auto?'on':'off'))},boost(){s.boost=!s.boost;say('Shield boost '+(s.boost?'on':'off'))},
  drill(){
    if(p.airborne||p.docked||p.landed){say('Return to orbit for attack drills');return}
@@ -602,13 +614,15 @@ function look(dx,dy){
  if(!(dx||dy)||p.menu||p.lift&&!p.lift.car||p.stand||p.trip?.type==='jump')return
  p.gaze=null;if(p.watch)leaveDamage()
  idle=0
+ // On a touch screen, dragging while the beams burn draws them across the city.
+ if(p.guns.trigger&&p.fingers&&p.guns.aim&&p.airborne){const at=pins.place(p.guns.aim);if(at){const h=seek(...sightline(at[0]+dx/.006,at[1]+dy/.006));if(h)Object.assign(p.guns,{point:h.at,on:h.lot,lock:null})}return}
  if(p.out){p.orbit-=dx*p.sens;p.elev=clamp(p.elev+dy*p.sens,p.landed?.045:p.airborne?-.08:-1.3,1.37)}
  else{p.look-=dx*p.sens;p.tilt=clamp(p.tilt-dy*p.sens,-1.37,1.37)}
 }
 $('map').addEventListener('click',()=>act('deck'))
 const input=controls({
   unlock,action:act,tap:pointAt,thrust:setThrust,lever,look,zoom,hyper:hyperdrive,inMenu:()=>!!p.menu,reading:()=>!!p.menu&&p.menu!=='orders',
-  point(x,y){if(p.menu==='orders')point(p,x,y)},stir(){p.stirred=performance.now()},
+  point(x,y){if(p.menu==='orders')point(p,x,y)},stir(){p.stirred=performance.now()},hover,
   pad(v){p.pad=v;if(p.menu)highlight(p)},
   pause(){if(!p.menu&&last)menu('pause')}
 })
@@ -704,8 +718,16 @@ function operate(o){
 }
 const carriages=carriage(scene)
 const ray=new T.Raycaster()
+// From a place on the screen out over the land, in the land's own frame.
+function sightline(x,y){
+ ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam);land.land.updateWorldMatrix(true,false)
+ const a=land.land.worldToLocal(ray.ray.origin.clone()),b=land.land.worldToLocal(ray.ray.origin.clone().add(ray.ray.direction));return [a.toArray(),b.sub(a).toArray()]
+}
+// Where the mouse points while the weapons are armed. A click pins the aim until the mouse moves on.
+function hover(x,y){p.pointer=x==null?null:[x,y];if(p.pinned&&(x==null||Math.hypot(x-p.pinned[0],y-p.pinned[1])>70))p.pinned=null}
 function pointAt(x,y){
  if(p.lift?.car){hasten();return}
+ if(p.guns.armed&&p.airborne&&!p.walk&&!p.menu&&!p.trip&&tactical.tap(seek(...sightline(x,y)))){p.pinned=p.pointer&&[x,y];return}
  if(p.aim&&p.out&&!p.menu&&!p.trip){strikeHull(x,y);return}
  if(p.ground||p.out||p.lift||p.menu||p.trip||p.stand)return
  ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam)
@@ -844,10 +866,13 @@ function lighting(exterior){
  shine.intensity=s.hit*195+(s.alert?(1+Math.sin(s.t*5))*13:0)
 }
 const deepSpace=new T.Color(0x01030a)
+// A place on the land as it is drawn: out where the camera is, and lower with distance.
+function worldly(at){const q=land.land.localToWorld(V(...at));q.y-=(q.x*q.x+q.z*q.z)*curve;return q}
 // Where each thing that can be marked stands in the world at this moment.
 const pins=marks($('marks'),{cam,hull:ship.hull,at:{
  fighting:()=>fx.fx.visible,foe:h=>fx.fx.localToWorld(V(...s.battle.local(h,s))),hostile:()=>fx.hostile.getWorldPosition(V()),
  planet:()=>space.world.getWorldPosition(V()),cityShown:()=>city.shown,city:()=>city.city.root.getWorldPosition(V()),
+ sight:(v=p.guns.aim)=>v&&worldly(v),reading:()=>reading(p.guns,field?.town),
  // The part of the view that looks out. On the bridge that is the main viewer, wherever it falls on the screen.
  window(){const a=V(5.6,3.62,16.2).project(cam),b=V(5.6,1.62,16.2).project(cam);return {wide:clamp(a.x*(!p.tall&&overlays(s,p).some(Boolean)?.47:1),.3,.8),high:a.y,low:b.y}}}})
 // A place in the city to look from: which way its ground lies, and the turn that levels it.
@@ -873,7 +898,7 @@ function foreground(){
    counted=s.t;glassy=[]
    for(const root of [ship.hull,inside.root,fx.fx,land.near,...blaze.roots])root.traverse(o=>{if((o.isMesh||o.isSprite||o.isPoints||o.isLine)&&(Array.isArray(o.material)?o.material[0]:o.material).transparent)glassy.push(o)})
  }
- return glassy
+ return land?.land.visible?[...glassy,...field.glowing()]:glassy
 }
 function draw(dt){
  const outside=p.out||p.ground,ext=p.out
@@ -884,12 +909,15 @@ function draw(dt){
  // Thickness of the cloud the ship is passing through.
  camera.enabled=camera.supported&&p.graphics!=='Performance'&&quality>.7
  const skyward={wind:s.t*.8,cover:stars[p.sector].ground?.cover??.56},cloud=!p.airborne?0:camera.enabled?thickness(camera.tap,p.air.x,p.air.h,p.air.z,skyward):Math.exp(-(((p.air.h-215)/24)**2))+.6*Math.exp(-(((p.air.h-325)/24)**2))
- const rumble=(p.airborne?(cloud*.8+Math.min(1.4,p.air.heat)*1.4+p.air.stall*1.3+Math.min(3,p.air.g)*.22)*.0025:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)+p.jets.lift*.0011+p.jets.side*.0007+(outside?0:Math.min(1,scars.pull.force*.5)*.0035)
+ const rumble=(p.airborne?(cloud*.8+Math.min(1.4,p.air.heat)*1.4+p.air.stall*1.3+Math.min(3,p.air.g)*.22)*.0025:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)+p.jets.lift*.0011+p.jets.side*.0007+(outside?0:Math.min(1,scars.pull.force*.5)*.0035)+(p.airborne||p.landed?field?.shake||0:0)*(p.calm?.002:outside?.011:.006)
  const jitter=recoil*.043*Math.sin(s.t*50)+rumble*Math.sin(s.t*32)
  const lurch=recoil*Math.sin(s.t*36)
  const air=p.air,planet=p.airborne||p.landed
  const berth=(p.docked||portTrip(p.trip?.type))&&!p.sail&&!p.trip?.sail,moored=p.docked||portTrip(p.trip?.type)
  // For the ears: cloud against the hull, and surf and gulls where the world is alive enough for them.
+ // Over a city: its traffic, and its sirens until the streets are empty.
+ const below=planet?field?.town:null,near0=below?clamp(1-(outline(...toTown(air.x,air.z))-10)/240,0,1)*clamp(1.25-air.h/280,0,1):0
+ p.urban=near0*(below?below.life*(1-.95*below.fled):0);p.siren=below?.alarm&&below.life?near0*clamp((.93-below.fled)*8,0,1):0
  p.murk=cloud;p.coast=planet&&stars[p.sector].ground?.woods?shoreline(air.x,air.z):0
  const orbitalY=planet?4.71+air.h:0
  const walking=p.walk&&!outside
@@ -947,6 +975,7 @@ function draw(dt){
  inside.root.visible=!outside&&!car;carriages.update(s,p.lift)
  if(!outside)station.update(s,p)
  scars.update(s,p);drama.update(s,p,dt);exposure(dt)
+ if(planet&&field)p.trembling=Math.max(p.trembling,field.shake*(p.calm?.15:.5))
  if(!outside){inside.update(s,p,Math.min(.26,dt));facilities.update(s,p)}
  if(ext){
    // A longer lens as the view backs away flattens perspective, which reads as size.
@@ -1050,7 +1079,13 @@ function draw(dt){
  else if(ext&&p.sail){if(!probe.map||beat++%9===0)probe.sky(ship.hull.position,[ship.hull]);scene.environment=probe.map}
  else probe.off()
  const fine=p.graphics==='High detail'
- if(planet&&land?.land.visible)land.city.see(cam,land.land,renderer,fine?2048:p.graphics==='Performance'?512:1024)
+ if(planet&&land?.land.visible){
+   field.update(dt,{time:s.t,camera:cam,renderer,depth:aerial?camera.depth:null,star:daystar,hull:ship.hull,air,arms:p.guns,haze:aerial?0:fog.density,lean:p.graphics==='Performance'})
+   // A blast lights what is round it.
+   shine.distance=24;if(outside&&field.flash.power>shine.intensity){shine.position.copy(worldly(field.flash.at.toArray()));shine.distance=150;shine.color.set(0xffa25a);shine.intensity=field.flash.power}
+   for(const h of field.sounds())audio.cue(h.name,h.gain,h.pan)
+   land.city.see(cam,land.land,renderer,fine?2048:p.graphics==='Performance'?512:1024)
+ }
  camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42,
    weather:aerial?{...skyward,star:daystar,land:land.land,clear:outside?0:19,strength:density,near:foreground(),steps:fine?72:48,scale:fine?2:3}:null})
  drawScreen(s,p,show);updateGlass(s,p,tucked,show.glass);refreshMenu(s,p);drawWheel(s,p)
@@ -1114,6 +1149,7 @@ function frame(ms){
    if(Math.abs(p.motion.target-s.speed)<.05)s.speed=p.motion.target
    if(p.walk)walk(Math.min(.28,dt),ctrl.x||0,ctrl.y||0)
    else if(p.airborne){
+     if(p.pad&&p.guns.armed)ctrl.left=ctrl.right=0           // the triggers are on the weapons now
      atmosphere(helmsman.stick(ctrl,pitch,dt),dt)
    }
    else if(!p.landed&&!p.docked){
@@ -1139,6 +1175,7 @@ function frame(ms){
    s.veil=!!p.sky.veil;if(news.say)s.say(news.say,4);if(news.cue)sound(news.cue);if(news.attack&&!p.stand&&!p.lift){s.say('Raiders · They were waiting',3);s.engage('skirmish')}
  }
  if(flying)p.missions.update(p,s,dt,ctrl)
+ const shots=tactical.update(dt,{trigger:!!ctrl.fire&&flying,ray:p.guns.armed&&p.pointer&&!p.pinned&&!p.guns.lock&&land?sightline(...p.pointer):null});if(shots.length)field.hits(shots)
  // The thrusters answer whatever is flying her: stick, crew or harbour pilot.
  s.sliding=situation(s,p)==='space'?[p.motion.drift.x,p.motion.drift.y]:[0,0]
  work(p.jets,s,p,dt);if(p.jets.puff)sound('puff',p.jets.pan)

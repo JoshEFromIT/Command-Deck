@@ -8,6 +8,7 @@ import {port} from './port.js'
 import {toTown,outline,bed} from './capital.js'
 import {downtown} from './downtown.js'
 import {shared as town,daylight} from './masonry.js'
+import {scarred} from './scars.js'
 import {sea,crushDepth} from './aero.js'
 
 const noise=`
@@ -37,10 +38,10 @@ function groundMaterial(shared){
  m.onBeforeCompile=s=>{
    Object.assign(s.uniforms,shared,town,wild,Object.fromEntries(Object.entries(scans).map(([k,value])=>[k,{value}])))
    s.vertexShader='varying vec3 vLand;varying vec3 vUp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLand=position;vUp=normal;')
-   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform mat3 normalMatrix;uniform float cold,time,molten;uniform vec3 soilA,soilB,rockA,rockB;\n${noise}\n${grove}\n${daylight}\n${scan}\n`+s.fragmentShader
+   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform mat3 normalMatrix;uniform float cold,time,molten;uniform vec3 soilA,soilB,rockA,rockB;\n${noise}\n${grove}\n${daylight}\n${scan}\n${scarred}\n`+s.fragmentShader
      .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );if(UNROLLED_LOOP_INDEX==0)directLight.color*=daylight(vLand).x;'))
      .replace('#include <color_fragment>',`#include <color_fragment>
-       vec2 g=vLand.xz;float range=length(vViewPosition),near=1.-smoothstep(60.,420.,range),middle=1.-smoothstep(300.,1500.,range);
+       vec2 g=vLand.xz;vec3 pit=scarred(g);if(pit.x>.5)discard;float range=length(vViewPosition),near=1.-smoothstep(60.,420.,range),middle=1.-smoothstep(300.,1500.,range);
        float large=fbm2(g*.013),broad=fbm2(g*.0037+3.),mid=mix(.5,fbm2(g*.11),middle),cut=crag(g*.034+large*1.4),y=vLand.y;
        float k=log2(max(range,9.)/9.),oct=floor(k),mixed=smoothstep(.1,.9,k-oct);
        vec3 lx=dFdx(vLand),ly=dFdy(vLand),t=laid(turf,g,lx.xz,ly.xz,oct,mixed);
@@ -75,6 +76,7 @@ function groundMaterial(shared){
        c*=1.-.45*damp;
        c=mix(c,mix(vec3(.4,.41,.36),vec3(.16,.2,.22),deep)*(.5+.5*lum),wet*.86);
        c+=wet*vec3(.32,.5,.5)*(1.-molten)*caustic(g*.32,time)*exp(-deep*3.2)*near;
+       c=mix(c,vec3(.022,.019,.016),pit.y*smoothstep(.15,.6,mid+pit.y*.5)*.9*(1.-wet));
        diffuseColor.rgb=c;
        // Young lava in the low ground, brightest in its cracks.
        float vein=pow(1.-abs(fbm2(g*.021+large)*2.-1.),20.)+.5*pow(1.-abs(value2(g*.19+mid*2.)*2.-1.),9.)*smoothstep(.52,.72,large);lava=molten*vein*smoothstep(52.,2.,y)*(.75+.25*sin(time*.7+large*30.));`)
@@ -285,7 +287,7 @@ export function landscape(parent){
    // These shaders mix in display space, so hand them the haze as it looks on screen.
    if(fog){shared.haze.value.copy(fog.color).convertLinearToSRGB();shared.hazeDensity.value=fog.density}
  },setBiome({cold,zenith,soil,rock,frost,sea,moon:[x,y,size,tint],glow=0,woods=[0,0,0],city:who}){
-   city.settle({...who,bare:!cold&&!woods[0]},glow?.8:.2)
+   city.settle({...who,bare:!cold&&!woods[0]})
    ;[wild.thick.value,wild.pine.value,wild.autumn.value]=woods
    shared.cold.value=cold;shared.frost.value=frost;heavens.zenith.value.set(...zenith);shared.molten.value=glow
    shared.soilA.value.set(...soil[0]);shared.soilB.value.set(...soil[1]);town.green.value.set(...soil[1]).multiplyScalar(1.05);town.cover.value.set(...(cold?[.72,.78,.85,.8]:glow?[.028,.027,.029,.8]:woods[0]?[0,0,0,0]:[...soil[0].map(v=>v*.95),.5]));shared.rockA.value.set(...rock[0]);shared.rockB.value.set(...rock[1]);shared.shoal.value.set(...sea[0]);shared.abyss.value.set(...sea[1])

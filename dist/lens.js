@@ -144,7 +144,7 @@ export function lens(renderer){
     for(const o of near)o.layers.mask=1
     camera.layers.mask=seen;scene.background=back
   }
-  return {supported,enabled:supported,release,prepare:air.pump,tap:air.tap,
+  return {supported,enabled:supported,release,get depth(){return film?.depthTexture||null},prepare:air.pump,tap:air.tap,
     render(scene,camera,{strength=.5,strain=0,time=0,contact=.6,weather:state=null}={}){
       if(!this.enabled){
         if(film)release()

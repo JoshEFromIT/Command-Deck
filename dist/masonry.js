@@ -4,12 +4,13 @@
 import {T} from './art.js'
 import {shapes,long,cross,plan,walk,lane} from './capital.js'
 import {sunward,skyShare} from './air.js'
+import {scars,scarred} from './scars.js'
 const {hypot}=Math
 
 // The part of the town plane that the pictures from above cover.
 export const view={u:-300,v:-330,w:560,d:630}
 export const shared={clock:{value:0},eyeLand:{value:new T.Vector3()},shipAt:{value:new T.Vector4(0,900,0,0)},shade:{value:null},soot:{value:null},
- power:{value:1},cover:{value:new T.Vector4(.7,.75,.8,0)},sunHere:{value:new T.Vector3(1,1,1)},green:{value:new T.Vector3(.09,.12,.04)}}
+ power:{value:1},cover:{value:new T.Vector4(.7,.75,.8,0)},sunHere:{value:new T.Vector3(1,1,1)},green:{value:new T.Vector3(.09,.12,.04)},...scars}
 export const kinds=['core','mid','homes','old','works','villa','park','field','landmark','bank']
 
 export const grit=`float h1(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
@@ -101,7 +102,7 @@ vec3 rooms(vec3 p,vec3 d,float hot,out float deep){
 `
 const facade=`
 float s=vLook.x,style=vLook.y,near=1.-smoothstep(70.,150.,range);vec3 base=vec3(.5),paint=vec3(0.);
-day=daylight(vLand+vOut*0.);
+day=daylight(vLand+vec3(vOut.x,0.,vOut.z)*.8);       // a step off the wall, clear of the shadow its own roof throws
 #ifdef BROKEN
 float brim=crest(vLocal),into=vHarm.y<0.?vLocal.y-brim:brim-vLocal.y;if(into<0.)discard;
 #endif
@@ -251,13 +252,14 @@ if(vFacing.y>.5){
     float paint0=max(line(fr-20.6,.2),max(line(fr-8.,.12)*step(.1,abs(fract(atan(f0.y,f0.x)/6.28318*4.+.125)-.5)),max(line(f0.x,.1)*step(8.,fr),line(f0.y,.1)*step(8.,fr))*step(fr,20.)));pad0=mix(pad0,vec3(.6,.6,.57),paint0*(.5+.5*n2(t*2.7)));pad0=mix(pad0,vec3(.6,.38,.05),line(fr-14.,.2)*step(.5,fract(atan(f0.y,f0.x)*6.))*.8);pad0*=1.-.5*exp(-fr*fr*.02);c=mix(c,pad0,in1);}
   vec4 fell=texture2D(soot,(t-vec2(${view.u.toFixed(1)},${view.v.toFixed(1)}))/vec2(${view.w.toFixed(1)},${view.d.toFixed(1)}));
   float dust0=fell.g*smoothstep(.1,.6,n+fell.g*.5),black=fell.r*smoothstep(.15,.7,n2(t*.8)*.6+n2(t*3.)*.4+fell.r*.5);c=mix(c,vec3(.34,.32,.29)*(.6+.6*fine),dust0*.9);c=mix(c,vec3(.014,.013,.012),black*.92);rough=mix(rough,.95,max(dust0,black));
+  vec3 pit=scarred(vLand.xz);if(pit.x>.5)discard;c=mix(c,vec3(.02,.018,.016),max(pit.y*smoothstep(.2,.7,n+pit.y*.4)*.9,pit.z*.85));rough=mix(rough,.95,pit.y);
   float lies=cover.w*smoothstep(.3,.62,n2(t*.5)*.6+n2(t*2.1)*.4+cover.w*.25-.25*step(kerb,0.));c=mix(c,cover.rgb*(.84+.26*n),lies);rough=mix(rough,.85,lies);
 }
 diffuseColor.rgb=c;
 `
 export function paving(){
  const {lanes,blocks}=tables()
- return surface('paving',{uniforms:{lanes:{value:lanes},blocks:{value:blocks}},varyings:'varying vec2 vTown;varying vec3 vLand,vFacing;\n',vertex:'vTown=uv;vLand=position;vFacing=normal;',head:'precision highp sampler2D;uniform sampler2D lanes,blocks,soot;',body:street.replaceAll('LANE',lane.toFixed(2)).replaceAll('WALK',walk.toFixed(2))})
+ return surface('paving',{uniforms:{lanes:{value:lanes},blocks:{value:blocks}},varyings:'varying vec2 vTown;varying vec3 vLand,vFacing;\n',vertex:'vTown=uv;vLand=position;vFacing=normal;',head:'precision highp sampler2D;uniform sampler2D lanes,blocks,soot;'+scarred,body:street.replaceAll('LANE',lane.toFixed(2)).replaceAll('WALK',walk.toFixed(2))})
 }
 // Plain painted or metal parts of the city, with the city's light on them.
 export const fitting=(key,color,roughness=.5,metalness=.3,options={})=>surface('fitting',{varyings:'varying vec3 vLand;\n',vertex:`

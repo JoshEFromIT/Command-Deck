@@ -38,6 +38,8 @@ export function marks(root,{cam,hull,at}){
  function wanted(s,p){
    const list=[],target=p.missions.target(p)
    if(at.fighting())foes(s,list)
+   const r=p.guns?.armed&&p.airborne&&!p.trip?at.reading():null
+   if(r)list.push({key:'aim',kind:'aim',lead:true,hot:p.guns.beam>.3,at:at.sight(),name:r.name,note:r.note,bars:r.left===null?null:[r.left]})
    if(target&&!p.trip)site(s,p,target,list)
    else if(!p.trip&&!p.landed&&!p.docked&&!p.airborne&&!s.running&&!p.missions.tracking(p,s))places(s,p,list)
    return list
@@ -68,7 +70,7 @@ export function marks(root,{cam,hull,at}){
    put(o,'name',m.name,v=>o.name.textContent=v);put(o,'note',m.note,v=>o.note.textContent=v)
    put(o,'w',near&&inside?round(min(innerWidth*.6,max(46,near*m.size[0])))+'px':'',v=>o.e.style.setProperty('--w',v||'34px'))
    put(o,'h',near&&inside?round(min(innerHeight*.4,max(30,near*m.size[1])))+'px':'',v=>o.e.style.setProperty('--h',v||'34px'))
-   o.bars.forEach((e,i)=>{put(o,'bar'+i,m.bars?round(m.bars[i]*100)+'%':'',v=>{e.hidden=!v;e.style.setProperty('--v',v)})})
+   o.bars.forEach((e,i)=>{put(o,'bar'+i,m.bars?.[i]>=0?round(m.bars[i]*100)+'%':'',v=>{e.hidden=!v;e.style.setProperty('--v',v)})})
  }
  // Where she is really going, which is not always where the nose points.
  const seen=V()
@@ -80,7 +82,10 @@ export function marks(root,{cam,hull,at}){
    vector.style.transform='translate('+((1+seen.x)*innerWidth/2).toFixed(1)+'px,'+((1-seen.y)*innerHeight/2).toFixed(1)+'px)'
    vector.classList.toggle('low',a.vh<-1&&a.agl/-a.vh<4.5&&a.gear<.5)
  }
- return {update(s,p,on){
+ return {
+ // Where on the screen a place over the land is, or null when it is behind.
+ place(v){const q=at.sight(v)?.project(cam);return q&&q.z<1?[(1+q.x)*innerWidth/2,(1-q.y)*innerHeight/2]:null},
+ update(s,p,on){
    root.hidden=!on;if(!on)return
    pane=p.out?{wide:innerWidth<innerHeight?.74:.84,high:.72,low:-.56}:at.window()
    const list=wanted(s,p),keys=new Set(list.map(m=>m.key))

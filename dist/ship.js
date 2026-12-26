@@ -245,6 +245,14 @@ export class Ship {
     this.heat=clamp(this.heat+5,25,115);this.kick=1;this.sound('torpedo')
     this.say(test?'Test torpedo · Range 90 m':'Torpedo away · '+this.tubes+' remaining',1.3)
   }
+  // Takes one round from the magazine for a target on a planet, or says why it cannot.
+  loose(kind){
+    const heavy=kind==='torpedo'
+    if(this.failed)return 'Offline';if(this.hp.guns<20)return 'Weapons array offline'
+    if(heavy?!this.tubes||this.reload>0:!this.missiles)return heavy?'Torpedoes · '+this.tubeStatus:'Out of missiles · The armoury is making more'
+    if(heavy){this.tubes--;this.reload=3.4+(100-this.hp.guns)*.036;this.kick=1}else this.missiles--
+    this.heat=clamp(this.heat+(heavy?4:1),25,115);this.shots++;return ''
+  }
   hitEnemy(amount,kind='Beam'){
     if(this.enemy<=0)return
     this.enemyFlare=1;this.enemyBlock=this.enemyShield>0

@@ -387,6 +387,42 @@ def rupture():
     tear = band(take('rpg-audio/metalPot2', speed=.34), 80, 2400)
     return room(lay(3.2, (take('impacts/impact-deep-hard'), 0, 1), (take('cinematic-hits/cinematic-metal-big', speed=.7), 0, .7), (jet, .01, .7), (whistle, .01, 1), (tear, .06, .45, -.4), (band(take('rpg-audio/creak1', speed=.32), 60, 1500), .5, .3, .4)), 1.2, .24, 3000)
 
+# ---- What falls down outside: floors, slabs, dust and columns of water
+
+mining = lambda i, speed: band(take('impact-sounds/impactMining_00'+str(i % 5), speed=speed), 60, 2600)
+plates = lambda i, speed: band(take('impact-sounds/impactPlate_heavy_00'+str(i % 5), speed=speed), 50, 1900)
+
+@cue(64, .95)
+def collapse():
+    # A tower going down: a shudder, floor after floor, then the weight of all of it and the dust.
+    secs, n, rng, parts = 7.4, count(7.2), np.random.default_rng(301), []
+    for i in range(17):        # the floors, faster and louder as they fall
+        at = .35+3.5*(i/17)**.72
+        parts.append((mining(i, rng.uniform(.34, .5)), at, .16+.3*i/17, rng.uniform(-.5, .5)))
+        parts.append((plates(i+2, rng.uniform(.4, .62)), at+.05, .1+.2*i/17, rng.uniform(-.6, .6)))
+    for i in range(20):        # what comes down after it
+        parts.append((mining(i, rng.uniform(.55, 1.05)), 4.1+rng.exponential(.8), rng.uniform(.04, .16), rng.uniform(-.9, .9)))
+    glass = [(band(take('impact-sounds/impactGlass_heavy_00'+str(i % 5), speed=rng.uniform(.6, .9)), 900, 6000), .2+rng.uniform(0, 3.2), rng.uniform(.03, .08), rng.uniform(-.8, .8)) for i in range(9)]
+    rumble = air(7.2, 22, 170, 302, 1.6)*drift(7.2, 6, 303, .55, 1)*shape(n, [(0, 0), (.5, .1), (3.6, .5), (4.4, .42), (7.2, 0)])
+    dust = wide(7.2, 180, 2400, 304, 1.1)*drift(7.2, 3, 305, .6, 1)[:, None]*shape(n, [(0, 0), (1, .03), (4.1, .2), (5, .13), (7.2, 0)])[:, None]
+    return room(warm(lay(secs, (rumble, 0, 1), (dust, 0, 1), (take('booms-and-bass/boom-drop-strong', speed=.7), 3.7, .8), (take('sci-fi-sounds/lowFrequency_explosion_000', speed=.55), 3.8, .7), *parts, *glass), 1.2), 2.4, .24, 1900)
+
+@cue(64, .9)
+def rubble():
+    rng, n, parts = np.random.default_rng(311), count(3.4), []
+    for i in range(26):
+        parts.append((mining(i, rng.uniform(.5, 1.1)), rng.exponential(.55), rng.uniform(.08, .32), rng.uniform(-.9, .9)))
+    fall = wide(3.4, 160, 3200, 312, 1.)*drift(3.4, 9, 313, .3, 1)[:, None]*shape(n, [(0, 0), (.05, .22), (.8, .1), (3.4, 0)])[:, None]
+    return room(lay(3.8, (take('impacts/impact-deep-hard', speed=.6), 0, 1), (plates(1, .4), .02, .6), (fall, 0, 1), *parts), 1.6, .24, 2300)
+
+@cue(64, .9)
+def plume():
+    # A blast under water: a thud from below, the column going up, and all of it coming back down.
+    n = count(4.4)
+    up = wide(4.4, 160, 5200, 321, .8)*shape(n, [(0, 0), (.12, .4), (.8, .16), (1.5, .05), (4.4, 0)])[:, None]
+    down = wide(4.4, 420, 8200, 322, .5)*drift(4.4, 7, 323, .55, 1)[:, None]*shape(n, [(0, 0), (1, .02), (1.9, .24), (2.7, .13), (4.4, 0)])[:, None]
+    return room(lay(4.8, (take('sci-fi-sounds/lowFrequency_explosion_001', speed=.6), 0, 1), (take('booms-and-bass/boom-hit-strong', speed=.7), 0, .8), (up, .03, 1), (down, 0, 1), (take('opengameart/splash-3', speed=.5), .12, .5, -.4), (take('opengameart/splash-5', speed=.6), 1.7, .4, .5), (take('opengameart/ocean_wave-4', speed=.8), 2.1, .4)), 1.5, .2, 3000)
+
 # ---- Loops
 
 @loop(11)
@@ -471,6 +507,44 @@ def works():
     sparks = strew(secs, [band(take('opengameart/electric-1', .4*i, .5+.2*(i % 3)), 1400, 7000) for i in range(5)], 58, (.03, .1), .8)
     steam = strew(secs, [band(take('opengameart/hiss-1', speed=.5), 600, 5000) for _ in range(3)], 59, (.05, .12), .9)
     return hum[:, None]*.2+room(knocks+sparks+steam, 3., .9, 2200)
+
+@loop(6, 64, .13)
+def scrape():
+    # Plating dragged over stone: a howl from the metal, and grit under it.
+    secs = 6
+    grind = np.stack([cycle(band(take('rpg-audio/metalPot2', a, speed=.3), 90, 2200), secs) for a in (0, .1)], 1)
+    howl = sum(air(secs, f, f*1.06, 330+i, 0, 5)*drift(secs, 2.2, 340+i, 0, 1)**2*a for i, (f, a) in enumerate(((174, 1), (262, .7), (391, .5), (610, .3))))
+    grit = wide(secs, 260, 4200, 351, .7)*(drift(secs, 14, 352, .1, 1)**2)[:, None]
+    knocks = strew(secs, [mining(i, .5+.07*(i % 5)) for i in range(26)], 353, (.1, .5), .7)
+    return warm(grind*.8+howl[:, None]*.42+grit*.34+knocks*.8+wide(secs, 24, 130, 354, 1.4)*.5, 1.3)
+
+@loop(5, 64, .12)
+def lance():
+    # The beam held on: the chord of its first strike, and the crackle of air along it.
+    secs, t = 5, np.arange(count(5))/SR
+    chord = np.stack([sum(a*np.sin(2*np.pi*round(f*(1+d*s))*t+k*1.3) for k, (f, a, d) in enumerate(((98, 1, .012), (147, .8, -.01), (196, .5, .008), (294, .34, -.006), (441, .2, .009), (588, .12, 0)))) for s in (0, 1)], 1)
+    flutter = (.7+.3*np.sin(2*np.pi*23*t))[:, None]
+    edge = wide(secs, 900, 6200, 381, .5)*(drift(secs, 38, 382, .2, 1)**2)[:, None]
+    return warm(chord*.6*flutter+wide(secs, 60, 420, 383, 1.2)*.3, 1.4)+edge*.3
+
+@loop(16, 56)
+def siren():
+    # The city's own warning, a long way off: two slow horns a little out of step.
+    secs, t = 16, np.arange(count(16))/SR
+    def horn(low, high, turns, start):
+        sweep = low+(high-low)*(.5-.5*np.cos(2*np.pi*turns*t/secs+start))**.8
+        phase = 2*np.pi*np.cumsum(sweep)/SR
+        phase += (2*np.pi*np.round(phase[-1]/2/np.pi)-phase[-1])*t/secs      # whole turns: no seam
+        return sum(a*np.sin(k*phase) for k, a in ((1, 1), (2, .5), (3, .34), (4, .14), (5, .1)))
+    a, b = horn(196, 392, 2, 0), horn(185, 370, 2, 1.3)
+    return room(np.stack([a*.8+b*.4, a*.4+b*.8], 1)*drift(secs, .5, 361, .7, 1)[:, None], 3.6, 1.1, 1500)
+
+@loop(14, 56)
+def city():
+    # Streets from above: tyres on wet stone, far horns, trains.
+    secs = 14
+    cars = np.stack([cycle(band(take('freesound/traffic-'+k, 0, speed=.8), 90, 1700), secs, .9) for k in ('2', '4')], 1)
+    return room(cars*.6+wide(secs, 60, 900, 371, 1.3)*drift(secs, .4, 372, .6, 1)[:, None]*.4, 2.4, .7, 1500)
 
 # ---- Output
 

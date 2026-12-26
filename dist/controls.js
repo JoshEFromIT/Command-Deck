@@ -88,6 +88,7 @@ export function controls(ui){
  })
  addEventListener('pointermove',e=>{
    ui.stir()
+   if(e.pointerType==='mouse'&&!e.buttons)ui.hover?.(...e.target.id==='world'?[e.clientX,e.clientY]:[null])
    if(touches.has(e.pointerId))touches.set(e.pointerId,e)
    if(touches.size===2){const now=gap();if(spread>8&&now>8)ui.zoom(spread/now);spread=now;return}
    if(mouse?.pointerId===e.pointerId){if(start&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)>8)start=null;ui.look((e.clientX-mouse.clientX)*.006,(e.clientY-mouse.clientY)*.006);mouse=e}

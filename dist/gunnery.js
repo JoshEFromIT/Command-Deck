@@ -1,0 +1,124 @@
+// Weapons over a planet: what they are pointed at, what is in the air, and what it hits. Pure
+// state and arithmetic in the frame of the land; ruin.js works out what a hit does to the town,
+// and siege.js draws all of it.
+//
+// There is one aim point. A tap sets it, the mouse carries it, a lock keeps it on a building,
+// and with none of these it is the ground ahead of the bow. Everything is fired at that point,
+// and hits whatever stands in the way first.
+import {plan,trace,without,within,standing,outline,toTown} from './capital.js'
+import {ground} from './world.js'
+import {sea} from './aero.js'
+import {hardpoints} from './hullform.js'
+import {hurt,blast,crater,souls} from './ruin.js'
+const {min,max,hypot,sin,cos,abs,sign,sqrt,cbrt,exp}=Math
+
+// `power` is in the units ruin.js measures buildings in, `reach` how far the blast carries,
+// `size` about the radius of the fire, `pit` the crater it leaves in open ground.
+export const arms={
+ beam:{name:'Beams',rate:14,wide:.55,far:820},
+ missile:{name:'Missile',power:60,reach:7,speed:66,turn:3.4,size:2.7,pit:1.5,wait:.42},
+ torpedo:{name:'Torpedo',power:260,reach:16,speed:88,turn:2,size:6.4,pit:4.4,wait:.7}
+}
+const words={stepped:'Stepped tower',glass:'Glass tower',drum:'Round tower',twin:'Twin towers',terraces:'Terrace tower',sail:'Sail tower',hexagon:'Hexagon tower',needle:'Needle',spire:'The Spire',plain:'City block',court:'Courtyard block',corner:'Corner block',gable:'Old houses',shed:'Works hall',tank:'Fuel tank',stack:'Works chimney',cooling:'Cooling tower',podium:'Podium tower',arcology:'Arcology',arena:'Arena',hall:'Market hall',block:'City block'}
+export const nameOf=o=>o.kind==='fuel'?'Fuel tank':words[o.name]||'Building'
+export const gunnery=()=>({armed:false,free:false,point:null,ray:null,lock:null,aim:null,on:null,range:0,trigger:false,beam:0,hit:null,rounds:[],wait:0,debt:0,scorch:null,side:0,stock:0,counted:0,told:0})
+
+const unit=v=>{const l=hypot(...v)||1;return v.map(k=>k/l)},from=(a,b)=>b.map((v,i)=>v-a[i])
+// A place on the ship, given in her own frame, as it stands over the land.
+export function aboard(a,[x,y,z]){const c=cos(a.yaw),s=sin(a.yaw),k=cos(a.bank||0),n=sin(a.bank||0),X=x*k-y*n,Y=x*n+y*k;return [a.x+X*c+z*s,4.71+a.h+Y,a.z-X*s+z*c]}
+export const forward=a=>[-sin(a.yaw),-cos(a.yaw)]
+export const middle=o=>without(o,0,standing(o)*.46,0)
+
+// ---- The first thing a line meets: a building, the ground or the water.
+const level=(x,z)=>max(sea,ground(x,z))
+export function strike(p,d,far=arms.beam.far){
+ const wall=trace(p,d,far),end=wall?wall.t:far,gap=t=>p[1]+d[1]*t-level(p[0]+d[0]*t,p[2]+d[2]*t),at=t=>p.map((v,i)=>v+d[i]*t)
+ let t=0,last=0
+ for(let i=0;i<220&&t<end;i++){
+   const g=gap(t)
+   if(g<=.04){let a=last,b=t;for(let k=0;k<11;k++){const m=(a+b)/2;gap(m)>.04?a=m:b=m}
+     const q=at(b),wet=ground(q[0],q[2])<sea-.05,e=.8,n=wet?[0,1,0]:unit([level(q[0]-e,q[2])-level(q[0]+e,q[2]),2*e,level(q[0],q[2]-e)-level(q[0],q[2]+e)])
+     return {t:b,at:q,n,lot:null,water:wet}}
+   last=t;t=min(end,t+max(.5,min(g*.6,16)));if(t>=end)break
+ }
+ return wall?{t:wall.t,at:at(wall.t),n:wall.n,lot:wall.lot,water:false}:null
+}
+
+// ---- Aiming
+export const inTown=([x,,z])=>outline(...toTown(x,z))<14
+// Where the bow points at the ground: further ahead the higher she is.
+export function ahead(a){const [x,z]=forward(a),far=min(420,90+a.h*1.5),p=aboard(a,[0,-1,-12]),q=[a.x+x*far,level(a.x+x*far,a.z+z*far)+1.5,a.z+z*far];return unit(from(p,q))}
+export function sight(g,a){
+ const p=aboard(a,[0,-1,-12]);if(g.lock&&standing(g.lock)<Math.max(1,g.lock.h*.12))g.lock=null
+ let h=null
+ if(g.lock)h={at:middle(g.lock),lot:g.lock}
+ else if(g.ray)h=strike(...g.ray)
+ else if(g.point)h={at:g.point,lot:g.on&&standing(g.on)>1?g.on:null}
+ h??=strike(p,ahead(a));if(!h)return g.aim=null
+ g.aim=h.at;g.on=h.lot||null;g.range=hypot(...from(p,h.at));return g.aim
+}
+// What stands out ahead of her: tall, close and near the middle of the view comes first.
+export function targets(a,far=460,many=9){
+ const [x,z]=forward(a),out=[]
+ for(const o of plan().index.near(a.x+x*far*.5,a.z+z*far*.5,far*.62)){
+   const h=standing(o);if(h<2.5||h<o.h*.25)continue;const dx=o.x-a.x,dz=o.z-a.z,d=hypot(dx,dz),k=(dx*x+dz*z)/max(1,d);if(k<.55||d>far)continue
+   out.push({o,score:h*(o.kind==='landmark'?1.5:o.kind==='fuel'?3:1)*k**4/(60+d)})
+ }
+ return out.sort((p,q)=>q.score-p.score).slice(0,many).map(t=>t.o)
+}
+export function next(g,a){const list=targets(a);if(!list.length){g.lock=null;return null}g.point=g.ray=null;return g.lock=list[(list.indexOf(g.lock)+1)%list.length]}
+export function point(g,hit){g.lock=null;g.ray=null;g.point=hit?.at||null;g.on=hit?.lot||null}
+
+// ---- Permission. A place where people still are is not fired on without the captain's word.
+export const people=(g,town)=>g.aim&&inTown(g.aim)&&town.fled<.85?souls(town):0
+export const held=(g,town)=>!g.free&&people(g,town)>0
+
+// ---- Firing
+export function launch(g,kind,a){
+ const tube=hardpoints.tubes[g.side^=1],p=aboard(a,tube),[x,z]=forward(a),c=cos(a.yaw),s=sin(a.yaw),out=sign(tube[0]),up=kind==='missile'?5:-1
+ g.wait=arms[kind].wait
+ const r={kind,p,v:[x*(a.v+30)+c*(a.slip+out*9),(a.vh||0)+up,z*(a.v+30)-s*(a.slip+out*9)],aim:[...g.aim],lot:g.lock||g.on,age:0,whirl:Math.random()*6.28}
+ g.rounds.push(r);return r
+}
+// They turn toward the mark harder and harder, so that they leave straight and arrive on it.
+function guide(r,dt){
+ const R=arms[r.kind];r.age+=dt
+ if(r.lot&&standing(r.lot)<r.aim[1]-r.lot.y)r.aim=standing(r.lot)>1?middle(r.lot):[r.lot.x,r.lot.y+.4,r.lot.z]
+ const to=unit(from(r.p,r.aim)),k=min(1,dt*R.turn*min(2.6,.35+r.age*1.7))
+ if(r.kind==='missile'){const w=.34*exp(-r.age*.9),q=r.whirl+r.age*8;to[0]+=cos(q)*w*to[2];to[2]-=cos(q)*w*to[0];to[1]+=sin(q)*w}
+ for(let i=0;i<3;i++)r.v[i]+=(to[i]*R.speed-r.v[i])*k
+}
+function burst(town,r,hit){
+ const R=arms[r.kind],at=hit.at.map((v,i)=>v+hit.n[i]*.35)
+ if(hit.water)blast(town,at,R.power*.4,R.reach)          // a quay close by still feels it
+ else{blast(town,at,R.power,R.reach);if(!hit.lot)crater(town,hit.at,R.pit)}
+ return {kind:'burst',by:r.kind,at,n:hit.n,lot:hit.lot,water:hit.water,size:R.size}
+}
+// A tenth of a second of beam on whatever it touches.
+function burn(g,town,h){
+ const e={kind:'beam',at:h.at,n:h.n,lot:h.lot,water:h.water};if(h.water)return e
+ if(h.lot){const q=within(h.lot,...h.at);hurt(town,h.lot,q,arms.beam.rate*.1,{wide:arms.beam.wide,heat:1.5});town.alarm=true;return e}
+ const o=g.scorch;if(o&&hypot(...from(o.at,h.at))<1.3)o.t+=.1;else g.scorch={at:h.at,t:.1,cut:0}
+ const s=g.scorch;if(s.t-s.cut>.5){s.cut=s.t;crater(town,s.at,min(2.6,.55+.4*cbrt(s.t)))}
+ return e
+}
+// One frame. `able` says whether the guns have power. Returns what has happened.
+export function work(g,town,a,dt,{able=true}={}){
+ const out=[];g.wait=max(0,g.wait-dt)
+ const p=aboard(a,[0,-.4,-12]),on=g.armed&&g.trigger&&able&&!!g.aim&&!held(g,town);g.hit=null
+ g.beam+=((on?1:0)-g.beam)*(1-exp(-dt*(on?16:10)))
+ if(g.beam>.03&&g.aim){
+   const h=strike(p,unit(from(p,g.aim)));g.hit=h
+   if(on&&h){g.debt=min(.35,g.debt+dt);while(g.debt>=.1){g.debt-=.1;out.push(burn(g,town,h))}}
+ }
+ for(let i=g.rounds.length;i-->0;){
+   const r=g.rounds[i];let left=min(dt,.25),hit=null
+   while(left>1e-6&&!hit){
+     const t=min(left,1/60);left-=t;guide(r,t);const v=hypot(...r.v),d=r.v.map(k=>k/v),h=strike(r.p,d,v*t+.2)
+     if(h&&h.t<=v*t+.2)hit=h;else for(let k=0;k<3;k++)r.p[k]+=r.v[k]*t
+   }
+   if(hit)out.push(burst(town,r,hit))
+   if(hit||r.age>12)g.rounds.splice(i,1)
+ }
+ return out
+}

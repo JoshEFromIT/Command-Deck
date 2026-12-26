@@ -1,0 +1,89 @@
+// What an explosion leaves lying about: chunks in the air, bowls in the ground, heaps where a
+// building stood, and rings that run out over street or water. Pools of instances, all in the
+// frame of the land; chunks and rings follow from the time they were thrown, like the smoke.
+import {T,rng} from './art.js'
+import {surface,shared} from './masonry.js'
+import {bend,curve} from './air.js'
+const {cos,sin,PI,hypot,min,max,sqrt,floor}=Math,tau=PI*2
+export const weight=5.2                       // how fast a chunk falls; a little more than a tower
+// One draw call for a pool of things that each carry sixteen numbers.
+function pool(g,material,room,names){
+ const own=new Float32Array(room*16),buffer=new T.InstancedInterleavedBuffer(own,16,1);buffer.setUsage(T.DynamicDrawUsage);names.forEach((k,i)=>g.setAttribute(k,new T.InterleavedBufferAttribute(buffer,4,i*4)));g.instanceCount=0
+ const mesh=new T.Mesh(g,material);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.keep=true;let next=0,used=0,fresh=[]
+ return {mesh,put(...numbers){own.set(numbers.flat(),next*16);fresh.push(next);next=(next+1)%room;used=min(room,used+1)},clear(){next=used=0;g.instanceCount=0},
+   update(){g.instanceCount=used;if(!fresh.length)return;buffer.clearUpdateRanges();const a=min(...fresh),b=max(...fresh);buffer.addUpdateRange(a*16,(b-a+1)*16);buffer.needsUpdate=true;fresh=[]}}
+}
+const instanced=geometry=>{const g=new T.InstancedBufferGeometry();g.setIndex(geometry.index);for(const [k,a] of Object.entries(geometry.attributes))g.setAttribute(k,a);return g}
+
+// ---- Chunks: slabs, bricks and bent plate. They fly, turn over and stay where they come down.
+export function chunks(parent,room=900){
+ const m=bend(surface('chunks',{varyings:'varying vec3 vLand,vBit;flat varying vec4 vSort;\n',tools:`attribute vec4 from,fly,about,look;vec3 home,big;vec3 whirl(vec3 v,vec3 k,float a){float c=cos(a),s=sin(a);return v*c+cross(k,v)*s+k*dot(k,v)*(1.-c);}\n`,
+  normal:`float t0=clock-from.w,u0=clamp(t0,0.,fly.w);vec3 axis=normalize(about.xyz*2.-1.+.001);float ang=about.w*u0+about.x*6.;big=look.x*vec3(.5+about.y,.16+.5*about.z*about.x,.4+.8*about.x)*step(0.,t0)*(1.-smoothstep(44.,52.,t0));home=from.xyz+fly.xyz*u0-vec3(0.,.5*${weight.toFixed(1)}*u0*u0,0.);vec3 objectNormal=whirl(normal,axis,ang);`,
+  vertex:`vBit=position;vSort=look;transformed=home+whirl(position*big,axis,ang);vLand=transformed;`,
+  body:`day=daylight(vLand);{float s=vSort.y,n=n2(vBit.xz*3.+s*40.)*.6+n2(vBit.xy*7.+s*9.)*.4;vec3 c=s<.5?vec3(.33,.32,.3):s<.72?vec3(.26,.13,.085):s<.88?vec3(.2,.21,.22):vec3(.05,.08,.09);c*=.55+.8*n;c=mix(c,vec3(.02),vSort.z*smoothstep(.3,.7,n+vSort.z*.3));rough=s>.88?.15:.9;diffuseColor.rgb=c;}`})),box=new T.BoxGeometry(1,1,1)
+ const p=pool(instanced(box),m,room,['from','fly','about','look']);p.mesh.renderOrder=-2.2;m.transparent=true;parent.add(p.mesh)
+ // `floor` gives the ground under a place, so that a chunk knows when it will land.
+ return {...p,material:m,throw(from,v,size,{sort=Math.random(),burnt=0,floor:under=()=>0,wait=0}={}){
+   let t=2;for(let i=0;i<4;i++){const y=under(from[0]+v[0]*t,from[2]+v[2]*t)+size*.12,q=v[1]*v[1]+2*weight*max(0,from[1]-y);t=(v[1]+sqrt(q))/weight}
+   p.put(from,shared.clock.value+wait,v,t,[Math.random(),Math.random(),Math.random()],(Math.random()-.5)*11,size,sort,burnt,0)}}
+}
+
+// ---- Rings: a shock running out over the ground, or foam and ripples over water.
+export function rings(parent,room=20){
+ const g=new T.InstancedBufferGeometry(),q=new T.PlaneGeometry(2,2);q.rotateX(-PI/2);g.setIndex(q.index);g.setAttribute('position',q.attributes.position)
+ const m=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6,side:T.DoubleSide,uniforms:{clock:shared.clock},
+  vertexShader:`attribute vec4 from,span,tint,more;uniform float clock;varying vec2 at;varying float age,big;flat varying vec4 vSpan,vTint;
+   void main(){age=(clock-from.w)/span.y;vSpan=span;vTint=tint;big=span.x;at=position.xz;float on=step(0.,age)*step(age,1.);vec4 w=modelMatrix*vec4(from.xyz+position*span.x*on,1.);w.y-=dot(w.xz,w.xz)*${curve.toExponential(4)};gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragmentShader:`varying vec2 at;varying float age,big;flat varying vec4 vSpan,vTint;
+   float hh(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}float nn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1.,0.)),f.x),mix(hh(i+vec2(0.,1.)),hh(i+1.),f.x),f.y);}
+   void main(){float r=length(at),a;if(r>1.)discard;vec2 p=at*big;float run=1.-pow(1.-age,2.4),left=1.-age;
+    if(vSpan.z<.5){float front=run*.94,d=(r-front)*big;a=exp(-d*d/(1.+big*.02))*left*left+.35*smoothstep(front,front-.35,r)*step(r,front)*left*left*left;a*=.55+.45*nn(p*.8);}
+    else{ // foam thrown from the middle, and rings of ripples outside it
+     float n=nn(p*.7+age*2.)*.6+nn(p*2.3-age*3.)*.4,front=.12+run*.8,foam=smoothstep(front,front*.35,r)*smoothstep(.2+age*.5,.75+age*.3,n+.25*left),w=exp(-pow((r-front)*big*.45,2.));a=(foam*.9+w*(.45+.5*n)+.3*exp(-pow((r-front*.72)*big*.5,2.)))*smoothstep(1.,.7,age)*smoothstep(1.,.86,r);}
+    gl_FragColor=vec4(vTint.rgb,a*vTint.a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+   }`})
+ const p=pool(g,m,room,['from','span','tint','more']);p.mesh.renderOrder=5;parent.add(p.mesh)
+ return {...p,spread(at,radius,seconds,{water=false,tint=water?[.82,.9,.93,.95]:[.8,.74,.66,.5],wait=0}={}){p.put(at,shared.clock.value+wait,radius,seconds,water?1:0,Math.random(),tint,0,0,0,0)}}
+}
+
+// ---- Bowls. The ground is left out inside them (see `scars`), and this is what lies there instead.
+export function bowls(parent,room){
+ const p=[],index=[],rows=[[0,-.36],[.18,-.345],[.36,-.28],[.55,-.17],[.74,-.03],[.9,.11],[1,.155],[1.12,.12],[1.3,.05],[1.55,-.02],[1.8,-.09]],n=30,rand=rng(4021),wobble=Array.from({length:3},()=>[rand()*tau,floor(rand()*4)+3])
+ for(const [r,y] of rows)for(let i=0;i<n;i++){const a=i/n*tau,w=1+.05*wobble.reduce((s,[f,k])=>s+sin(a*k+f),0)*min(1,r*1.4);p.push(cos(a)*r*w,y+(r>.6&&r<1.4?.035*sin(a*9+r*7)*rand()*2:0),sin(a)*r*w)}
+ for(let j=0;j<rows.length-1;j++)for(let i=0;i<n;i++){const a=j*n+i,b=j*n+(i+1)%n;index.push(a,b,a+n,b,b+n,a+n)}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(index);g.computeVertexNormals()
+ const m=bend(surface('bowl',{varyings:'varying vec3 vLand,vBit;\n',vertex:'vBit=position;vLand=(instanceMatrix*vec4(position,1.)).xyz;',
+  body:`day=daylight(vLand);{float r=length(vBit.xz),n=n2(vLand.xz*1.3)*.5+n2(vLand.xz*4.1)*.3+n2(vLand.xz*11.)*.2,ray=n2(vec2(atan(vBit.z,vBit.x)*7.,r*1.5));vec3 soil=vec3(.17,.135,.1)*(.5+n),stone=vec3(.3,.29,.27)*(.5+.8*n);
+   vec3 c=mix(soil,stone,step(.62,n2(vLand.xz*2.7)));c=mix(c,vec3(.02,.018,.016),smoothstep(1.25,.2,r+.5*(ray-.5))*.86);diffuseColor.rgb=c;diffuseColor.a*=1.-smoothstep(1.25,1.72,r+(n-.5)*.7);rough=.96;lean=vec3(n2(vLand.xz*5.)-.5,0.,n2(vLand.xz*5.+9.)-.5)*.5;}`,options:{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}})),mesh=new T.InstancedMesh(g,m,room)
+ m.transparent=true;mesh.count=0;mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.keep=true;mesh.renderOrder=-2.1;parent.add(mesh)
+ const q=new T.Matrix4(),turn=new T.Quaternion(),spin=new T.Quaternion(),up=new T.Vector3(0,1,0),n0=new T.Vector3(),at=new T.Vector3(),size=new T.Vector3()
+ // `lie` tells how the ground slopes under a place.
+ return {mesh,material:m,lay(list,lie){list.forEach((c,i)=>{const e=c.r*.7,h=(a,b)=>lie(c.x+a,c.z+b);n0.set(h(-e,0)-h(e,0),2*e,h(0,-e)-h(0,e)).normalize();turn.setFromUnitVectors(up,n0).multiply(spin.setFromAxisAngle(up,c.x*7+c.z));mesh.setMatrixAt(i,q.compose(at.set(c.x,lie(c.x,c.z)+.03,c.z),turn,size.setScalar(c.r)))});mesh.count=list.length;mesh.instanceMatrix.needsUpdate=true}}
+}
+
+// ---- Heaps: a mound of broken floors with slabs and beams standing out of it.
+export function heaps(parent,room=360){
+ const rand=rng(7703),pos=[],nor=[],sort=[],m4=new T.Matrix4(),nm=new T.Matrix3(),v=new T.Vector3(),k=13
+ const height=(x,z)=>{const r=hypot(x,z)*2;return max(-.12,(1-r**1.7)*.62*(.75+.5*sin(x*21+3)*sin(z*17+1)*.6+.12))}
+ const tri=(a,b,c,s)=>{const e=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],f=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],n=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]],l=hypot(...n)||1;for(const q of [a,b,c]){pos.push(...q);nor.push(n[0]/l,n[1]/l,n[2]/l);sort.push(s)}}
+ const grid=(i,j)=>{const x=(i/k-.5)*1.24,z=(j/k-.5)*1.24;return [x+(rand()-.5)*.02,height(x,z),z]};const g0=Array.from({length:k+1},(_,i)=>Array.from({length:k+1},(_,j)=>grid(i,j)))
+ for(let i=0;i<k;i++)for(let j=0;j<k;j++){tri(g0[i][j],g0[i][j+1],g0[i+1][j],0);tri(g0[i+1][j],g0[i][j+1],g0[i+1][j+1],0)}
+ const box=new T.BoxGeometry(1,1,1).toNonIndexed(),bp=box.attributes.position,bn=box.attributes.normal
+ for(let i=0;i<58;i++){
+   const a=rand()*tau,r=sqrt(rand())*.56,x=cos(a)*r,z=sin(a)*r,long=rand()<.3,s=long?[.018,.05,.2+.3*rand()]:[.07+.17*rand(),.03+.03*rand(),.06+.16*rand()]
+   m4.compose(new T.Vector3(x,max(0,height(x,z))+(long?.05:.015)+rand()*.04,z),new T.Quaternion().setFromEuler(new T.Euler((rand()-.5)*(long?1.5:1),rand()*tau,(rand()-.5)*1)),new T.Vector3(...s));nm.getNormalMatrix(m4);const t=.2+.8*rand()
+   for(let q=0;q<bp.count;q++){v.fromBufferAttribute(bp,q).applyMatrix4(m4);pos.push(v.x,v.y,v.z);v.fromBufferAttribute(bn,q).applyMatrix3(nm).normalize();nor.push(v.x,v.y,v.z);sort.push(t)}
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));g.setAttribute('sort',new T.Float32BufferAttribute(sort,1))
+ const m=bend(surface('heap',{varyings:'attribute float sort;varying float vSort;varying vec3 vLand;\n',vertex:'vSort=sort;vLand=(instanceMatrix*vec4(position,1.)).xyz;',
+  body:`day=daylight(vLand+vec3(0.,.3,0.));{float n=n2(vLand.xz*1.9+vLand.y)*.5+n2(vLand.xz*6.3+vLand.y*3.)*.3+n2(vLand.zy*15.)*.2,s=vSort;vec3 c=s<.01?mix(vec3(.2,.185,.165),vec3(.34,.325,.3),n):s<.62?vec3(.36,.35,.33):s<.82?diffuseColor.rgb:vec3(.13,.12,.115);c*=.5+.85*n;c=mix(c,vec3(.02,.018,.017),smoothstep(.5,.75,n2(vLand.xz*.6+4.)*.7+n*.3)*.75);diffuseColor.rgb=c;rough=.95;lean=vec3(n2(vLand.xz*4.)-.5,0.,n2(vLand.xz*4.+9.)-.5)*.6*step(s,.01);}`})),mesh=new T.InstancedMesh(g,m,room)
+ m.transparent=true;mesh.count=0;mesh.setColorAt(0,new T.Color());mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.keep=true;mesh.renderOrder=-2.25;parent.add(mesh)
+ const q=new T.Matrix4(),turn=new T.Quaternion(),up=new T.Vector3(0,1,0),at=new T.Vector3(),size=new T.Vector3(),hue=new T.Color(),growing=[]
+ return {mesh,material:m,clear(){mesh.count=0;growing.length=0},
+   // A heap rises out of the dust while its building comes down.
+   pile([x,y,z],w,d,h,angle,color=0x6b4a3a,now=false){const i=mesh.count<room?mesh.count++:floor(Math.random()*room),e={i,x,y,z,w,d,h,angle,t:now?1:0};mesh.setColorAt(i,hue.set(color));mesh.instanceColor.needsUpdate=true;if(now)this.set(e);else growing.push(e)},
+   set(e){const k=e.t*(2-e.t);mesh.setMatrixAt(e.i,q.compose(at.set(e.x,e.y-.1-(1-k)*e.h,e.z),turn.setFromAxisAngle(up,-e.angle),size.set(e.w*1.12,max(.05,e.h*1.7),e.d*1.12)));mesh.instanceMatrix.needsUpdate=true},
+   update(dt){for(let i=growing.length;i-->0;){const e=growing[i];e.t=min(1,e.t+dt/1.4);this.set(e);if(e.t>=1)growing.splice(i,1)}}}
+}

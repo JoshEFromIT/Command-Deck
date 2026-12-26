@@ -8,7 +8,6 @@ import {plan,shapes,shapesOf,dry,level,bed,bounds,bridges,channel,turn as headin
 import {walls,broken,paving,fitting,shared,picture,view,daylight} from './masonry.js'
 import {bend} from './air.js'
 import {traffic,flow} from './traffic.js'
-import {aged,harmOf} from './ruin.js'
 const {sin,cos,PI,hypot,max,min,abs,floor,ceil,sign}=Math,tau=2*PI
 // The town's plan and its light, for shaders that are not built by `surface`.
 const townOf=`${shapes}
@@ -192,26 +191,23 @@ export function downtown(parent){
  const n=256,ash=new Uint8Array(n*n*4),soot=new T.DataTexture(ash,n,n,T.RGBAFormat,T.UnsignedByteType);soot.minFilter=soot.magFilter=T.LinearFilter;soot.needsUpdate=true;shared.soot.value=soot
  const sets=shapesOf.map((name,i)=>{
    const mine=lots.filter(o=>o.form===i),g=solid(drafts[i]),room=max(1,mine.length),harm={look:4,harm:4,woundA:4,woundB:4,woundC:4}
-   const set={sound:crowd(root,g,near,room,{look:4}),broken:crowd(root,g,hurt,room,harm),loose:crowd(root,g,hurt,min(10,room),harm)};for(const o of mine)set.sound.put(o.id,matrixOf(o),{look:lookOf(o)});return set
+   const set={sound:crowd(root,g,near,room,{look:4}),broken:crowd(root,g,hurt,room,harm),loose:crowd(root,g,hurt,min(30,room),harm)};for(const o of mine)set.sound.put(o.id,matrixOf(o),{look:lookOf(o)});return set
  })
  const ground=streets(root),steel=structures(root),plants=rooftops(root,states),green=avenue(root,trees),moving=traffic(root)
  // Near things first, so that what they hide is not worked out twice.
  for(const s of sets)for(const k of ['sound','broken','loose'])s[k].mesh.renderOrder=-2.3;steel.renderOrder=plants.renderOrder=-2.25;ground.renderOrder=-2.2
  const materials=[near,hurt,ground.material,steel.material,plants.material,green.mesh.material];for(const m of materials){bend(m);m.transparent=m.forceSinglePass=true}
  materials.push(...moving.materials);const share=materials.map(m=>m.opacity)
- let shot=null,stale=true
+ let shot=null,stale=true,taken=-9
  // `fine` is what is too small to show in a reflection.
  return {root,sets,ground,green,heights,ash,soot,moving,fine:[moving.root,green.mesh,plants,steel],fade(value){root.visible=value>.002;materials.forEach((m,i)=>m.opacity=value*share[i])},
    // What a building looks like now: `harm` null means sound.
    show(o,harm){const s=sets[o.form],m=matrixOf(o);if(!harm){s.broken.drop(o.id);s.sound.put(o.id,m,{look:lookOf(o)})}else{s.sound.drop(o.id);s.broken.put(o.id,m,{look:lookOf(o),...harm})}heights[o.id*4]=o.y+standing(o);states.value.needsUpdate=true;stale=true},
    stale(){stale=true},
    // The same plan stands on every world; what differs is who, if anyone, still lives in it.
-   settle({life=0,wreck=0,bare=false}={},burnt=.25){
-     flow.value=life;shared.power.value=life?1:0;green.mesh.visible=!bare
-     const old=wreck?aged(wreck,burnt):new Map();for(const o of lots){const b=old.get(o.id);if(b)o.top=b.top;else delete o.top;this.show(o,b?harmOf(o,b):null)}
-   },
+   settle({life=0,bare=false}={}){flow.value=life;shared.power.value=life?1:0;green.mesh.visible=!bare;for(const o of lots)this.show(o,null)},
    // Once a frame: where the eye is in the land, and new pictures from above if something has changed.
    see(camera,land,renderer,size){
      if(!root.visible)return;const light=size<1000;land.updateMatrixWorld();moving.update(shared.clock.value,camera,land,light);green.thin(light?.5:1);land.worldToLocal(shared.eyeLand.value.setFromMatrixPosition(camera.matrixWorld))
-     if(shot&&shot.size!==size){shot.tall.dispose();shot.out.dispose();shot=null;stale=true}if(!shot){shot=picture(renderer,sets.flatMap(s=>[{mesh:s.sound.mesh},{mesh:s.broken.mesh,broken:true}]),green.mesh.geometry,size);shot.size=size}if(stale){stale=false;shot.take()}}}
+     if(shot&&shot.size!==size){shot.tall.dispose();shot.out.dispose();shot=null;stale=true}if(!shot){shot=picture(renderer,sets.flatMap(s=>[{mesh:s.sound.mesh},{mesh:s.broken.mesh,broken:true}]),green.mesh.geometry,size);shot.size=size}const now=shared.clock.value;if(stale&&!(now-taken<.4&&now>=taken)){stale=false;taken=now;shot.take()}}}
 }

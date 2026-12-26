@@ -85,6 +85,10 @@
 .foe:not(.lead)>i{width:8px;height:8px;left:-4px;top:-4px;rotate:45deg;background:var(--mark)}.foe:not(.lead)>div{top:12px}
 .foe:before{content:'';position:absolute;inset:-24px;width:48px;height:48px}
 #hud .foe.hot{--mark:#ff8478}
+/* The sight of the weapons over a planet: a small cross in an open ring. */
+#hud .aim{--mark:#ffc79a;--w:42px!important;--h:42px!important}#hud .aim.hot{--mark:#ff8f7c}
+.aim>i{mask:none;border:0;background:radial-gradient(circle,var(--mark) 0 1.6px,transparent 2.2px),conic-gradient(from 20deg,var(--mark) 0 14%,transparent 14% 25%,var(--mark) 25% 39%,transparent 39% 50%,var(--mark) 50% 64%,transparent 64% 75%,var(--mark) 75% 89%,transparent 89%);-webkit-mask:radial-gradient(circle,#000 0 2.4px,transparent 3px 18.5px,#000 19px);mask:radial-gradient(circle,#000 0 2.4px,transparent 3px 18.5px,#000 19px)}
+#hud .aim.edge>i{-webkit-mask:none;mask:none}
 /* An arrow with a notch: a plain triangle looks the same when it is turned by a third. */
 #hud .mark.edge>i{width:22px;height:14px;left:-11px;top:-7px;scale:1;rotate:none;border:0;border-radius:0;mask:none;background:var(--mark);clip-path:polygon(0 0,100% 50%,0 100%,32% 50%)}#hud .mark.edge:not(.lead)>i{width:16px;height:10px;left:-8px;top:-5px}
 .foe.edge:not(.lead)>i{opacity:.75}.mark.edge>div{top:16px}#marks .mark[data-side=low]>div{top:auto;bottom:calc(var(--h,34px)/2 + 6px)}#marks .mark.edge[data-side=low]>div,#marks .mark.place:not(.lead)[data-side=low]>div{bottom:15px}.mark[data-side=right]>div{left:auto;right:14px;top:-9px;transform:none;justify-items:end;text-align:right}.mark[data-side=left]>div{left:14px;top:-9px;transform:none;justify-items:start;text-align:left}

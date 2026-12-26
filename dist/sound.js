@@ -17,10 +17,11 @@ export const effects={
  warp:{gain:.6},jumpIn:{take:'jumpin',gain:.9},jumpOut:{take:'jumpout',gain:.8},
  fire:{take:'beam',gain:.46,vary:.05,skin:true,sway:.3},launch:{gain:.5,vary:.06,skin:true,sway:.3},torpedo:{gain:.7,vary:.03,skin:true},pulse:{gain:.46,vary:.1,skin:true},
  impact:{gain:.55,vary:.12,skin:true},boom:{take:'detonation',gain:.8,vary:.05,skin:true},detonate:{take:'detonation',gain:.62,rate:.86,vary:.04,skin:true},hit:{gain:.85,vary:.08},rupture:{gain:.62,vary:.06},
- blast:{gain:.8,vary:.06},crash:{gain:.8,vary:.06},groan:{gain:.8,vary:.06},glass:{gain:.8,vary:.06},powerdown:{gain:.8,vary:.06},firefront:{gain:.8,vary:.06}
+ blast:{gain:.8,vary:.06},crash:{gain:.8,vary:.06},groan:{gain:.8,vary:.06},glass:{gain:.8,vary:.06},powerdown:{gain:.8,vary:.06},firefront:{gain:.8,vary:.06},
+ collapse:{gain:.95,vary:.06,skin:true},rubble:{gain:.7,vary:.12,skin:true},plume:{gain:.85,vary:.08,skin:true}
 }
 export const others=['chirps','arc','steps-carpet','steps-deck','steps-ground'],files={lifthall:'./assets/door.mp3',reactor:'./assets/engine.mp3'}
-const urgent=new Set(['alarm','hull','oxygen','warn']),disasters=new Set(['blast','crash','groan','glass','powerdown','firefront'])
+const urgent=new Set(['alarm','hull','oxygen','warn'])
 // Footsteps: one take per half second of the strip, and never the same twice running.
 const soft=new Set([1,8,9]),takes={carpet:5,deck:6,ground:5}
 const underfoot=p=>soft.has(p.deck)?'carpet':p.deck>5||[2,4,5].includes(p.deck)||Math.abs(p.x)>1.5?'deck':'carpet'
@@ -114,8 +115,9 @@ export function shipAudio(p){
    const n=takes[floor],i=lastTake[floor]=((lastTake[floor]||0)+1+Math.floor(Math.random()*(n-1)))%n
    sample('steps-'+floor,{gain:gain*(.82+Math.random()*.3),rate:.93+Math.random()*.12,pan,start:i*.5,length:.46})
  }
- // `value` is the side it comes from, or for a reading the number it reports.
- function sound(name,value=0){
+ // `value` is the side it comes from, or for a reading the number it reports. `share` is how much of
+ // its own strength it has, for things that happen far away.
+ function sound(name,value=0,share=1){
    if(!p.sound||!ac||muted||!p.alarms&&urgent.has(name))return
    const now=ac.currentTime
    switch(name){
@@ -132,13 +134,9 @@ export function shipAudio(p){
    const aboard=!p.out&&!p.ground,side=name==='door'?doorPan:name==='welder'?p.faultSound?.pan||0:e.sway?(turn*=-1)*e.sway:value
    let start=0,length=0
    if(e.of){const [gap,n,long]=e.of,i=lastTake[name]=n>1?((lastTake[name]||0)+1+Math.floor(Math.random()*(n-1)))%n:0;start=i*gap;length=long}
-   sample(e.take||name,{gain:e.gain*(e.skin&&aboard?.72:1),rate:(e.rate||1)*(1+(Math.random()*2-1)*(e.vary||0)),pan:Math.max(-1,Math.min(1,side)),start,length,cut:e.skin&&aboard?(p.walk?1000:2300):undefined})
+   sample(e.take||name,{gain:e.gain*share*(e.skin&&aboard?.72:1),rate:(e.rate||1)*(1+(Math.random()*2-1)*(e.vary||0)),pan:Math.max(-1,Math.min(1,side)),start,length,cut:e.skin&&aboard?(p.walk?1000:2300):undefined})
  }
- // A sound from a disaster: recorded, at its own strength.
- function cue(name,gain=1,pan=0){
-   if(!disasters.has(name)){sound(name,pan);return}
-   if(p.sound&&!muted)sample(name,{gain:effects[name].gain*gain,rate:.94+Math.random()*.12,pan})
- }
+ const cue=(name,gain=1,pan=0)=>sound(name,pan,gain)
  function update(s,walking,opened){
    if(!ac||!p.sound||muted)return
    const t=ac.currentTime,emergency=s.hp.air<50||s.o2<48,inside=!p.out&&!p.ground,deck=acoustics[p.deck]

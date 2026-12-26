@@ -18,7 +18,7 @@ export const acoustics=[
 ]
 const silent=()=>({gain:0,rate:1,cut:9000})
 // The loops and their length in seconds; each file holds a little more than one turn.
-export const loops={hum:11,wind:9,fury:8,field:8,jets:7,deep:12,shore:15,crowd:14,park:15,works:13}
+export const loops={hum:11,wind:9,fury:8,field:8,jets:7,deep:12,shore:15,crowd:14,park:15,works:13,lance:5,scrape:6,siren:16,city:14}
 
 export function surround(s,p){
  const out=Object.fromEntries(Object.keys(loops).map(k=>[k,silent()])),a=p.air,inside=!p.out&&!p.ground,deck=acoustics[p.deck]
@@ -41,6 +41,12 @@ export function surround(s,p){
  // The sea, close to it and out in the open.
  const near=(p.coast||0)*(p.landed?1:p.airborne?smooth(46,7,a.agl):0)*open
  out.shore={gain:near*(inside?.05:p.ground?.5:.34),rate:1,cut:inside?480:9000}
+ // The city below: its traffic, and its sirens once it has been warned. Her own beams, and her
+ // plating when it is dragged over stone.
+ out.city={gain:(p.urban||0)*open*(inside?.07:.34),rate:1,cut:inside?520:6500}
+ out.siren={gain:(p.siren||0)*open*(inside?.05:.2),rate:1,cut:inside?700:4200}
+ out.lance={gain:(p.guns?.beam||0)*(inside?.34:.42),rate:1+.02*Math.sin(s.t*9),cut:inside?1700:9000}
+ out.scrape={gain:clamp(p.scraping||0,0,1)*(inside?.8:.7),rate:.8+.3*clamp(p.scraping||0,0,1),cut:inside?1500:8000}
  // Decks with a life of their own fall quiet as people leave them.
  if(inside&&!p.lift?.car){
    const home=p.deck<ASHORE&&s.hab?s.hab.list[p.deck]:null,people=home&&deck.people?clamp((home.people+home.civil)/45,0,1):1
