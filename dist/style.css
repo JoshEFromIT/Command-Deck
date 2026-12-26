@@ -501,6 +501,11 @@ body.aiming #world{cursor:crosshair}
 #goto[hidden]{display:none!important}
 #goto{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;background:var(--pane);width:100%;margin-top:4px;padding:7px 11px;min-height:36px;font-size:13px;text-align:left;pointer-events:auto;border-radius:2px 2px 12px 2px}
 #goto b{font-weight:600;white-space:nowrap}#goto small{color:var(--amber,#f2ba65);font-size:11px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}#goto.on{border-color:#83d8f5}
+#core[hidden]{display:none!important}
+#core{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;width:100%;margin-top:4px;padding:8px 11px;min-height:42px;font-size:14px;text-align:left;pointer-events:auto;border-radius:2px;color:#fff;background:rgba(150,26,30,.82);border:1px solid #ff8a7a;animation:core 1s steps(2,jump-none) infinite}
+#core b{font-weight:650}#core small{font-size:11px;color:#ffd2c8}
+@keyframes core{50%{background:rgba(214,48,48,.9)}}
+@media(prefers-reduced-motion:reduce){#core{animation:none}}
 #harm.quiet #plan{display:none}#harm.quiet #goto{border-radius:12px 2px 12px 2px}
 #plan canvas{display:block;width:100%}
 body:not(.pilot) #harm{top:calc(var(--y) + 208px)}

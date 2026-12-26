@@ -1,4 +1,4 @@
-import {sections,strikes} from './structure.js'
+import {sections,strikes,severities} from './structure.js'
 import {scenarios,battleSpool} from './battle.js'
 import {battleView,drawSheet,sheet,debrief} from './tactics.js'
 import {dispatch} from './missions.js'
@@ -219,6 +219,7 @@ export function drawMenu(s,p,keep=false){
  const state=v=>v?'On':'Off'
  const h=t=>'<h3>'+t+'</h3>'
  const para=t=>'<p>'+t+'</p>'
+ const severity=()=>row('severity','Damage level',s.level,s.level==='Catastrophic'?'danger':'')
 
  const photo=i=>'<span class="portrait" aria-hidden="true" style="background-position:'+((i%4)/3*100)+'% '+(i<4?0:100)+'%"></span>'
  const station=(j)=>row('room-'+j,places[j],'0'+(entries[j][3]+1))
@@ -232,7 +233,7 @@ export function drawMenu(s,p,keep=false){
  case 'drill':
    title='Combat'
    html=s.battle?para('The battle is paused.')+row('close','Return to the fight','','primary')+row('battle-end','End the battle','Damage and losses stay','danger'):h('Under attack')+para('Several ships that manoeuvre, charge heavy weapons and send boarders. Hold, drive them off, or escape: outrun them, or open the range and jump.')+
-   Object.entries(scenarios).map(([k,v])=>row('battle-'+k,v.name,v.detail,'danger')).join('')+h('Drills')+
+   Object.entries(scenarios).map(([k,v])=>row('battle-'+k,v.name,v.detail,'danger')).join('')+h('Damage level')+para(severities[s.level].note+'. Applies to every hit from here on.')+severity()+h('Drills')+
    (p.walk?para('Return to the bridge chair for the Kestrel duel.'):row('attack-duel','Engage Kestrel','1 vs 1','danger')+
    para('Hold Fire for beams and guided missiles. Launch a heavy torpedo after the shield drops for maximum damage. Change thrust by 40 points to evade a missile or 50 to evade a torpedo.'))+
    row('attack-ambush','Run ambush drill','3 raiders','primary')+h('Simulate a system hit')+
@@ -244,16 +245,16 @@ export function drawMenu(s,p,keep=false){
    title='Damage trial'
    html=sheet+para(p.live?'Interlocks are off. Every strike is real: compartments vent, people aboard can be lost and an engine can be torn away.':'Strike your own hull to test how the ship and crew cope. Shields are bypassed and the results are real until you refit.')+
    row('trial-arm',p.live?'Interlocks released':'Release interlocks',p.live?'Tap to make safe':'Required',p.live?'danger':'primary')+
-   (p.live?row('trial-force','Strength',strikes[p.force][0])+row('trial-aim','Aim by hand','Tap the hull from outside','primary')+h('Strike a section')+
+   (p.live?row('trial-force','Strength',strikes[p.force][0],strikes[p.force][2]?'danger':'')+(strikes[p.force][2]?para('Tears a crater through several decks and sets off explosions that run through the ship. Expect heavy losses.'):'')+row('trial-aim','Aim by hand','Tap the hull from outside','primary')+h('Strike a section')+
      Object.entries(sections).map(([k,v])=>row('trial-hit-'+k,v.name,state(k),f.shed[k]?'spent':'')).join(''):'')+
-   (f.wounds.length||Object.keys(f.shed).length?h('Afterwards')+(f.missing?para(f.missing+(f.missing===1?' person has':' people have')+' been lost through the hull.'):'')+row('trial-refit','Refit the ship','Hull, systems and crew restored'):'')
+   (f.wounds.length||Object.keys(f.shed).length?h('Afterwards')+(f.missing?para(f.missing+(f.missing===1?' person has':' people have')+' been lost.'+(f.away?' '+f.away+' are in lifeboats.':'')):'')+row('trial-refit','Refit the ship','Hull, systems and crew restored'):'')
    break
  }
  case 'structure':
    title='Structural plan'
-   html=sheet+(s.frame.missing?para(s.frame.missing+(s.frame.missing===1?' person has':' people have')+' been lost.'):'')+
+   html=sheet+(s.frame.missing?para(s.frame.missing+(s.frame.missing===1?' person has':' people have')+' been lost.'+(s.frame.away?' '+s.frame.away+' are in lifeboats.':'')):'')+
    row('goto','Go to damage',p.walk&&!p.out?'On foot':'Outside camera')+
-   col(row('systems','Damage control','Repair systems'),row('trial','Damage trial','Strike the hull'))+row('close','Return to duty','','primary')
+   col(row('systems','Damage control','Repair systems'),severity(),row('trial','Damage trial','Strike the hull'))+row('close','Return to duty','','primary')
    break
  case 'debrief':
    [title,html]=debrief(s,{row,para,h})
@@ -356,7 +357,7 @@ export function drawMenu(s,p,keep=false){
  default:
    title='Command paused · v6'
    html=row('close','Resume','','primary')+(!p.trip&&!p.lift&&!p.walk?row('nav','Flight control',p.landed?'Launch':p.docked?'Undock':'Fly, land or dock'):'')+row('missions','Relief routes','Missions')+row('crew','Duty officers','8')+
-   row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+row('follow','Follow damage',p.follow?'On · Camera goes to new damage':'Off')+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
+   row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+severity()+row('follow','Follow damage',p.follow?'On · Camera goes to new damage':'Off')+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
    col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('restart','New voyage','Start over')
  }
  text('#caption',title);text('#category','MERIDIAN  /  '+(['systems','trial','structure'].includes(menu)?'DAMAGE CONTROL':menu==='debrief'?'AFTER ACTION':'COMMAND'))

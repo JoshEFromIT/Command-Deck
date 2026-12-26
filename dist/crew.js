@@ -3,6 +3,7 @@
 import {T,V,PI,group,rng} from './art.js'
 import {GLTFLoader} from './assets/loader.js'
 import {clamp,room} from './ship.js'
+import {volumes} from './rooms.js'
 
 export const roster=[
  ['Elias Vale','Chief engineer','Engines','drive',6],
@@ -135,13 +136,21 @@ class Actor{
    this.g.rotation.set(this.spin*.8,this.yaw0+this.spin*.35,this.spin*.5)
    if(this.adrift>9)this.lost=true
  }
+ // Knocked off their feet. Some get up again when help has come.
+ drop(dead,k){this.down={t:0,dead,face:k<.5?-1:1,roll:(k*7%1-.5)*.7,rise:dead?1e9:26+k*30};this.pace=0}
+ lie(dt){
+   const o=this.down,u=clamp(o.t/.75,0,1),v=clamp((o.t-o.rise)/2.4,0,1),k=u*u*(3-2*u)*(1-v*v*(3-2*v)),b=this.bones;o.t+=dt
+   this.g.rotation.set(k*o.face*PI/2,this.g.rotation.y,k*o.roll*.4,'YXZ');this.g.position.y=.15*k
+   b.L_UpperArm.rotateY(k*(.7+o.roll));b.R_UpperArm.rotateY(-k*(.5-o.roll));b.L_Thigh.rotateZ(k*(.35+o.roll*.5));b.L_Calf.rotateZ(-k*(.5+o.roll*.6));b.R_Calf.rotateZ(-k*.15);b.Neck.rotateX(k*o.roll)
+   if(v===1){this.down=null;this.g.rotation.set(0,this.g.rotation.y,0);this.g.position.y=0}
+ }
  update(dt,s,p,deck){
    if(this.adrift&&!this.lost)this.swept(dt)
    const at=this.g.position,dx=p.x-at.x,dz=p.z-at.z,prox=Math.hypot(dx,dz)
    if(this.lost){this.g.visible=false;return}
    this.g.visible=prox>.42||this.adrift>0
    let speed=0,near=false,turn=0
-   if(!this.adrift){
+   if(!this.adrift&&!this.down){
      near=prox<3.5&&p.walk&&room(p.x,p.z,deck)===room(at.x,at.z,deck)
      const face=Math.atan2(dx,dz)-this.g.rotation.y
      turn=Math.atan2(Math.sin(face),Math.cos(face))
@@ -149,12 +158,14 @@ class Actor{
    }
    if(!this.mixer)return
    const talking=p.menu==='officer'&&p.officer===this.id&&prox<4.5
-   const name=this.adrift?'idle':speed>.05?walkClip(speed):talking?'talk':this.path?(near?'listen':'look'):s.alert&&this.rest==='idle'?'look':this.rest
+   const name=this.adrift||this.down?'idle':speed>.05?walkClip(speed):talking?'talk':this.path?(near?'listen':'look'):s.alert&&this.rest==='idle'?'look':this.rest
    this.play(name)
    if(strideSpeed[name])this.now.timeScale=speed/strideSpeed[name]
-   this.mixer.update(dt)
-   if(this.sit&&!this.adrift)this.settle()
+   this.mixer.update(this.down?0:dt)
+   if(this.down)this.body.position.y=0
+   else if(this.sit&&!this.adrift)this.settle()
    if(this.adrift)this.flail(s.t)
+   else if(this.down){if(this.posed)for(const [b,q] of this.posed)b.quaternion.copy(q);else this.posed=Object.values(this.bones).map(b=>[b,b.quaternion.clone()]);this.lie(dt);if(!this.down)this.posed=null}
    else this.pose(dt,near&&Math.abs(turn)<2.3,turn,s.hit*s.energy,s.t)
  }
 }
@@ -178,17 +189,34 @@ export function populate(levels){
      Object.assign(a,{hole,adrift:.001+i*.001,through:false,spin:0,yaw0:a.g.rotation.y,v:V()})
    }
  },
- // Back to a full crew, once the ship has been to port.
- muster(){
-   for(let i=all.length-1;i>=0;i--){const a=all[i];if(!a.lost&&!a.adrift)continue
+ // A blast in some rooms: `n` people go down, `killed` of them for good. Where nobody happened
+ // to be posted, people who were working there are found on the deck.
+ fall(rooms,n,killed,free){
+   const inRoom=(a,d,r)=>a.d===d&&room(a.g.position.x,a.g.position.z,a.d)===r,list=all.filter(a=>!a.lost&&!a.adrift&&!a.down&&rooms.some(([d,r])=>inRoom(a,d,r))).sort(()=>random()-.5)
+   for(let i=0;i<Math.min(n,7);i++){
+     let a=list[i];const k=random()
+     if(!a){
+       if(all.filter(o=>o.extra).length>=14)break
+       const [d,r]=rooms[i%rooms.length]||[],v=volumes[r];if(!v)break
+       let x,z,ok=false;for(let j=0;j<30&&!ok;j++){x=v.x[0]+(v.x[1]-v.x[0])*(.12+.76*random());z=v.z[0]+(v.z[1]-v.z[0])*(.1+.8*random());ok=free(x,z,d)&&free(x+.5,z,d)&&free(x-.5,z,d)}
+       if(!ok)continue
+       a=new Actor(levels[d],[d,x,z,Math.floor(random()*8),{yaw:random()*6.28}],random);a.extra=true;all.push(a);figures.push(a.g)
+     }else if(a.sit){const y=a.g.rotation.y,x=a.g.position.x-Math.sin(y)*1.05,z=a.g.position.z-Math.cos(y)*1.05;if(free(x,z,a.d))a.g.position.set(x,0,z)}
+     a.drop(i<killed,k)
+   }
+ },
+ // Back to a full crew, once the ship has been to port or everyone is on their feet.
+ muster({missing,wounded}){
+   if(missing)return
+   for(let i=all.length-1;i>=0;i--){const a=all[i];if(!a.lost&&!a.adrift&&!(a.down&&!wounded)&&!(a.extra&&!a.down&&!wounded))continue
      if(a.extra){a.g.removeFromParent();all.splice(i,1);figures.splice(i,1)}
-     else{a.lost=false;a.adrift=0;a.i=0;a.g.position.set(a.home[0],0,a.home[1]);a.g.rotation.set(0,a.home[2],0)}}
+     else{a.lost=false;a.adrift=0;a.down=a.posed=null;a.i=0;a.g.position.set(a.home[0],0,a.home[1]);a.g.rotation.set(0,a.home[2],0)}}
  },
  closest(p,camera){
    if(!p.walk||p.ground||p.out||p.route||p.seat||p.lift)return null
    let best=null,score=99
    for(const a of all){
-     if(!a.g.visible||a.d!==p.deck||a.adrift)continue
+     if(!a.g.visible||a.d!==p.deck||a.adrift||a.down)continue
      const {x,z}=a.g.position,dist=Math.hypot(x-p.x,z-p.z)
      if(dist>3.85||room(x,z,p.deck)!==room(p.x,p.z,p.deck))continue
      const at=V(x,p.levelY+1.52*a.g.scale.y,z).project(camera)

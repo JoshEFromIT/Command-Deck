@@ -67,9 +67,13 @@ for(let d=0;d<decks.length;d++){
  assert(v.frame.missing>0&&inside.people.all.some(a=>a.adrift>0||a.lost),'someone went with the air')
  const mark=facilities.markers.find(o=>o.at===at);assert(mark.wound?.deep)
  v.mend(mark.wound);faults.update(v,q);assert.equal(faults.pull.force,0)
+ // The rooms behind a gutted section come down, and the people in them are hurt.
+ v.wreck(spotOn('starboard',.5,.5).p,spotOn('starboard',.5,.5).n,100,'Catastrophic');for(let i=0;i<30;i++){v.update(.05);faults.update(v,q);inside.people.update(1,v,.05,q)}
+ assert(inside.people.all.some(a=>a.down));assert(q.strain>.5)
+ for(const a of inside.people.all)if(a.down&&a.extra)assert(inside.canMove(a.g.position.x,a.g.position.z,a.d),'casualty is on clear deck')
  v.restored();for(let i=0;i<3;i++){v.update(.05);faults.update(v,q)}
  for(const [o,m] of before)assert.equal(o.material,m,'walls restored')
- assert.equal(inside.people.all.length,crew);assert(!inside.people.all.some(a=>a.lost||a.adrift))
+ assert.equal(inside.people.all.length,crew);assert(!inside.people.all.some(a=>a.lost||a.adrift||a.down))
 }
 for(const [k,[room,x,z,ax,az,look,d]] of Object.entries(sites)){
  const path=route({x:0,z:41.5,deck:d},inside,{point:[ax,az,look,d]})

@@ -25,7 +25,7 @@ import {Ship,clamp,room,entries,sites,systems,decks,places,limit} from './ship.j
 import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
 import {interior} from './interior.js'
-import {spotOn,strikes} from './structure.js'
+import {spotOn,strikes,severities} from './structure.js'
 import {battleSpool} from './battle.js'
 import {displays,floorAt} from './displays.js'
 import {shipAudio} from './sound.js'
@@ -41,8 +41,9 @@ p.motion=motionState(p);p.follow=true;p.watch=null;p.watchMix=0;p.force=1;p.live
 let checkpoint
 try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off'}catch{}
 p.missions=new Missions(checkpoint)
+let savedLevel;try{savedLevel=checkpoint?.getItem('meridian.damage')}catch{}
 const audio=shipAudio(p),{sound,unlock}=audio
-const s=new Ship(sound)
+const s=new Ship(sound);s.grade(savedLevel)
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(40,1,.035,3400)
 const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:true,powerPreference:'high-performance'})
 renderer.toneMapping=T.ACESFilmicToneMapping
@@ -152,6 +153,7 @@ function blocked(type){
    if(s.battle.jammer)return 'Interdictor is holding the drive · Disable it or open the range'
    if(s.hp.drive<25)return 'Engines are too damaged to jump'
  }else if(s.running||p.lift)return 'End the drill or lift ride first'
+ if(s.ejected&&type==='jump')return 'No reactor aboard · Dock to replace it'
  if(!s.battle&&s.hp.drive<50&&!portTrip(type)&&!(p.airborne&&type==='return'))return 'Repair engines to 50% or dock for service'
  if((p.docked&&type!=='undock')||(p.landed&&type!=='launch')||(p.airborne&&!['return','climb'].includes(type)))return p.docked?'Undock before departure':'Return to orbit first'
 }
@@ -221,7 +223,7 @@ function trial(k){
  if(!p.live)return
  if(k==='trial-aim'){menu('');stopPath();flip(true);p.aim=true;s.say('Tap the hull to strike it',4);return}
  const section=k.slice(10);if(s.frame.shed[section])return
- const {p:point,n}=spotOn(section,Math.random(),Math.random());s.wreck(point,n,strikes[p.force][1]);drawMenu(s,p,true)
+ const {p:point,n}=spotOn(section,Math.random(),Math.random());s.wreck(point,n,strikes[p.force][1],strikes[p.force][2]);drawMenu(s,p,true)
 }
 // Where a tap lands on the hull, in the ship's own frame.
 function strikeHull(x,y){
@@ -231,7 +233,7 @@ function strikeHull(x,y){
  if(!at)return
  const point=ship.hull.worldToLocal(at.point.clone()),n=at.face.normal.clone()
  if(n.dot(ship.hull.worldToLocal(cam.position.clone()).sub(point))<0)n.negate()
- s.wreck(point.toArray(),n.toArray(),strikes[p.force][1])
+ s.wreck(point.toArray(),n.toArray(),strikes[p.force][1],strikes[p.force][2])
 }
 // Orders in a running battle. They work from the chair, from outside and while walking.
 function order(k){
@@ -264,6 +266,7 @@ function act(k){
      quality=p.graphics==='Performance'?.64:1;renderer.shadowMap.enabled=p.graphics!=='Performance'
      shadowKey=null;slow=0;fast=0;resize();drawMenu(s,p,true);return
    }
+   if(k==='severity'){const all=Object.keys(severities);s.grade(all[(all.indexOf(s.level)+1)%all.length]);try{checkpoint?.setItem('meridian.damage',s.level)}catch{};drawMenu(s,p,true);return}
    if(k==='follow'){p.follow=!p.follow;try{checkpoint?.setItem('meridian.follow',p.follow?'on':'off')}catch{};drawMenu(s,p,true);return}
    if(k==='livery'){p.livery=wear(next(p.livery));try{checkpoint?.setItem('meridian.livery',p.livery)}catch{};shadowKey=null;probe.off();drawMenu(s,p,true);return}
    if(k==='volume'){p.volume=p.volume>.98?.2:p.volume+.2;audio.volume();drawMenu(s,p,true);return}
@@ -334,6 +337,7 @@ function act(k){
  if(k==='missions'){menu('missions');return}
  if(k==='next-leg'){p.missions.act(p,s,depart,menu);return}
  if(k==='report'){menu('report');return}
+ if(k==='core'){s.ejectCore();return}
  if(p.trip){
    if(k==='view')flip(!p.out)
    if(k==='manual'||k==='lock')manual()
@@ -755,7 +759,7 @@ function draw(dt){
  space.sky.position.y=planet&&outside?air.h:0
  ship.hull.visible=outside
  ship.hull.position.y=orbitalY
- ship.hull.rotation.set(m.pitch,m.bank*.19,m.bank,'YXZ')
+ ship.hull.rotation.set(m.pitch+s.heel.x*.5,m.bank*.19,m.bank+s.heel.z,'YXZ')
  if(!planet&&!berth)ship.hull.position.y+=.074*Math.sin(s.t*.73)+.27*wave
  ship.stance(planet?air.gear:0,air.squat)
  if(planet)ship.hull.position.y+=air.squat+(air.sub>0?.22*Math.sin(s.t*.9)*air.sub*(air.sub<1?1:.3):0)
@@ -806,7 +810,7 @@ function draw(dt){
  }else{
    cam.fov=(p.walk?(cam.aspect<1?84:69):(cam.aspect<1?61:49))*clamp(m.zoom,.38,1.12)+wave*12
    cam.position.set(p.x+.08*lurch,p.ground?footing(p.x,p.z)+p.air.h+.39:deckY+cameraY+.078*recoil*Math.sin(s.t*48),p.z+.13*lurch+(p.walk?0:s.kick*.115))
-   cam.rotation.set(p.tilt+(p.walk?0:m.pitch*.79-.018)-(p.airborne?.062:0),p.look,jitter-(p.walk?0:m.bank*.57)+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
+   cam.rotation.set(p.tilt+(p.walk?0:m.pitch*.79-.018)-(p.airborne?.062:0),p.look,jitter-s.heel.z*.42-(p.walk?0:m.bank*.57)+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
  }
  cam.updateProjectionMatrix();cam.updateMatrixWorld()
  p.near=facilities.select(p,cam,cam.aspect)

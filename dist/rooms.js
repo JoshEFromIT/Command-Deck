@@ -36,6 +36,10 @@ export const openings={
  bridge:[{deck:0,room:0,x:-9,y:2.35,z:28.38,yaw:q},{deck:0,room:0,x:9,y:2.35,z:28.38,yaw:-q}],
  engineering:[{deck:4,room:15,x:-10,y:2.2,z:25.9,yaw:q},{deck:4,room:15,x:10,y:2.2,z:25.9,yaw:-q}]
 }
+// The rooms people of each section live and work in, as [deck, room]. A blow to the section is
+// felt in all of them, even where the outer wall holds.
+export const housing={bow:[[3,14],[5,16],[3,17],[5,19]],port:[[1,2],[1,4],[1,1]],starboard:[[1,3],[1,5]],bridge:[[0,0],[0,7]],engineering:[[2,6],[4,15],[2,8],[4,18]]}
+export const sectionOf=(deck,room)=>Object.keys(housing).find(k=>housing[k].some(([d,r])=>d===deck&&r===room))
 // The opening a wound shows up at. Struts and engines have nobody inside.
 export function opening(w){
  const list=openings[w.section];if(!list)return null

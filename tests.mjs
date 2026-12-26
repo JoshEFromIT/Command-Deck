@@ -304,3 +304,27 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  assert.equal(w.sealed,'plate');assert(!w.deep);assert.equal(s.parts,parts-1);assert(s.frame.hp.port>=60);assert(!s.mend(w))
  console.log('Openings, bulkhead shutters and hull welding passed')
 }
+
+{
+ // Damage levels: one table drives holes, chains, casualties and the reactor.
+ const {Structure,severities,strikes,spotOn,sections,capacity}=await import('./dist/structure.js'),{Ship}=await import('./dist/ship.js'),{sectionOf,housing}=await import('./dist/rooms.js')
+ const run=(s,t)=>{for(let i=0;i<t*60;i++)s.update(1/60)},total=Object.values(sections).reduce((n,v)=>n+v.crew,0),all=s=>s.frame.crew+s.frame.missing+s.frame.away
+ const after=(level,section,t=12)=>{const s=new Ship();s.grade(level);const a=spotOn(section,.5,.5);s.wreck(a.p,a.n,95);run(s,t);assert.equal(all(s),total,'everyone is accounted for');assert(s.frame.wounds.length<=capacity);return s}
+ const down=s=>s.frame.missing+s.frame.wounded+s.frame.away
+ for(const section of ['port','bridge','engineering']){
+   const [a,b,c]=Object.keys(severities).map(level=>after(level,section))
+   assert(Math.max(...a.frame.wounds.map(w=>w.r))<Math.max(...c.frame.wounds.map(w=>w.r)));assert(a.frame.wounds.length<=b.frame.wounds.length&&b.frame.wounds.length<c.frame.wounds.length,section+' chains');assert(down(a)<down(c),section+' losses')
+ }
+ assert.equal(strikes.at(-1)[2],'Catastrophic')
+ // The choice outlives a refit, and an unknown name changes nothing.
+ {const s=new Ship();s.grade('Severe');s.grade('Nonsense');s.restored();assert.equal(s.frame.level,'Severe')}
+ // A failing section puts people into lifeboats, and they come back when it is quiet.
+ {const s=new Ship();s.frame.hp.port=5;const a=spotOn('port',.5,.5);s.wreck(a.p,a.n,58);s.frame.chains.length=0;run(s,12);assert(s.frame.away>0);assert.equal(all(s),total);const away=s.frame.away;run(s,60);assert(s.frame.away<away);assert.equal(all(s),total)}
+ // Reactor: repaired, ejected with two presses, or the ship is lost.
+ const critical=()=>{const s=new Ship();s.grade('Catastrophic');const a=spotOn('engineering',.5,.5);for(let i=0;i<4&&!s.core;i++){s.wreck(a.p,a.n,95);run(s,.1)}assert(s.core,'reactor critical');s.frame.chains.length=0;return s}
+ {const s=critical();s.hp.drive=60;run(s,1);assert.equal(s.core,null);assert(!s.ejected&&!s.perish)}
+ {const s=critical();assert(!s.ejectCore());assert(s.core);assert(s.ejectCore());assert(s.ejected);assert(s.estimate('drive').blocked.startsWith('No reactor'));run(s,8);assert(!s.perish);s.speed=100;assert(s.speedNow<12);s.berth=1;s.job=null;s.service();assert(!s.ejected)}
+ {const s=critical();s.ejectCore();run(s,6);assert(s.core&&!s.core.armed,'arming lapses');s.hp.hull=100;run(s,42);assert(s.perish>0||s.failed)}
+ for(const [k,list] of Object.entries(housing))for(const [d,r] of list)assert.equal(sectionOf(d,r),k)
+ console.log('Damage levels, chain blasts, casualties, lifeboats and reactor passed')
+}

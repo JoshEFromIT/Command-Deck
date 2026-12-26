@@ -12,7 +12,8 @@ export function battleView(s,p){
  const b=s.battle,panel=$('battle');panel.hidden=!b||p.menu!==''
  const card=$('harm'),show=!p.menu&&!p.trip&&!p.ground&&(!!b||s.frame.wounds.length>0||s.frame.missing>0||Object.keys(s.frame.shed).length>0)
  const list=p.menu||p.trip||p.ground||s.perish?[]:reachable(trouble(s),p),next=following(list,p.watch?.key)
- card.hidden=!list.length&&!show;card.classList.toggle('quiet',!show)
+ card.hidden=!list.length&&!show&&!s.core;card.classList.toggle('quiet',!show)
+ const core=$('core');core.hidden=!s.core||p.menu!=='';if(s.core){set(core.firstChild,s.core.armed?'Press again to eject':'Eject reactor');set(core.lastChild,'Fails in '+Math.ceil(s.core.left)+' s')}
  const go=$('goto');go.hidden=!list.length;go.classList.toggle('on',!!p.watch)
  if(next){const here=p.watch||next,word=p.walk&&!p.out?'Walk to damage':p.watch&&list.length>1?'Next damage':'Go to damage',where=(p.watch?here:next).name+' · '+(list.find(o=>o.key===here.key)||here).label
    if(go.firstChild.textContent!==word)go.firstChild.textContent=word;if(go.lastChild.textContent!==where)go.lastChild.textContent=where}

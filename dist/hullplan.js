@@ -80,8 +80,8 @@ export function planSheet(canvas,s){
  title('FROM ABOVE',30,34,13,dim);title('FROM PORT',30,428,13,dim);text('Bow',30,210,17,dim);text('Aft',690,210,17,dim,'right')
  frame(728,8,364,624,{cut:20})
  const [whole,gone,crew]=losses(s)
- ;[['Structural integrity',whole,grade(f.integrity)],['Hull plating lost',gone,f.lost>.001?amber:pale],['Cabin pressure',Math.round(s.pressure)+'%',s.pressure<75?red:pale],['Crew aboard',crew,pale],['Wounded',f.wounded,f.wounded?amber:pale],['Lost',f.missing,f.missing?red:pale]].forEach(([n,v,c],i)=>{
-   const y=40+i*30;text(n,752,y,19,dim);text(v,1068,y,21,c,'right',{weight:650})
+ ;[['Structural integrity',whole,grade(f.integrity)],['Hull plating lost',gone,f.lost>.001?amber:pale],['Cabin pressure',Math.round(s.pressure)+'%',s.pressure<75?red:pale],['Crew aboard',crew,pale],['Wounded',f.wounded,f.wounded?amber:pale],['In lifeboats',f.away,f.away?blue:pale],['Lost',f.missing,f.missing?red:pale]].forEach(([n,v,c],i)=>{
+   const y=36+i*27;text(n,752,y,19,dim);text(v,1068,y,21,c,'right',{weight:650})
  })
  rect(752,218,316,1.5,faint)
  Object.entries(sections).forEach(([id,v],i)=>{

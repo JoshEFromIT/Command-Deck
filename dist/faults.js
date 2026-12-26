@@ -1,22 +1,12 @@
 import {T,V,PI,tau,group,box,pipe,cyl,halo,paint,sign,ice,silver,ink,rim,trim,gold,red,bake,rng} from './art.js'
 import {sites,systems,clamp,room} from './ship.js'
-import {openings,opening,torn} from './rooms.js'
+import {openings,opening,torn,housing} from './rooms.js'
 import {cut,wear,wound,wreckage,closure,flame,film,LIMIT} from './rupture.js'
+import {plumeMap,shower,aftermath} from './havoc.js'
 
 // Damage as the crew sees it. A system fault blows out the wall behind its service panel; a
 // hole in the hull opens the outer wall of a compartment to space. The hull itself, seen from
 // outside, is drawn by wounds.js. Both read the same state, so inside and outside agree.
-function plumeMap(rand){
- return paint(128,128,(c)=>{
-   for(let j=0;j<95;j++){
-     let x=31+rand()*66,y=31+rand()*66,r=13+rand()*18
-     let f=c.createRadialGradient(x,y,0,x,y,r)
-     f.addColorStop(0,'#e5e7e938');f.addColorStop(1,'#fafbff00')
-     c.fillStyle=f;c.fillRect(0,0,128,128)
-   }
- })
-}
-
 const ease=(a,b,rate,dt)=>a+(b-a)*-Math.expm1(-rate*dt)
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
 
@@ -47,22 +37,6 @@ function draught(parent,rand,r){
    litter.instanceMatrix.needsUpdate=true
  }}
 }
-// Falling sparks from a broken conductor. Each follows its own arc and dies on the deck.
-function shower(parent,rand,x,y,z,floor){
- const n=34,at=new Float32Array(n*6),geo=new T.BufferGeometry(),kick=Array.from({length:n},()=>[(rand()-.5)*2.6,rand()*1.5,.5+rand()*1.9,rand()])
- geo.setAttribute('position',new T.BufferAttribute(at,3))
- const o=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xffd28c,blending:T.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false}));o.frustumCulled=false;parent.add(o)
- return {o,update(t,on,blue){
-   o.visible=on;if(!on)return
-   o.material.color.set(blue?0x9feaff:0xffb765).multiplyScalar(2.6)
-   for(let i=0;i<n;i++){
-     const [u,v,w,phase]=kick[i],life=(t*1.35+phase)%1,far=V=>[x+u*V,Math.max(floor,y+v*V-3.6*V*V),z+w*V]
-     at.set([...far(life),...far(life+.035)],i*6)
-   }
-   geo.attributes.position.needsUpdate=true
- }}
-}
-
 // One hole, from the moment it is torn until it is welded over.
 function rupture(level,at,{r,open,depth,floor,front=.62,back=.35},smoke){
  const seed=(Math.abs(at.x*3.7+at.z*1.3+at.deck)%5)+.3,rand=rng(Math.floor(seed*9001)+5)
@@ -132,6 +106,7 @@ export function damageArt(inside){
    return {k,x,z,d,lamp,body,door,at,depth:k==='air'?.3:.9}
  })
  const rent=(key,at,shape)=>{if(!holes.has(key))holes.set(key,rupture(inside.levels[at.deck],at,{floor:0,...shape},smoke));return holes.get(key)}
+ const havoc=aftermath(inside,smoke)
  let lastEvent=0,draw={x:0,z:0,force:0}
  return {
    // Air on its way out drags at anyone in the room.
@@ -171,8 +146,11 @@ export function damageArt(inside){
      for(const e of s.frame.events)if(e.id>lastEvent){
        lastEvent=e.id
        if(e.kind==='lost'&&e.wound){const at=opening(e.wound);if(at)inside.people.sweep(at,e.n,here===at.room,s)}
+       if(e.kind==='hurt')inside.people.fall(housing[e.section]||[],e.n,e.killed,(x,z,d)=>inside.canMove(x,z,d))
      }
-     if(!s.frame.missing)inside.people.muster()
+     inside.people.muster(s.frame);const ruin=havoc.update(s,p,dt,here)
+     if(ruin.level>report.level)Object.assign(report,{level:ruin.level,key:undefined,hue:0xff8a3a,at:ruin.at,pan:0})
+     strain=Math.max(strain,ruin.strain)
      live.sort((a,b)=>Math.hypot(a.at.x-p.x,a.at.z-p.z)-Math.hypot(b.at.x-p.x,b.at.z-p.z));cut(live.slice(0,LIMIT).map(h=>h.hole))
      p.faultSound=report;p.strain=strain;p.gale=Math.min(1,draw.force)
    }

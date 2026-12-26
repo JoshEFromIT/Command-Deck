@@ -58,7 +58,7 @@ export function woundable(material){
       if(state[i].x>.5&&edge<0.)discard;
       float soot=smoothstep(2.7,1.1,q+rag*.9)*.96;
       charred=max(charred,soot);
-      ember=max(ember,face[i].w*face[i].w*smoothstep(.17,0.,edge)*smoothstep(.42,.72,shred(vWound*7.+clock*.12))*(.5+.9*shred(vWound*23.+clock*.7)));
+      ember=max(ember,face[i].w*face[i].w*smoothstep(min(.17,.1/spot[i].w),0.,edge)*smoothstep(.42,.72,shred(vWound*7.+clock*.12))*smoothstep(-.1,.5,shred(vWound*1.3+3.)-max(0.,spot[i].w-1.2)*.22)*(.5+.9*shred(vWound*23.+clock*.7)));
     }`)
     .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=mix(1.,.09,charred);')
     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.95,charred);')
@@ -67,32 +67,59 @@ export function woundable(material){
  }
  return material
 }
-// What shows through a hole: one storey of compartments behind the skin, traced per pixel, so
-// a flat sheet has the depth of real rooms. Deck edges catch light; some rooms still have power.
+// What shows through a hole. Behind the skin the ship is a grid of rooms; each sight line is
+// followed from wall to wall through it, and the blast has cleared a rough bowl out of the
+// middle. So decks end in the air, bulkheads are bitten through, and the view shifts as the
+// camera moves, whatever the size of the hole.
 const inner=(only=0)=>new T.ShaderMaterial({uniforms:{...shared,only:{value:only}},
- vertexShader:'varying vec2 at;varying vec3 eye,n,vWound;void main(){at=uv;vWound=position;vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*p;}',
-  fragmentShader:pars+`varying vec2 at;varying vec3 eye,n,vWound;
+ vertexShader:'varying vec3 vWound,from;void main(){vWound=position;from=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:pars+`varying vec3 vWound,from;
+  float rnd(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.5);}
   void main(){
-    float reach=9.,heat=0.;
     int own=quarter(vWound,0.,0.);if(only>0?own!=only:broken(own)>0.)discard;
-    for(int i=0;i<wounds;i++){float q=length(vWound-spot[i].xyz)/spot[i].w;if(q<reach){reach=q;heat=face[i].w;}}
+    float reach=9.,next=9.;int a=0,b=0;
+    for(int i=0;i<wounds;i++){float q=length(vWound-spot[i].xyz)/spot[i].w;if(q<reach){next=reach;b=a;reach=q;a=i;}else if(q<next){next=q;b=i;}}
     if(reach>1.6)discard;
-    vec3 dx=dFdx(-eye),dy=dFdy(-eye);vec2 ux=dFdx(at),uy=dFdy(at);float det=ux.x*uy.y-ux.y*uy.x;
-    vec3 t=normalize((dx*uy.y-dy*ux.y)*sign(det)),b=normalize((dy*ux.x-dx*uy.x)*sign(det)),v=normalize(-eye);
-    vec3 ray=vec3(dot(v,t),dot(v,b),max(.06,dot(v,-normalize(n)*sign(dot(n,eye)))));
-    vec3 size=vec3(.46,.2,.62);vec2 cell=floor(at/size.xy);vec3 from=vec3(at-cell*size.xy,0.);
-    vec3 wall=(step(0.,ray)*size-from)/ray;float far=min(wall.x,min(wall.y,wall.z));vec3 hit=from+ray*far;
-    float id=fract(sin(dot(cell,vec2(12.99,78.23)))*43758.5),id2=fract(id*37.7);
-    vec3 c=far==wall.y?(ray.y<0.?vec3(.085,.09,.1):vec3(.045,.05,.06)):far==wall.x?vec3(.075,.085,.1):vec3(.06,.07,.085)*(.6+.8*step(.5,fract(hit.x*9.)));
-    // Doors, conduits and shelving on the back and side walls.
-    if(far==wall.z){c*=.55+.45*step(.012,abs(fract(hit.x*6.)-.5)/6.);c+=vec3(.02,.05,.08)*step(.8,fract(hit.y*21.+id));}
-    float fade=exp(-hit.z*2.4);
-    float lamp=id<.3?1.:0.,flick=step(.35,fract(sin(floor(clock*11.+id*50.)*12.9)*437.));
-    vec3 glow=id2<.4?vec3(1.5,.52,.12)*(.4+.6*flick)*heat:vec3(.62,.8,1.)*lamp*(.35+.65*flick)*.8;
-    c=c*(.05+.5*fade)+c*glow*3.4*(.4+fade)+glow*.12*step(size.y-.035,hit.y);
-    // The cut edges of decks and frames.
-    vec2 e=min(from.xy,size.xy-from.xy);float rim=smoothstep(.022,.008,min(e.x*.7,e.y));
-    c=mix(c,vec3(.075,.08,.088)*(.35+1.1*shred(vWound*30.)),rim);c+=vec3(2.6,.6,.1)*rim*heat*heat*smoothstep(.45,.82,shred(vWound*9.));
+    vec4 A=spot[a],B=next<4.?spot[b]:spot[a];float heat=face[a].w,wide=A.w;
+    vec3 v=normalize(vWound-from),size=vec3(.94,.46,1.06),p=(vWound+vec3(.31,.13,.27))/size,d=v/size;
+    d=mix(d,vec3(1e-4),vec3(lessThan(abs(d),vec3(1e-4))));
+    vec3 way=sign(d),cell=floor(p),gap=abs(1./d),to=(cell+max(way,0.)-p)/d,h=vWound,room=cell,N=vec3(0.);
+    float t=0.,edge=1.;bool hit=false;
+    for(int k=0;k<16;k++){
+      room=cell;
+      if(to.x<to.y&&to.x<to.z){t=to.x;to.x+=gap.x;cell.x+=way.x;N=vec3(-way.x,0.,0.);}
+      else if(to.y<to.z){t=to.y;to.y+=gap.y;cell.y+=way.y;N=vec3(0.,-way.y,0.);}
+      else{t=to.z;to.z+=gap.z;cell.z+=way.z;N=vec3(0.,0.,-way.z);}
+      h=vWound+v*t;if(t>5.5)break;
+      // Not every bulkhead is there: rooms run together into larger ones.
+      if(N.y==0.&&rnd(max(room,cell)*vec3(1.,1.,1.)+N*N*3.)<.3)continue;
+      float q=min(length(h-A.xyz)/A.w,length(h-B.xyz)/B.w);
+      edge=q-(.5+.52*shred(h*vec3(3.1,2.,3.1))+.16*shred(h*13.));
+      if(edge>0.){hit=true;break;}
+    }
+    if(!hit){gl_FragColor=vec4(.004,.005,.007,1.);
+      #include <colorspace_fragment>
+      return;}
+    vec3 f=fract((h+vec3(.31,.13,.27))/size);float id=rnd(room),id2=rnd(room+7.),flick=step(.3,fract(sin(floor(clock*11.+id*50.)*12.9)*437.));
+    // Decks are plated, overheads carry ducts, walls have frames, doors and lockers.
+    vec3 c;
+    if(N.y>.5)c=vec3(.13,.135,.14)*(.8+.35*shred(h*9.))*(.86+.14*step(.05,fract(h.x*3.2))*step(.05,fract(h.z*3.2)));
+    else if(N.y<-.5)c=vec3(.075,.08,.088)*(.6+.7*step(.55,fract((id<.5?h.x:h.z)*5.)));
+    else{float run=N.x!=0.?h.z:h.x,frame=step(.1,fract(run*3.1+id));c=vec3(.15,.16,.175)*(.62+.38*frame);
+      float door=step(abs(fract(run*1.07+id2)-.5),.13)*step(f.y,.72);c=mix(c,vec3(.05,.058,.07),door*step(.4,id2));c*=.75+.25*step(.12,f.y);c*=.9+.3*shred(h*7.);}
+    // Light: what comes in through the hole, the fire in it, and the lamps still burning.
+    vec3 seat=A.xyz-face[a].xyz*wide*.32,l=seat-h;float far=length(l)/wide,fall=1./(1.+far*far*3.2);
+    float beat=.75+.25*sin(clock*9.+A.x)*sin(clock*5.3);
+    vec3 light=vec3(.95,1.02,1.15)*(.3+.7*max(0.,dot(N,normalize(face[a].xyz+vec3(-.4,.3,-.5)))))*exp(-t*.8);
+    light+=vec3(2.9,.85,.2)*heat*heat*beat*fall*(.3+.7*max(0.,dot(N,normalize(l))));
+    float lit=step(id,.24)*(.3+.7*flick);vec3 lampAt=(room+vec3(.5,.93,.5))*size-vec3(.31,.13,.27),q=h-lampAt;
+    light+=mix(vec3(.75,.9,1.15),vec3(1.2,.85,.5),step(.6,id2))*lit*1.5/(1.+dot(q,q)*16.);
+    float burn=step(.87,id2)*heat;light+=vec3(2.6,.7,.12)*burn*(.5+.5*flick)*(1.-f.y*.6);
+    float soot=smoothstep(.5,.0,edge);c*=light*mix(1.,.32,soot);
+    c+=vec3(.7,.9,1.1)*lit*step(N.y,-.5)*step(abs(f.x-.5),.2)*step(abs(f.z-.5),.09)*1.2;
+    // Bitten edges: bright torn metal, still glowing while the fire is fresh.
+    float torn=1.-smoothstep(.0,.05/wide+.015,edge);c=mix(c,vec3(.16,.165,.17)*(.4+shred(h*23.))*(light*.5+.12),torn*.8);
+    c+=vec3(2.6,.5,.07)*(1.-smoothstep(.0,.022,edge))*heat*heat*smoothstep(.5,.8,shred(h*2.6+clock*.03))*shred(h*19.);
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
   }`})
@@ -203,12 +230,37 @@ export function ringBreaks(hull){
    for(const [when,o] of fixed)o.visible=!!when(gone)
  }
 }
-const GAS=1500,CHUNKS=150,PEOPLE=8,PETALS=13,tall=.052
+const GAS=2100,CHUNKS=260,PEOPLE=26,BOATS=24,PETALS=13,tall=.052
+// Lifeboats: a hatch blows, the boat burns hard for a few seconds, then it coasts away with its
+// lamp turning. The boat is an instanced shell; its flame and lamp are one point each.
+function lifeboats(root){
+ const shell=new T.InstancedMesh(new T.CapsuleGeometry(.085,.13,3,10),finish(0xaeb8c2,.35,.5),BOATS),lights=new T.BufferGeometry(),at=new Float32Array(BOATS*6),tone=new Float32Array(BOATS*8)
+ lights.setAttribute('position',new T.BufferAttribute(at,3));lights.setAttribute('tone',new T.BufferAttribute(tone,4))
+ const glow=new T.Points(lights,new T.ShaderMaterial({uniforms:{scale:{value:600}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:'attribute vec4 tone;uniform float scale;varying vec3 hue;void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;hue=tone.rgb;gl_PointSize=min(90.,max(2.,scale*tone.w/-p.z));}',
+  fragmentShader:`varying vec3 hue;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(hue*(pow(max(0.,1.-d),3.)*.8+exp(-d*d*40.)*1.6),1.);${screenColor}}`}))
+ for(const o of [shell,glow]){o.frustumCulled=false;o.visible=false;root.add(o)}
+ const list=[],m=new T.Matrix4(),q=new T.Quaternion(),up=V(0,1,0),one=V(1,1,1),rand=rng(4417)
+ return {launch({p,out,n}){for(let i=0;i<Math.ceil(n/2);i++){if(list.length>=BOATS)list.shift();const dir=V(...out).add(V(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(.5)).normalize();list.push({at:V(...p),dir,v:.6,age:0,k:rand()})}},
+  update(dt,height){
+   shell.visible=glow.visible=list.length>0;if(!list.length)return
+   glow.material.uniforms.scale.value=height;at.fill(0);tone.fill(0)
+   for(let i=list.length-1;i>=0;i--)if((list[i].age+=dt)>50)list.splice(i,1)
+   list.forEach((o,i)=>{
+     const burn=o.age<4?1:Math.max(0,1-(o.age-4)*.8);o.v+=burn*1.5*dt;o.at.addScaledVector(o.dir,o.v*dt)
+     const s=Math.min(1,o.age*4);shell.setMatrixAt(i,m.compose(o.at,q.setFromUnitVectors(up,o.dir),one.set(s,s,s)))
+     const tail=o.at.clone().addScaledVector(o.dir,-.24),beat=Math.max(0,Math.sin(o.age*4+o.k*9))**14;at.set([...tail,...o.at],i*6)
+     const f=burn*(.8+.3*Math.sin(o.age*61));tone.set([.55*f,.8*f,1.3*f,.75, 1.5*beat,.25*beat,.12*beat,.5],i*8)
+   })
+   shell.count=list.length;lights.setDrawRange(0,list.length*2);shell.instanceMatrix.needsUpdate=lights.attributes.position.needsUpdate=lights.attributes.tone.needsUpdate=true
+ }}
+}
 export function wreckage(hull,shells){
  const rand=rng(9124),root=group(hull),guts=inner(),liners=shells.map(([s,options,parent=root])=>{const o=mesh(parent,skin(s,{...options,gap:-.07,lip:0,round:0}),guts);o.castShadow=o.receiveShadow=false;o.visible=false;return o})
  const burnt=finish(0x23262a,.75,.55,{side:T.DoubleSide}),torn=new T.InstancedMesh(petal(),burnt,capacity*PETALS),beams=new T.InstancedMesh(new T.BoxGeometry(.05,1,.05),burnt,capacity*4)
  const chunks=new T.InstancedMesh(new T.TetrahedronGeometry(1).scale(1,.35,.7),burnt,CHUNKS),people=new T.InstancedMesh(figure(),finish(0x5d7896,.05,.8),PEOPLE)
  for(const o of [torn,beams,chunks,people]){o.count=0;o.frustumCulled=false;o.castShadow=o!==people;root.add(o)}
+ const boats=lifeboats(root)
  // Air freezes as it escapes. Every particle is a function of the clock; nothing is simulated.
  const seed=new Float32Array(GAS*4);for(let i=0;i<GAS;i++)seed.set([i%capacity,rand(),rand(),rand()],i*4)
  const cloud=new T.BufferGeometry();cloud.setAttribute('position',new T.BufferAttribute(new Float32Array(GAS*3),3));cloud.setAttribute('seed',new T.BufferAttribute(seed,4))
@@ -272,12 +324,15 @@ export function wreckage(hull,shells){
      seen=event.id;if(frame.t-event.t>1)continue
      const w=event.wound||event.p&&{p:event.p,n:event.n,r:.5*event.scale}
      if(event.kind==='torn'&&parts[event.section])for(const a of parts[event.section].from)throwOut(flying,CHUNKS,{p:ring.point(...ringAt(a,.25)),n:[0,.8,0],r:2.6},26,{speed:1.3,spin:4,size:.17,life:22})
+     if(event.kind==='lifeboat')boats.launch(event)
      if(!w)continue
      if(event.kind==='blast')throwOut(flying,CHUNKS,w,7,{speed:2.1,spin:6,size:.07*event.scale,life:12})
-     if(event.kind==='breach')throwOut(flying,CHUNKS,w,20,{speed:1.5,spin:5,size:.09*w.r+.02,life:16})
+     // A great hole throws out whole frames and plates, and keeps shedding small stuff.
+     if(event.kind==='breach')throwOut(flying,CHUNKS,w,w.r>1.35?64:20,{speed:1.5,spin:5,size:.09*Math.min(1.5,w.r)+.02,life:w.r>1.35?34:16})
+     if(event.kind==='breach'&&w.r>1.35)throwOut(flying,CHUNKS,w,9,{speed:.8,spin:1.6,size:.46,life:44})
      if(event.kind==='scorch')throwOut(flying,CHUNKS,w,5,{speed:1.1,spin:6,size:.03,life:7})
-     if(event.kind==='lost')throwOut(folk,PEOPLE,w,1,{speed:1.1,spin:2.4,size:tall*1.33,life:26})
+     if(event.kind==='lost'||event.kind==='hurt'&&w.deep&&event.killed)throwOut(folk,PEOPLE,w,event.kind==='lost'?event.n:Math.ceil(event.killed*.6),{speed:1.1,spin:2.4,size:tall*1.33,life:26})
    }
-   drift(flying,chunks,dt);drift(folk,people,dt)
+   drift(flying,chunks,dt);drift(folk,people,dt);boats.update(dt,height)
  }}
 }

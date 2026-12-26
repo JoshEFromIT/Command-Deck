@@ -262,7 +262,7 @@ function deflector(hull){
       }`
   }),0,.6,0,13.2,6.4,18.6)
   return {update(s){
-    o.visible=s.hit>0&&s.shield>0&&!s.perish
+    o.visible=s.hit>0&&s.shield>0&&!s.perish&&s.running   // the envelope answers weapons, not blasts from inside
     if(!o.visible)return
     uniforms.opacity.value=Math.min(1,s.hit*(s.blocked?2:1));uniforms.blocked.value=+!!s.blocked
     const plate=hardpoints.plates[s.lastHit]||hardpoints.plates.guns

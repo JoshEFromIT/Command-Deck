@@ -1,4 +1,4 @@
-import {Structure,sections} from './structure.js'
+import {Structure,sections,severities} from './structure.js'
 import {Battle,scenarios} from './battle.js'
 export const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(n,b))
 export const systems={air:'Life support',drive:'Engines',guns:'Weapons',field:'Shield grid',hull:'Hull'}
@@ -32,10 +32,10 @@ export class Ship {
     this.sound=sound
     this.volleyId=0;this.duelStart=0;this.auto=false;this.boost=false;this.assist=false;this.kills=0
     this.sequence=0;this.shots=0;this.t=0;this.speed=0;this.bearing=0;this.angle=0
-    this.message='';this.until=0;this.restored()
+    this.level='Standard';this.message='';this.until=0;this.restored()
   }
   restored(){
-    this.frame=new Structure();this.heard=0;this.perish=0;this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
+    this.frame=new Structure();this.frame.level=this.level;this.core=null;this.ejected=false;this.castoff=0;this.heel={x:0,z:0,vx:0,vz:0};this.heard=0;this.perish=0;this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
     this.purged=-100;this.history=[];this.nextSample=this.t;this.heat=32;this.cooling=false;this.flushes=2;this.spares=2
     this.filters=2;this.farm=0;this.coffee=3;this.cup=false;this.caffeine=0;this.shade=false
     this.hp={air:100,drive:100,field:100,guns:100,hull:100}
@@ -58,7 +58,7 @@ export class Ship {
   get duel(){return this.drill==='duel'}
   get combat(){return this.duel||this.drill==='ambush'||!!this.battle}
   get derate(){return clamp((this.heat-85)*.019,0,.4)}
-  get speedNow(){return this.speed*this.frame.thrust*this.hp.drive/100*(1-this.derate)*(this.thermal>=85?.56:1)}
+  get speedNow(){return this.speed*this.frame.thrust*this.hp.drive/100*(1-this.derate)*(this.thermal>=85?.56:1)*(this.ejected?.4:1)}
   get heading(){return (Math.round(this.bearing*180/Math.PI)%360+360)%360}
   get pitch(){return Math.round(-this.angle*180/Math.PI)}
   get breach(){return this.leak>0}
@@ -130,23 +130,50 @@ export class Ship {
     if(this.hp.hull<67)this.hazards.hull='Breach'
     if(this.hazards[key]||this.breach)this.sound('rupture')
   }
+  // How much damage a hit does, how many it hurts and what it sets off: see `severities`.
+  grade(level){if(severities[level])this.level=this.frame.level=level;return this.level}
+  // A blow turns the whole ship. She rolls away from it and slowly comes level again.
+  knock([x,y,z],power){const h=this.heel;h.vz+=(x>0?1:-1)*power*Math.min(1,.35+Math.abs(x)/9);h.vx+=(z>0?1:-1)*power*.35*(y>0?1:-1)}
+  // The reactor is failing: save it, throw it clear, or lose the ship.
+  meltdown(dt){
+    const c=this.core;if(!c)return
+    c.left-=dt;c.armed=Math.max(0,c.armed-dt)
+    if(this.hp.drive>=50){this.core=null;this.frame.hp.engineering=Math.max(this.frame.hp.engineering,25);this.say('Reactor stable · Well done',4);this.sound('ok');return}
+    if(Math.ceil(c.left)!==Math.ceil(c.left+dt)&&(c.left<10||Math.ceil(c.left)%5===0))this.sound('alarm')
+    if(c.left<=0){this.core=null;this.hp.hull=0;this.blackout=1;this.hit=1;this.frame.emit('blast',null,{section:'engineering',p:[0,-1,5],n:[0,-1,0],scale:4})}
+  }
+  // Two presses: the first arms it, because there is no getting it back.
+  ejectCore(){
+    const c=this.core;if(!c)return false
+    if(!c.armed){c.armed=5;this.sound('warn');this.say('Press again to eject the reactor · Main engines will be lost',4);return false}
+    this.core=null;this.ejected=true;this.castoff=6;this.hp.drive=Math.min(this.hp.drive,20);this.boost=false;this.blackout=1
+    this.frame.emit('ejected',null,{section:'engineering'});this.sound('couple');this.sound('launch')
+    this.say('Reactor away · Auxiliary power only',4);return true
+  }
   // Turns what happened to the structure into flashes, sound and words.
   relay(){
     for(const e of this.frame.events)if(e.id>this.heard){
       this.heard=e.id
       if(e.kind==='blast'){this.impact('ship','Missile',sections[e.section].zone,false,e.p,e.scale);this.hit=Math.max(this.hit,.35*e.scale);this.sound(e.scale>2?'boom':'impact')}
+      if(e.kind==='blast')this.knock(e.p,.09*e.scale)
+      if(e.kind==='breach'&&e.wound.r>1.35){const {p,r}=e.wound;this.knock(p,.17*r);this.impact('ship','Torpedo',sections[e.section].zone,false,p,.62*r);this.sound('boom')}
+      if(e.kind==='torn')this.knock([e.section==='port'||e.section==='portPod'?-9:9,1,0],.4)
+      if(e.kind==='lifeboat')this.sound('launch')
+      if(e.kind==='critical'&&!this.core&&!this.ejected&&!this.perish){this.core={left:45,armed:0};this.hp.drive=Math.min(this.hp.drive,24);this.sound('alarm');this.say('Reactor containment failing · Repair the engines or eject the core',5)}
+      if(e.kind==='hurt'&&e.n>2)this.say(sections[e.section].name+' · '+(e.killed?e.killed+' killed, ':'')+(e.n-e.killed)+' wounded',4)
       if(e.kind==='failing'&&!this.perish){this.say(sections[e.section].name+' is failing · Repair '+systems[sections[e.section].zone].toLowerCase()+' to save it',4);this.sound('alarm')}
       if(e.kind==='torn'){
         const {name,zone}=sections[e.section]
-        if(!this.perish){this.hp[zone]=Math.min(this.hp[zone],30);this.pressure=clamp(this.pressure-9);this.say(name+' has broken away',4)}
+        if(!this.perish){this.hp[zone]=Math.min(this.hp[zone],30);this.pressure=clamp(this.pressure-9);if(zone==='hull'||zone==='air')this.isolated[zone]=true;   // the doors round the break have shut
+          this.say(name+' has broken away',4)}
         this.blackout=Math.max(this.blackout,.8);this.hit=1;this.sound('rupture');this.sound('boom')
       }
     }
   }
   // Damage dealt at a chosen point on the hull. Shields are ignored: this is a trial of the
   // structure, and its consequences for the ship and her crew are the real ones.
-  wreck(point,normal,force){
-    const w=this.frame.hit({p:point,n:normal,force});if(!w)return null
+  wreck(point,normal,force,level=this.level){
+    const w=this.frame.hit({p:point,n:normal,force,level});if(!w)return null
     const {section}=w
     const {zone,name}=sections[section]
     this.hp.hull=clamp(this.hp.hull-force*.13);if(zone!=='hull')this.hp[zone]=clamp(this.hp[zone]-force*.26,4)
@@ -199,7 +226,7 @@ export class Ship {
     const max=limit[id]+(local?5:0)
     const points=Math.max(0,Math.min(max-current,local?52:id==='hull'?24:38))
     const rate=local?20:id==='hull'?5:9
-    const blocked=this.job?'Team busy':points<.01?'At field limit':this.parts<1?'No spares':''
+    const blocked=id==='drive'&&this.ejected?'No reactor · Dock to replace it':this.job?'Team busy':points<.01?'At field limit':this.parts<1?'No spares':''
     return {id,points,max,local,rate,blocked,to:current+points}
   }
   assign(id,local=false){
@@ -249,14 +276,14 @@ export class Ship {
       this.hp[k]=Math.max(this.hp[k],Math.min(97,this.hp[k]+18))
       if(this.hp[k]>=67){delete this.scars[k];delete this.isolated[k]}
     }
-    this.frame.restore()
+    this.frame.restore();this.core=null;this.ejected=false
     this.say('Haven · Supply pack installed · '+this.berth+' remaining')
     this.sound('couple');return true
   }
   stabilize(){
     if(!this.failed||!this.pod)return false
     if(this.perish)this.frame.restore()
-    this.perish=0;this.pod--;this.failed='';this.repair=null;this.patch='';this.job=null
+    this.core=null;this.perish=0;this.pod--;this.failed='';this.repair=null;this.patch='';this.job=null
     this.hp.hull=Math.max(47,this.hp.hull);this.hp.air=Math.max(52,this.hp.air)
     this.pressure=Math.max(54,this.pressure);this.o2=Math.max(41,this.o2)
     this.isolated.hull=true;delete this.hazards.hull;this.say('Emergency pod spent · Hull sealed',4);return true
@@ -329,6 +356,7 @@ export class Ship {
       return
     }
     this.t+=dt
+    {const h=this.heel;for(const k of ['x','z']){h['v'+k]+=(-h[k]*1.1-h['v'+k]*.75)*dt;h[k]+=h['v'+k]*dt}}
     this.frame.update(dt,!this.perish&&this.hp.field>12&&this.blackout<.9)
     this.relay()
     if(this.perish){
@@ -337,6 +365,9 @@ export class Ship {
       if(this.perish>14)this.failed='Hull breached'
       return
     }
+    this.meltdown(dt)
+    // Well clear of the ship, the reactor lets go.
+    if(this.castoff>0&&(this.castoff-=dt)<=0){this.impact('ship','Breakup','drive',false,[0,-26,78],2.6);this.knock([0,-1,9],.5);this.hit=.8;this.sound('boom')}
     if(this.t>=this.nextSample){
       this.history.push([this.speedNow,this.heat,this.shield])
       if(this.history.length>120)this.history.shift()

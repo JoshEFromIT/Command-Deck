@@ -178,6 +178,16 @@ export function wound(parent,{r,seed,depth=.95,open=false}){
   }
   return settle(g)
 }
+// A ceiling tile that hangs by one side with its wiring behind it.
+export function dangling(g,rand,px,pz,height,r=1){
+  const t=group(g,px,height-.06,pz);t.rotation.set(1.05+rand()*.25,.3*(rand()-.5),.12)
+  const tile=box(t,charred,0,0,.72,1.18,.035,1.42);tile.rotation.y=.02;box(t,frameM,0,.03,.72,1.05,.03,.05);box(t,frameM,0,.03,.3,.05,.03,1.1)
+  for(let i=0;i<9;i++){
+    const x=px+(rand()-.5)*1.5,z=pz+(rand()-.5)*.9,L=.5+rand()*1.35
+    cord(g,rand,[V(x,height+.05,z),V(x+(rand()-.5)*.12,height-L*.4,z+(rand()-.5)*.1),V(x+(rand()-.5)*.3,height-L*.85,z+(rand()-.5)*.2),V(x+(rand()-.5)*.5,height-L,z+(rand()-.5)*.35)],.009+rand()*.012,i%3?rubber:copper)
+  }
+  return g
+}
 // Wreckage on the deck and hanging from the overhead, in the wall's frame at deck level.
 export function wreckage(parent,{r,seed,height=4.5,front=.25}){
   const g=group(parent),rand=rng(Math.floor(seed*5231)+3)
@@ -186,13 +196,7 @@ export function wreckage(parent,{r,seed,height=4.5,front=.25}){
     const sheet=rand()<.55,o=skin(3,3,(u,v)=>[(u-.5)*w*(1-.4*v*rand()),sheet?Math.sin(u*3+i)*w*.12+Math.sin(v*4+i)*w*.1:(rand()-.5)*w*.5,(v-.5)*w*(.5+rand()*.5)],[torn,charred,charred,foil,lagging,outer][i%6])
     o.position.set(side,.03+w*(sheet?.1:.2),far);o.rotation.set((rand()-.5)*.5,rand()*tau,(rand()-.5)*.5);g.add(o)
   }
-  // A ceiling tile hangs by one side with its wiring behind it.
-  const px=(rand()-.5)*r*1.2,pz=front+.8+rand()*.5,t=group(g,px,height-.06,pz);t.rotation.set(1.05+rand()*.25,.3*(rand()-.5),.12)
-  const tile=box(t,charred,0,0,.72,1.18,.035,1.42);tile.rotation.y=.02;box(t,frameM,0,.03,.72,1.05,.03,.05);box(t,frameM,0,.03,.3,.05,.03,1.1)
-  for(let i=0;i<9;i++){
-    const x=px+(rand()-.5)*1.5,z=pz+(rand()-.5)*.9,L=.5+rand()*1.35
-    cord(g,rand,[V(x,height+.05,z),V(x+(rand()-.5)*.12,height-L*.4,z+(rand()-.5)*.1),V(x+(rand()-.5)*.3,height-L*.85,z+(rand()-.5)*.2),V(x+(rand()-.5)*.5,height-L,z+(rand()-.5)*.35)],.009+rand()*.014,i%4?rubber:copper)
-  }
+  dangling(g,rand,(rand()-.5)*r*1.2,front+.8+rand()*.5,height,r)
   return settle(g)
 }
 // How a hole is closed: slats that drop inside the wall, then plate welded over the inside.
