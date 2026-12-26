@@ -254,6 +254,7 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  const gunner=(s,b)=>{s.boost=true;if(b.current)face(s,b.current);if(s.tubes&&s.enemyShield<30)s.launchTorpedo();if(b.boarders)b.security(s);for(const k in s.hp)if(s.hp[k]<45)s.parts&&s.assign(k);return true}
  let s=fight('skirmish',gunner);assert.equal(s.report.outcome,'won');assert.equal(s.kills+s.report.driven>=2,true)
  s=fight('assault',gunner);assert.equal(s.report.outcome,'won');assert(s.report.time>60,'an assault is sustained')
+ for(const seed of [5,11,23,37]){const r=fight('assault',gunner,400,seed).report;assert(r.destroyed+r.driven<=scenarios.assault.waves.flatMap(w=>w.ships).length,'no ship is counted twice')}
  // Escape: outrun them, or jump once the interdictor is dealt with.
  s=fight('skirmish',(s,b)=>{s.speed=84;s.surge=true;if(b.live[0])face(s,b.live[0],-1);if(b.threat)b.decoys&&b.decoy(s)},200);assert.equal(s.report.outcome,'escaped')
  s=new Ship();s.engage('siege');const b=s.battle;b.waves.forEach(w=>w.sent=true);const shrike=b.spawn('shrike',[0,0,-90]);b.target=shrike.id

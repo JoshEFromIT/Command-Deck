@@ -255,6 +255,7 @@ export class Battle{
    if(h.kind==='pod'){ship.impact('enemy','Breakup','hull',false,this.local(h,ship),.4);ship.sound('boom');this.note(ship,'Boarding pod destroyed',2);this.next(0);return}
    // She burns and tumbles first; `wrecks` carries her until the pieces have scattered.
    this.wrecks.push(Object.assign(h,{hull:0,dead:0,next:0,last:h.most.capital?6.5:2.4,flare:0}));ship.sound('impact')
+   if(h.mode==='flee')this.driven--            // she had broken off, but did not get away
    this.destroyed++;ship.kills++;this.note(ship,h.name+' destroyed',2.6);this.next(0)
  }
  // ---- Boarders fight whoever is in the compartment, then move on through the ship.
