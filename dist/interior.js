@@ -367,7 +367,7 @@ export function interior(scene,screens){
  const built=new Map();let yard=null,crewed=null
  const yardReady=()=>yard??=import('./outfit.js').then(m=>{crewed=m;return m})
  function prepare(d){if(d<FIRST||built.has(d)||!crewed)return built.get(d);const made=crewed.outfit(d,levels[d],{gate,screens});people.staff(d);built.set(d,made);return made}
- return {root,levels,cab,people,special,furnished,doors,buttons,blockers:obstacles,built,prepare,
+ return {root,levels,cab,people,special,furnished,doors,buttons,blockers:obstacles,built,prepare,fetch:yardReady,
    // Loads the drawings, then builds a deck or, with none named, the next one still to do.
    async ready(d){await yardReady();return prepare(d??[...Array(decks.length).keys()].slice(FIRST).find(i=>!built.has(i)))},
    canMove(x,z,d,docked=false,physical=false){

@@ -1033,3 +1033,5 @@ function frame(ms){
  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
+// The drawings for the larger decks arrive in the background, ready for the first lift ride.
+setTimeout(()=>inside.fetch(),4000)

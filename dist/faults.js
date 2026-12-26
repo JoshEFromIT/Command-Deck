@@ -86,6 +86,8 @@ function rupture(level,at,{r,open,depth,floor,front=.62,back=.35},smoke){
 }
 
 export function damageArt(inside){
+ // Where in a part of the hull people are seen to be hurt: this deck if it is one of its decks.
+ const rooms=(part,deck)=>{const all=(housing[part]||[]).filter(([d])=>d<6||inside.built.has(d)),here=all.filter(([d])=>d===deck);return here.length?here:all}
  const rand=rng(66142),smoke=plumeMap(rand),holes=new Map()
  // Service panels: what stands at each site while the system is well.
  const panels=Object.entries(sites).map(([k,[,x,z,ax,az,yaw,d]])=>{

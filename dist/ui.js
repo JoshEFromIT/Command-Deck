@@ -353,14 +353,16 @@ export function drawMenu(s,p,keep=false){
    para('Gold squares on the map are stations. Approach one and use its action. Return to the bridge chair to pilot. A hot drive loses thrust above 85 °C. Boosted cooling slows shield recharge.')+
    para('Xbox · Left stick steers, right stick looks. View changes camera. B stands, A interacts or cycles decks in the lift. LB / RB change thrust. X locks, RT fires, click the left stick for torpedoes. Y opens systems.')+
    para('D-pad · Left toggles the map, right opens combat, up boosts shields and down toggles auto fire. Menu opens flight control and settings.')+
-   para('Keyboard · N missions, V camera, B walk, E interact, 1–6 inside lift, Q / R throttle, X lock, Space fire, Z torpedo, Y systems, T drill, M map, H flight, O dock, C cruise, J jump, G land or launch. Escape pauses.')+
+   para('Keyboard · N missions, V camera, B walk, E interact, 1–9 inside lift, Q / R throttle, X lock, Space fire, Z torpedo, Y systems, T drill, M map, H flight, O dock, C cruise, J jump, G land or launch. Escape pauses.')+
    para('Entry · Follow the planet marker, line it up and thrust to fly into the air. A shallow glide keeps the hull cool. The heat shield carries the worst of it but wears down. Pull up with thrust on to climb back to space.')+
    para('Landing · Fly low and slow. Gear comes down by itself, or press G. Cut thrust to settle anywhere level. Add thrust to lift off. Too slow up high and the ship falls: nose down and add thrust.')+
    para('Water · Level off low over the sea below 34% thrust and ease down. Push to dive, pull to surface. The hull is safe to about 770 m.')+
    para('Hyperspace · Push the lever past 100% into the Hyper gate, press J or tap Hyper. The drive spools for 2.4 s. Do it again to stand down.')+
    para('Pitch · Push forward to dive and pull back to climb. Change it under Flight pitch in settings.')+
    para('Damage · Select a section in Systems. Repair uses a spare. Walk to the panel, isolate the fault, then fit a spare for a stronger repair. Flashing dots on the map mark damage. Go to damage, or 0, flies the outside camera to it, or walks you there on foot. Press again for the next place. Follow damage in settings does this by itself.')+
-   para('Decks 04–06 house science, the shuttle hangar and tactical. Tap the floor to walk or steer with the stick. Walk through the Deck 01 airlock to board Haven.')+row('pause','Back to settings','','primary')
+   para('Fourteen decks. 01–06 hold the bridge, lounge, engineering, science, shuttles and tactical. 07 is operations, 08 the promenade, 09 the arboretum, 10 cabins, 11 medical and research, 12 recreation, 13 cargo, 14 the reactor.')+
+   para('Compartments · Darken, seal, evacuate or vent any deck, or jettison a section. Orders that can kill ask twice. Power you save goes to shields and engines. Find it in the pause menu, in Systems or on deck 07.')+
+   para(' Tap the floor to walk or steer with the stick. Walk through the Deck 01 airlock to board Haven.')+row('pause','Back to settings','','primary')
    break
  default:
    title='Command paused · v6'

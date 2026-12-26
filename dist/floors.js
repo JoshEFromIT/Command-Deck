@@ -26,7 +26,7 @@ export const plan=[
 
  {name:'Promenade',tone:'warm',civil:true,rooms:[
   passage('Promenade lobby',33,{part:'starboard'}),
-  {name:'Promenade',use:'promenade',x:[-15,15],z:[-5,33],h:13.5,view:'r',tone:0xfff0dc,lamp:.85,part:'starboard',enter:[0,30.6,0]},
+  {name:'Promenade',use:'promenade',x:[-15,15],z:[-5,33],h:13.5,view:'r',tone:0xffecd2,lamp:.62,part:'starboard',enter:[0,30.6,0]},
   {name:'Theatre',use:'theatre',x:[-10,10],z:[-21,-5],h:7.6,tone:0xffd9b8,lamp:.35,part:'bow',enter:[0,-6.6,0]},
   {name:'Reading room',use:'library',x:[-15,-2.75],z:[33,39],view:'p',tone:0xffe0bd,lamp:.6,part:'port'},
   {name:'Tailor and outfitter',use:'shop',x:[2.75,15],z:[33,39],view:'s',tone:0xfff0dc,lamp:.7,part:'starboard'}
@@ -58,12 +58,12 @@ export const plan=[
  doors:cabins.map(c=>[c.x[0]<0?-2.75:2.75,c.z[0]+5,1,c.name.toUpperCase()]),
  // Each cabin is drawn facing its window and turned to suit the side it is on.
  fit:cabins.flatMap(({x,z,style})=>{const s=x[0]<0?-1:1,at=(a,b,kind,yaw=0,more)=>[kind,s*(2.75+a),z[0]+b,s*yaw,more];return [
-   [at(7.5,2.1,'bed',-q),at(5.1,1,'nightstand'),at(4.2,8.9,'wardrobe',PI),at(8.2,7.6,'armchair',.7*PI),at(6.9,8.8,'side'),at(1.9,1.2,'plant',0,{size:1.3})],
-   [at(8.1,2,'bed',-q),at(8.1,8,'bed',-q),at(3.4,1,'wardrobe'),at(3.4,9,'wardrobe',PI),at(8.6,5,'side')],
-   [at(7.6,8,'bed',-q),at(4,9,'shelves',PI,{n:1}),at(6.7,1.3,'workdesk'),at(6.7,2.6,'chair',0),at(1.8,8.9,'plant',0,{size:1.4}),at(2.7,1,'wardrobe')],
-   [at(7.4,1.5,'couch',PI),at(7.3,3.1,'lowtable'),at(7.6,8.1,'bed',-q),at(3.6,9,'wardrobe',PI),at(2.6,1.2,'plant',0,{size:1.5})]
+   [at(7.4,1.55,'bed',PI),at(6.2,.75,'nightstand'),at(4.2,8.9,'wardrobe',PI),at(8.2,7.6,'armchair',.7*PI),at(6.9,8.8,'side'),at(1.9,1.2,'plant',0,{size:1.3})],
+   [at(7.6,1.55,'bed',PI),at(7.6,8.45,'bed'),at(3.4,1,'wardrobe'),at(3.4,9,'wardrobe',PI),at(8.6,5,'side')],
+   [at(7.4,8.45,'bed'),at(4,9,'shelves',PI,{n:1}),at(6.7,1.3,'workdesk'),at(6.7,2.6,'chair',0),at(1.8,8.9,'plant',0,{size:1.4}),at(2.7,1,'wardrobe')],
+   [at(7.4,1.5,'couch',PI),at(7.3,3.1,'lowtable'),at(7.6,8.45,'bed'),at(3.6,9,'wardrobe',PI),at(2.6,1.2,'plant',0,{size:1.5})]
  ][style]}),
- points:cabins.map(({x,z},i)=>['rest',(x[0]<0?-1:1)*10.3,1,z[0]+[2.1,8,8,8.1][cabins[i].style],'Rest',4])},
+ points:cabins.map(({x,z},i)=>['rest',(x[0]<0?-1:1)*10.3,1,z[0]+[2.4,7.6,7.6,7.6][cabins[i].style],'Rest',4])},
 
  {name:'Medical and research',tone:'cool',rooms:[
   passage('Research corridor',9,{view:'f',part:'starboard'}),

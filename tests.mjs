@@ -43,7 +43,7 @@ import {ground,sites as places,terrain,reach} from './dist/world.js'
 import {plan,route,endpoint} from './dist/passage.js'
 import {sites,decks} from './dist/ship.js'
 
-assert.equal(decks.length,6)
+assert.equal(decks.length,14)
 for(let k=14;k<entries.length;k++){
  const [x,z,heading,d]=entries[k]
  assert.equal(room(x,z,d),k)
@@ -234,7 +234,7 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(let i=0;i<4;i++)v.wreck(hardpoints.plates.drive.p,up,95);for(let i=0;i<60*10;i++)v.update(1/60);assert(v.frame.shed.starboardPod);v.speed=80;assert(v.speedNow<before*.6&&v.hp.drive<100);assert(!v.failed,'losing an engine is survivable')
  v.wreck(near,up,95);const air=v.pressure;for(let i=0;i<120;i++)v.update(1/60);assert(v.pressure<air,'an open breach vents the cabin')
  const {floorAt}=await import('./dist/displays.js').catch(()=>({}))
- if(floorAt){assert.equal(floorAt({x:.2,y:1-100/384}),0);assert.equal(floorAt({x:.8,y:1-320/384}),5)}
+ if(floorAt){assert.equal(floorAt({x:.2,y:1-90/384}),0);assert.equal(floorAt({x:.8,y:1-90/384}),7);assert.equal(floorAt({x:.8,y:1-355/384}),13)}
  console.log('Hull sections, breaches, containment, crew loss and engine separation passed')
 }
 
@@ -347,4 +347,28 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  // Whatever happens and wherever, the answer is a sequence that exists, or nothing.
  for(const kind of ['breach','critical','failing'])for(let i=0;i<64;i++){const name=fitting({kind,reactor:!!(i&1),passage:!!(i&2),bridge:!!(i&4),outer:!!(i&8),wrecked:!!(i&16)},(i*.37)%1);assert(name===''||sequences[name]&&!sequences[name].hidden)}
  console.log('Disaster cue sheets, timing and recovery passed')
+}
+
+// The larger decks, the people on them and the orders that can hurt them.
+{
+ const {plan:floors,rooms,free,rise,entry,points,FIRST}=await import('./dist/floors.js'),{company,line,nameOf,CROWD}=await import('./dist/company.js'),{duties}=await import('./dist/duties.js'),{decks:names,entries:doorways}=await import('./dist/ship.js')
+ const handled=(await import('node:fs')).readFileSync(new URL('./dist/game.js',import.meta.url),'utf8')
+ const flood=d=>{const seen=new Set(['0,74']),list=[[0,74]];while(list.length){const [x,z]=list.pop();for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=[x+a,z+b],h=rise(k[0]/2,k[1]/2,d)-rise(x/2,z/2,d);if(!seen.has(k.join())&&Math.abs(h)<.7&&free(k[0]/2,k[1]/2,d)){seen.add(k.join());list.push(k)}}}return seen}
+ for(let d=FIRST;d<names.length;d++){
+  const land=flood(d),near=(x,z,r=1.6)=>{for(let a=-r;a<=r;a+=.5)for(let b=-r;b<=r;b+=.5)if(land.has([Math.round((x+a)*2),Math.round((z+b)*2)].join()))return true}
+  for(const r of rooms.filter(r=>r.deck===d)){const [x,z]=entry(r);assert(free(x,z,d)&&near(x,z,.5),r.name+' can be walked to')}
+  for(const o of points.filter(o=>o.deck===d)){assert(near(o.x,o.z,o.radius),names[d]+' '+o.name+' can be reached');assert(duties[o.action]||handled.includes("'"+o.action+"'"),o.action+' does something')}
+  const staff=company(d);assert(staff.length>3&&staff.length<=CROWD);const s={...new (await import('./dist/ship.js')).Ship(),alert:false};for(const [,x,z,body,o] of staff){assert(body>=0&&body<8);assert(Math.abs(x)<21&&z>-22&&z<40);assert(line(o,s,d).length>4&&nameOf(o.coat).includes(' '));if(o.calls)for(let i=0;i<o.calls.length;i++)assert(plan((x,z)=>free(x,z,d),...o.calls[i],...o.calls[(i+1)%o.calls.length]),names[d]+' round '+o.calls)}
+ }
+ const {Habitat,RESIDENTS,quarters}=await import('./dist/habitat.js'),run=(h,t,o)=>{for(let i=0;i<t*20;i++)h.update(.05,o)},whole=h=>Math.round(h.list.reduce((n,d)=>n+d.civil,0))
+ let h=new Habitat();run(h,60);assert.equal(whole(h),RESIDENTS);assert.equal(h.dead,0);assert.equal(quarters.length,names.length)
+ h.order(7,'vent');run(h,30);assert(h.dead>20,'opening a full deck to space kills the people on it');assert(h.morale<60);assert.equal(whole(h)+h.dead,RESIDENTS);assert(h.news.some(e=>e.civil))
+ h=new Habitat();h.order(7,'clear');run(h,40);h.order(7,'vent');run(h,30);assert.equal(h.dead,0,'warned first, everyone lives');assert(h.list[7].air<1);h.order(7,'vent');h.order(7,'clear');run(h,90);assert(h.list[7].air>99&&h.list[7].civil>5,'and comes back')
+ h=new Habitat();const load=h.load;h.order(12,'power');assert(h.load<load&&h.spare>.02);run(h,20);assert(h.list[12].air<100)
+ const {Ship}=await import('./dist/ship.js');let s=new Ship();const tick=t=>{for(let i=0;i<t*60;i++)s.update(1/60)}
+ assert(!s.command(7,'vent'),'a grave order asks twice');assert(!s.hab.list[7].vent);assert(s.command(7,'vent'));assert(s.hab.list[7].vent)
+ s=new Ship();s.speed=80;const quick=s.speedNow;s.command(13,'power');assert(s.speedNow<quick*.5,'a dark reactor deck slows her');s.command(13,'power');s.command(5,'power');const shots=s.shots;s.fire();assert.equal(s.shots,shots,'no power, no guns')
+ s=new Ship();tick(1);for(const i of [1,8,9])s.command(i,'clear');tick(50);assert(!s.jettison('port'));assert(s.jettison('port'));tick(1);assert(s.frame.shed.port);assert(s.frame.missing<6&&s.hab.dead<4,'an evacuated section takes nobody with it: '+s.frame.missing+', '+s.hab.dead)
+ s=new Ship();tick(1);s.jettison('starboard');s.jettison('starboard');tick(1);assert(s.frame.missing>30&&s.hab.dead>5,'and a full one does');assert(s.log.length)
+ console.log('Eight larger decks, residents, compartment orders and jettison passed')
 }

@@ -2,7 +2,6 @@
 // that is looking: each point shows what lies beyond it, so the scenery keeps its distance as you
 // walk and the room seems to have no edges.
 import {T,mesh} from './art.js'
-export const scenes=['Room lights','Shore at dusk','High meadow','Northern ice','Red canyon']
 export function lightroom(p,r){
  const uniforms={time:{value:0},scene:{value:1},mixing:{value:1},was:{value:0},origin:{value:new T.Vector3()},glow:{value:1}}
  const m=new T.ShaderMaterial({uniforms,side:T.BackSide,
@@ -43,7 +42,10 @@ export function lightroom(p,r){
     // One picture dissolves into the next from the floor upward, in small tiles.
     if(mixing<1.){vec3 q=floor((at-origin)*2.5);float h=fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);float k=smoothstep(0.,.12,mixing*1.6-(at.y-origin.y)/6.6*.45-h*.45);c=mix(view(was,o,d)+vec3(.1,.4,.7)*k*(1.-k)*4.,c,k);}
     gl_FragColor=vec4(c*glow,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`})
- const w=r.x[1]-r.x[0]-.1,d=r.z[1]-r.z[0]-.1,o=mesh(p,new T.BoxGeometry(w,r.h,d),m,(r.x[0]+r.x[1])/2,r.h/2+.004,(r.z[0]+r.z[1])/2);o.userData.keep=true;o.castShadow=o.receiveShadow=false
+ const w=r.x[1]-r.x[0]-.1,d=r.z[1]-r.z[0]-.1,shell=new T.BoxGeometry(w,r.h,d,40,20,48),at=shell.attributes.position,R=.9
+ // Rounded where the walls meet, so that no corner gives away how small the room is.
+ for(let i=0;i<at.count;i++){const v=new T.Vector3().fromBufferAttribute(at,i),q=v.clone().clamp(new T.Vector3(R-w/2,R-r.h/2,R-d/2),new T.Vector3(w/2-R,r.h/2-R,d/2-R)),out=v.sub(q);if(out.lengthSq()>1e-6)q.addScaledVector(out.normalize(),R);at.setXYZ(i,q.x,q.y,q.z)}
+ const o=mesh(p,shell,m,(r.x[0]+r.x[1])/2,r.h/2+.004,(r.z[0]+r.z[1])/2);o.userData.keep=true;o.castShadow=o.receiveShadow=false
  let shown=1,t0=-99
  return {update(s,at,dt){
    o.getWorldPosition(uniforms.origin.value);uniforms.origin.value.y-=r.h/2;uniforms.time.value=s.t

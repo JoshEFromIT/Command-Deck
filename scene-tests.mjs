@@ -41,6 +41,8 @@ assert.equal(loads.length,30)
 let p={deck:0,x:0,z:41.5,look:0,levelY:0,docked:false,air:skyState(),nav:navState(),sector:'Vesper',planet:'Caldera',missions:new Missions(),walk:true,scan:-99,filter:-99,coffee:-99,bay:-99,survey:-99}
 p.motion=motionState({orbit:0,elev:.2})
 for(let d=0;d<decks.length;d++){
+ // The larger decks are built on demand, so that is part of what is tested.
+ if(d>5){assert(!inside.built.has(d));await inside.ready(d);await Promise.all(loads);assert(inside.built.has(d))}
  p.deck=d;p.levelY=-6*d;p.z=41.5
  assert(inside.canMove(0,p.z,d))
  assert(!inside.canMove(0,39,d,false,true))
@@ -124,7 +126,7 @@ for(let i=0;i<275;i++){
 }
 scene.updateMatrixWorld(true)
 scene.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite),'invalid transform '+o.type))
-console.log('All six decks, service paths, Haven, thirty models, animated crew, combat and ship transforms passed')
+console.log('All fourteen decks, service paths, Haven, thirty models, animated crew, combat and ship transforms passed')
 
 import {flySpace,ease} from './dist/motion.js'
 const {startApproach,advance}=await import('./dist/approach.js')

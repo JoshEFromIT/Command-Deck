@@ -10,6 +10,7 @@ import {tree,meadow,bed,water,soil,air} from './flora.js'
 import {rooms,deckOf,footprint,rise,FIRST} from './floors.js'
 import {boards} from './boards.js'
 import {lightroom} from './lightroom.js'
+import {dress,garment} from './gallery.js'
 const {sin,cos,abs,max,min,round}=Math,q=PI/2
 const linen=cloth(0xb9c4cf,2),navy=hide(0x2c4260),tan=hide(0x8a6a4a),rubber=finish(0x171b20,.05,.8),brass=finish(0xb08a55,1,.34),paintY=finish(0xc99a2e,.35,.5),steel=finish(0x8d98a3,.95,.36),crateM=coat(molded(0xffffff,.6),0x56626f,0x9aa6b2)
 const jade=finish(0x2f4c43,.05,.35),warm=lit(0xffd9a0),glass=new T.MeshPhysicalMaterial({color:0xcfe6f2,roughness:.04,metalness:0,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide})
@@ -55,7 +56,7 @@ const fit={
  stalls(p){for(let i=0;i<9;i++){const g=group(p,(i-4)*.72,0,(i-4)**2*.022);g.rotation.y=(i-4)*.045;rounded(g,navy,0,.48,.05,.58,.16,.56,.07);const b=rounded(g,navy,0,.86,.32,.58,.86,.14,.07);b.rotation.x=.16;rounded(g,walnut,-.35,.66,.05,.07,.05,.5,.02);rounded(g,rim,-.35,.32,.05,.05,.64,.4,.02);if(i===8){rounded(g,walnut,.35,.66,.05,.07,.05,.5,.02);rounded(g,rim,.35,.32,.05,.05,.64,.4,.02)}}box(p,glowLine,0,.02,-.42,6.4,.012,.012)},
  stage(p,o,c){rounded(p,walnut,0,.28,0,15,.56,3.6,.05);box(p,lightStrip,0,.5,1.83,14.6,.02,.02);for(const s of [-1,1])for(let i=0;i<9;i++)cyl(p,drape,s*(5.9+i*.2),3.5,-1.1+(i%2)*.16,.13,.15,6.9,10);for(let i=0;i<60;i++)cyl(p,drape,-7.3+i*.25,6.7,-1+(i%2)*.1,.14,.13,1,8);panel(p,c.boards.show.material,0,3.55,-1.62,11,4.95);for(let i=0;i<6;i++){const g=group(p,-5+i*2,6.6,1.5);g.rotation.x=-.7;cyl(g,rubber,0,0,0,.12,.17,.36,18);cyl(g,warm,0,-.19,0,.14,.14,.01,18)}},
  shelves(p,o){for(let i=0;i<o.n;i++){const g=group(p,(i-(o.n-1)/2)*1.24);if(o.metal){for(const x of [-.6,.6])for(const z of [-.28,.28])box(g,steel,x,1.2,z,.05,2.4,.05);for(let k=0;k<4;k++){box(g,serviceDeck,0,.25+k*.66,0,1.2,.03,.6);for(let j=0;j<3;j++)if((i+k+j)%4)rounded(g,[crateM,rim,ash][(i+j+k)%3],-.38+j*.38,.43+k*.66,0,.32,.3+.04*((j+k)%2),.44,.03)}}else{rounded(g,walnut,0,1.3,-.27,1.22,2.6,.04,.01);for(const x of [-.6,.6])box(g,walnut,x,1.3,0,.035,2.6,.56);for(let k=0;k<6;k++){box(g,walnut,0,.08+k*.5,0,1.2,.035,.54);if(k<5){box(g,warm,0,.55+k*.5,.2,1.1,.008,.02);books(g,.1+k*.5,i*7+k)}}}}},
- rail(p){for(const x of [-.9,.9]){pipe(p,silver,[x,0,0],[x,1.7,0],.02);box(p,silver,x,.02,0,.05,.03,.6)}pipe(p,silver,[-.9,1.7,0],[.9,1.7,0],.018);for(let i=0;i<13;i++){const g=group(p,-.8+i*.133,1.1,0);g.rotation.y=.12*sin(i*3);rounded(g,garments[i%garments.length],0,-.02-.06*(i%3),0,.05,1.02-.1*(i%3),.44,.02);pipe(g,silver,[0,.5,0],[0,.6,0],.006)}},
+ rail(p){for(const x of [-.9,.9]){pipe(p,silver,[x,0,0],[x,1.7,0],.02);box(p,silver,x,.02,0,.05,.03,.6)}pipe(p,silver,[-.9,1.7,0],[.9,1.7,0],.018);for(let i=0;i<13;i++){const g=group(p,-.8+i*.133,1.62,0);g.rotation.y=.12*sin(i*3);garment(g,garments[i%garments.length],i);pipe(g,silver,[0,0,0],[0,.08,0],.006)}},
  counter(p,o){rounded(p,walnut,0,.5,0,2.5,1,.7,.05);rounded(p,pearl,0,1.03,0,2.6,.06,.86,.025);box(p,glowLine,0,.06,.36,2.4,.014,.01);const s=group(p,-.7,1.06,0);s.rotation.y=PI;rounded(s,gloss,0,.2,.02,.5,.32,.02,.01).rotation.x=-.2;for(let i=0;i<4;i++)rounded(p,garments[(i+2)%garments.length],.3+(i%2)*.4,1.1+(i>1?.07:0),0,.34,.06,.3,.02)},
  mirror(p){const g=group(p,0,1.05,0);g.rotation.x=-.08;rounded(g,walnut,0,0,0,.86,2,.05,.025);panel(g,mirrorM,0,0,.03,.74,1.88);box(p,rim,0,.03,-.1,.7,.06,.5)},
  mannequin(p){cyl(p,silver,0,.02,0,.22,.24,.04,28);pipe(p,silver,[0,.02,0],[0,.9,0],.014);lathe(p,linen,[[0,.86],[.14,.88],[.17,.98],[.13,1.14],[.17,1.36],[.19,1.46],[.09,1.54],[.05,1.62],[0,1.63]],0,0,0,28);lathe(p,garments[3],[[.2,.62],[.19,.95],[.15,1.13],[.19,1.35],[.21,1.45],[.1,1.53]],0,0,0,28)},
@@ -169,7 +170,11 @@ const trims={
  cargo(p,r,c){c.keep.push(crane(p));doorway(p,c);for(const z of [-12,2,16,28])for(const s of [-1,1]){const g=group(p,s*13,13.6,z);cyl(g,rim,0,0,0,.6,.9,.5,32);cyl(g,lightStrip,0,-.27,0,.8,.8,.02,32)}for(const s of [-1,1])box(p,stripe,s*3.4,.012,6,.24,.012,48)},
  reactor(p,r,c){for(let i=0;i<4;i++)for(const s of [-1,1]){const z=1+i*6.4;box(p,rim,s*15.7,9,z,.6,16,1.2);box(p,glowLine,s*15.38,9,z,.02,14,.06);pipe(p,steel,[s*15.2,5.4+i*.9,-4],[s*15.2,5.4+i*.9,28],.2);pipe(p,rim,[s*9.4,8.4,z<3?4:15],[s*2.6,8.4+i*.4,11],.16)}for(const y of [7,12.4,17]){ring(p,rim,0,y,11,5.6,.11);for(let k=0;k<8;k++){const a=k/8*tau;pipe(p,rim,[sin(a)*5.6,y,11+cos(a)*5.6],[sin(a)*2.6,y,11+cos(a)*2.6],.06)}ring(p,lightStrip,0,y-.12,11,5.6,.03)}screenOn(p,c.boards.reactor.material,0,5.2,-4.6,6,2.93)},
  control(p,r,c){screenOn(p,c.boards.reactor.material,10.6,2.5,29.3,3.7,1.8);screenOn(p,c.screens.engine,10.6,2.5,38.7,3.6,1.8,PI);screenOn(p,c.boards.status.material,13.7,2.3,34,3,1.58,-q)},
- briefing(p,r,c){screenOn(p,c.boards.status.material,-8.6,2.35,29.32,3.8,2)},
+ library(p,r){dress(p,r,[[-1,.52,'slats',5.6],[-1,.36,0,1],[-1,.52,1,1],[-1,.68,3,1]])},
+ shop(p,r){dress(p,r,[[-1,.5,'slats',7],[-1,.36,1,1],[-1,.62,2,1]])},
+ tea(p,r){dress(p,r,[[-1,.45,'slats',6.4],[1,.45,'slats',6.4],[-1,.45,0,1],[1,.3,1,1],[1,.6,0,1]])},
+ cabin(p,r){const s=r.style;dress(p,r,r.x[0]<0?[[-1,.26,'slats',3.6],[1,.26,'slats',3.6],[s===3||s===0?1:-1,.5,s,1],[-1,.8,s+1,0]]:[[-1,.74,'slats',3.6],[1,.74,'slats',3.6],[s===3||s===0?1:-1,.5,s,1],[-1,.2,s+1,0]])},
+ briefing(p,r,c){dress(p,r,[[1,.5,'slats',6],[1,.36,3,1],[1,.62,0,1]]);screenOn(p,c.boards.status.material,-8.6,2.35,29.32,3.8,2)},
  computer(p,r,c){screenOn(p,c.boards.status.material,13.75,2.3,34,3.4,1.8,-q)},
  sickbay(p,r,c){screenOn(p,c.boards.medical.material,-3.1,2.4,35.2,3.3,1.6,-q)},surgery(p,r,c){screenOn(p,c.boards.medical.material,-3.1,2.4,11.8,3.3,1.6,-q)},
  botany(p,r,c){screenOn(p,c.boards.seeds.material,3.05,2.2,37.4,1.8,1.28,q)},stores(p,r,c){screenOn(p,c.boards.cargo.material,-12.7,2.3,37,2.2,1.38,q)},

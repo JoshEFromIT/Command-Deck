@@ -1,7 +1,7 @@
 // What each station on the larger decks does. One entry per action name in the deck plans, so a
 // new station is a row in floors.js and a function here; game.js only looks the name up.
-import {scenes} from './lightroom.js'
 import {line} from './company.js'
+export const scenes=['Room lights','Shore at dusk','High meadow','Northern ice','Red canyon']
 const wait=(s,key,sec)=>{const last=s.duty?.[key]??-99;if(s.t-last<sec)return Math.ceil(sec-(s.t-last));(s.duty??={})[key]=s.t;return 0}
 const creatures=['Drifters pulse in time with the ship’s engines. Nobody has worked out how they hear them.','The reef closes at 21:00 ship time, light or no light.','Vent worms from Caldera. They live at 380 °C and dislike being looked at.','The shoal has learned to follow the lunch rota.']
 export const duties={

@@ -9,7 +9,7 @@ import {rooms,walls,rails,deckOf,FIRST} from './floors.js'
 import {lawn} from './flora.js'
 
 // Terrazzo in large slabs: pale stone chips under a polish, with a fine metal joint.
-const terrazzo=finish(0xd9dde0,.04,.32,{map:paint(1024,1024,(a,w,h)=>{
+const terrazzo=finish(0x9ea4a8,.04,.36,{map:paint(1024,1024,(a,w,h)=>{
  let seed=11;const r=()=>(seed=seed*16807%2147483647)/2147483647
  a.fillStyle='#c9ced2';a.fillRect(0,0,w,h)
  for(let i=0;i<4;i++){a.fillStyle='rgba('+(i%2?'255,255,255':'120,132,144')+',.05)';a.fillRect(i%2*512,(i>>1)*512,512,512)}
