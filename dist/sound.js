@@ -120,7 +120,11 @@ export function shipAudio(p){
    src.connect(eq);eq.connect(g);g.connect(bus);g.connect(echo);src.start(t,Math.random()*.8);src.stop(t+d+.03)
  }
  // Recorded footsteps, one take per half second of the strip and never the same twice running.
- const takes={carpet:5,deck:6,ground:5}
+ // How each deck sounds: engine rumble through the plates, and echo off the walls.
+const acoustics=[[.24,.116],[.106,.067],[.42,.19],[.134,.21],[.32,.32],[.23,.114],[.13,.12],[.07,.26],[.05,.14],[.05,.05],[.09,.1],[.07,.24],[.26,.36],[.46,.38]]
+const soft=new Set([1,8,9])
+const underfoot=p=>soft.has(p.deck)?'carpet':p.deck>5||[2,4,5].includes(p.deck)||Math.abs(p.x)>1.5?'deck':'carpet'
+const takes={carpet:5,deck:6,ground:5}
  function footfall(floor,gain,pan){
    stepIndex=(stepIndex+1+Math.floor(Math.random()*(takes[floor]-1)))%takes[floor]
    sample('steps-'+floor,gain*(.82+Math.random()*.3),.93+Math.random()*.12,pan,false,stepIndex*.5,.46)
@@ -199,7 +203,7 @@ export function shipAudio(p){
       noise(920,3090,.45,.12,0,'bandpass');noise(2800,242,.54,.128,.18,'bandpass')
       tone(174,70,.26,.11,'sine',.29);break
     case 'step':
-      footfall(p.ground?'ground':[2,4,5].includes(p.deck)||Math.abs(p.x)>1.5&&p.deck!==1?'deck':'carpet',p.ground?.3:.2,(heel*=-1)*.1);break
+      footfall(p.ground?'ground':underfoot(p),p.ground?.3:.2,(heel*=-1)*.1);break
     case 'shift':
       noise(2400,340,.079,.13);tone(175,61,.088,.12,'triangle',.01,.002);break
     case 'torpedo':
@@ -233,7 +237,7 @@ export function shipAudio(p){
    low=emergency
    doorPan=p.doorPan||0
    if(p.nearSteps?.gain&&t>=lastCrowd&&p.ambience){
-     footfall(p.deck===1?'carpet':'deck',p.nearSteps.gain*.5,p.nearSteps.pan)
+     footfall(underfoot(p),p.nearSteps.gain*.5,p.nearSteps.pan)
      lastCrowd=t+(s.alert?.29:.48)
    }
    if(opened!==lastDoor&&t>=nextDoor){sound('door');nextDoor=t+.64}
@@ -258,6 +262,9 @@ export function shipAudio(p){
      if(p.deck===3){tone(1136,886,.54,.019);tone(1197,882,.42,.014,'sine',.17)}
      if(p.deck===4)noise(484,220,1.34,.11)
      if(p.deck===5)tone(156,82,.84,.042,'triangle')
+     if(p.deck===6)tone(1310,1290,.12,.012)
+     if(p.deck===12)noise(300,120,1.8,.1)
+     if(p.deck===13)noise(150,90,2.2,.14)
      nextChirp=t+(p.deck===1?1.38:3.7)
    }
    if(reactor){
@@ -266,12 +273,12 @@ export function shipAudio(p){
      slide(reactor.src.playbackRate,.83+rate*.28,.24)
    }
    if(rumble){
-     const level=(p.docked||p.landed?.051:inside?[.24,.106,.42,.134,.32,.23][p.deck]:.3)+rate*.39+(p.airborne?.29:0)
+     const level=(p.docked||p.landed?.051:inside?acoustics[p.deck][0]:.3)+rate*.39+(p.airborne?.29:0)
      const jump=p.trip?.type==='jump'?Math.sin(p.trip.fraction*Math.PI)**2:0
      slide(rumble.level.gain,p.ambience?level+.38*jump:0,.34)
      slide(rumble.src.playbackRate,.92+rate*.26+jump*.81+(p.trip?.17:0)+.018*Math.sin(t*.71),.35)
    }
-   slide(echo.gain,inside?[.116,.067,.19,.21,.32,.114][p.deck]:.02,.17)
+   slide(echo.gain,inside?acoustics[p.deck][1]:.02,.17)
    for(let [i,o] of bed.entries()){
      slide(o.osc.frequency,o.f*(1+rate*.33+(p.trip?.61:0))+.67*Math.sin(t*.64+i),.28)
      slide(o.g.gain,p.ambience?[.048,.029,.014,.005][i]*(.7+rate*1.4+(p.deck===2&&!p.out?.74:0))*(p.landed?.47:1):0,.24)

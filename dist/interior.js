@@ -6,7 +6,8 @@ import {annex} from './annex.js'
 import {coat} from './livery.js'
 import {bridge} from './bridge.js'
 import {T,PI,tau,V,group,rng,paint,lit,finish,molded,mesh,oval,box,cyl,ring,pipe,halo,red,blue,gold,ice,white,ivory,ink,rim,trim,black,silver,bake,rounded,creased,sign,panel} from './art.js'
-import {clamp,places,room,decks} from './ship.js'
+import {clamp,places,room,decks,number} from './ship.js'
+import {FIRST,free} from './floors.js'
 import {upholstery,deckSurface,walnut,lightStrip,glowLine,runner,plant,seat,sofa,bottle,arch,desk,ground,wall,instrument,shadow,shadowMat,pearl,alloy,ash,blanket,sheet,rugs} from './joinery.js'
 const rand=rng(135)
 const emergency=new T.Color(1.15,.07,.03)
@@ -41,7 +42,7 @@ export function interior(scene,screens){
    for(let s of [-1,1])wall(p,s*(w/4+.89),z,(w-3.56)/2,PI)
    gate(d,p,0,z,0,title)
  }
- for(let d=0;d<decks.length;d++){
+ for(let d=0;d<FIRST;d++){
    let p=group(levels[d]),start=[31,7][d]??29,length=39-start
    ground(p,0,start+length/2,5.5,length,0,d===2?serviceDeck:deckSurface)
    if(d!==2)box(p,runner,0,.006,start+length/2,2.9,.012,length)
@@ -100,9 +101,9 @@ export function interior(scene,screens){
  })
  box(cab,cover,0,3.89,-2.31,3.6,1.42,.14)
  const indicators=decks.map((title,i)=>{
-   const x=(i-2.5)*.52
-   sign(cab,'0'+(i+1),x,3.63,-2.225,.47,.24)
-   return box(cab,ice,x,3.43,-2.223,.39,.055,.03)
+   const x=(i-(decks.length-1)/2)*.232
+   sign(cab,number(i),x,3.6,-2.225,.21,.17)
+   return box(cab,ice,x,3.44,-2.223,.17,.045,.03)
  })
  const purge=[]
  for(const side of [-1,1])for(let i=0;i<9;i++)purge.push(halo(levels[2],side*6.55,3.78,13.4+i*1.75,2.8,3,0xb9fff4,0))
@@ -361,7 +362,14 @@ export function interior(scene,screens){
 
  const special=annex({levels,ground,end,wall,seat,desk,plant,instrument,screen,block,sofa,shadow,shadowMat})
  const people=populate(levels)
- return {root,levels,cab,people,special,furnished,doors,buttons,blockers:obstacles,
+ // The larger decks are built when they are first wanted: while the lift is on its way, or in a
+ // quiet moment before. Until the drawings have loaded the deck simply waits.
+ const built=new Map();let yard=null,crewed=null
+ const yardReady=()=>yard??=import('./outfit.js').then(m=>{crewed=m;return m})
+ function prepare(d){if(d<FIRST||built.has(d)||!crewed)return built.get(d);const made=crewed.outfit(d,levels[d],{gate,screens});people.staff(d);built.set(d,made);return made}
+ return {root,levels,cab,people,special,furnished,doors,buttons,blockers:obstacles,built,prepare,
+   // Loads the drawings, then builds a deck or, with none named, the next one still to do.
+   async ready(d){await yardReady();return prepare(d??[...Array(decks.length).keys()].slice(FIRST).find(i=>!built.has(i)))},
    canMove(x,z,d,docked=false,physical=false){
      if(physical)for(const door of doors){
        if(door.d!==d)continue
@@ -382,6 +390,7 @@ export function interior(scene,screens){
        if(z<39.38&&Math.abs(x)>1.34)return false
        return Math.abs(x)<2.18
      }
+     if(d>=FIRST)return free(x,z,d)
      if(d===1){
        if(z<7.48||Math.abs(x)>14.36)return false
        if(Math.abs(Math.abs(x)-2.75)<.39&&Math.min(Math.abs(z-15),Math.abs(z-31))>1.31)return false
@@ -395,6 +404,10 @@ export function interior(scene,screens){
    },
    update(s,p,dt){
      const {deck,x,z,lift}=p
+     // Work that takes a moment is done behind closed lift doors.
+     if(lift?.seal>.98&&lift.to>=FIRST&&!built.has(lift.to))prepare(lift.to)
+     if(deck>=FIRST&&!built.has(deck)){yardReady();prepare(deck)}
+     built.get(deck)?.update(s,p,dt)
      const visible=room(x,z,deck)
      lightStrip.color.set(s.alert?0xff8b66:0xeef7ff).multiplyScalar(1.7*(1-s.blackout*(.64+.27*Math.cos(s.t*23)))*(1-.94*(p.dark||0)))
      // With the main lights out the same strips carry a low red emergency light.

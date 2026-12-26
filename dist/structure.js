@@ -8,11 +8,11 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 // area: its plating in square units, measured from the hull surfaces.
 // tears: seconds from structural failure until the section breaks away, if it can.
 export const sections={
- bow:{name:'Forward saucer',tears:14,zone:'guns',crew:6,area:64},
- port:{name:'Port saucer',tears:14,zone:'hull',crew:10,area:161},
- starboard:{name:'Starboard saucer',tears:14,zone:'air',crew:10,area:161},
- bridge:{name:'Bridge module',zone:'field',crew:8,area:236},
- engineering:{name:'Engineering hull',zone:'drive',crew:9,area:378},
+ bow:{name:'Forward saucer',tears:14,zone:'guns',crew:54,area:64},
+ port:{name:'Port saucer',tears:14,zone:'hull',crew:110,area:161},
+ starboard:{name:'Starboard saucer',tears:14,zone:'air',crew:58,area:161},
+ bridge:{name:'Bridge module',zone:'field',crew:54,area:236},
+ engineering:{name:'Engineering hull',zone:'drive',crew:152,area:378},
  spine:{name:'Engine struts',zone:'hull',crew:0,area:67},
  portPod:{name:'Port engine',zone:'drive',crew:0,area:111,sheds:-1,tears:9},
  starboardPod:{name:'Starboard engine',zone:'drive',crew:0,area:111,sheds:1,tears:9}
@@ -93,9 +93,9 @@ export class Structure{
  }
  // Blast injures people before any air is lost. Medical returns them to duty in time.
  hurt(section,force,rule=this.rule,wound=null){
-   const n=Math.min(this.aboard[section],Math.max(0,Math.floor((force-26)/24*rule.toll+(this.sequence*.618)%1)))
+   const n=Math.min(this.aboard[section],Math.max(0,Math.floor((force-26)/24*rule.toll*4+4*((this.sequence*.618)%1)-1)))
    if(n>0){
-     const killed=Math.floor(n*rule.dead+(this.sequence*.382)%1)
+     const killed=Math.min(n,Math.floor(n*rule.dead+(this.sequence*.382)%1))
      this.aboard[section]-=n;this.wounded+=n-killed;this.missing+=killed;this.emit('hurt',wound,{section,n,killed})
    }
    return n
@@ -105,7 +105,7 @@ export class Structure{
    this.aboard[section]-=n;this.missing+=n;this.emit('lost',wound,{section,n});return n
  }
  // Lifeboats: people leave a section that is about to go, a few at a time.
- abandon(section,n=2){
+ abandon(section,n=12){
    n=Math.min(n,this.aboard[section]);if(n<=0)return 0
    this.aboard[section]-=n;this.away+=n;this.ferry=-14
    const at=spotOn(section,this.noise(.754),.92);this.emit('lifeboat',null,{section,n,p:at.p,out:at.n});return n
@@ -174,14 +174,14 @@ export class Structure{
      if(!w.deep||w.sealed)continue
      const before=w.open;w.open+=dt
      // Whoever was in the compartment has moments. Fewer are lost each second as it empties.
-     if(Math.floor(before/1.3)!==Math.floor(w.open/1.3)&&w.r>.38&&w.open<4.2)this.lose(w.section,w.r>1.35?2:1,w)
+     if(Math.floor(before/1.3)!==Math.floor(w.open/1.3)&&w.r>.38&&w.open<4.2)this.lose(w.section,Math.ceil(w.r*(w.r>1.35?5:3)),w)
      if(w.open>(power?fieldDelay:bulkheadDelay)*(w.r>1.3?this.rule.hold:1)){w.sealed=power?'field':'bulkhead';this.emit('sealed',w)}
    }
    if(this.wounded&&(this.care+=dt/22)>=1){
-     this.care=0;this.wounded--;this.post()
+     this.care=0;const n=Math.ceil(this.wounded/10);this.wounded-=n;for(let i=0;i<n;i++)this.post()
    }
    // Lifeboats come back once it is quiet and the ship is no longer coming apart.
-   if(this.away&&!this.dying&&!Object.keys(this.failing).length&&!this.chains.length&&(this.ferry+=dt)>3){this.ferry=0;this.away--;this.post()}
+   if(this.away&&!this.dying&&!Object.keys(this.failing).length&&!this.chains.length&&(this.ferry+=dt)>3){this.ferry=0;const n=Math.min(this.away,6);this.away-=n;for(let i=0;i<n;i++)this.post()}
    // A field holds only while it has power.
    if(!power)for(const w of this.wounds)if(w.sealed==='field'){w.sealed='';w.open=0;this.emit('breach',w)}
  }

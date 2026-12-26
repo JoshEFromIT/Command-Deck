@@ -92,10 +92,10 @@ export function bed(p,at,{seed=1,tall=.7,n=26,spread=1}={}){
 // Still water in a box: light bends at the surface, so the floor and walls below shift as you
 // walk; ripples carry broken reflections of the lights overhead.
 export function water(p,{x,y,z,w,d,depth=1.8,round=false,kind='pool',roof=8,lamps=4}){
- const uniforms={time:breeze,half:{value:new T.Vector2(w/2,d/2)},depth:{value:depth},mid:{value:V()},roof:{value:roof},lamps:{value:lamps},glow:{value:1},tint:{value:new T.Color(kind==='pool'?0x2ec4e6:0x3c6a55)}}
+ const uniforms={time:breeze,reach:{value:new T.Vector2(w/2,d/2)},depth:{value:depth},mid:{value:V()},roof:{value:roof},lamps:{value:lamps},glow:{value:1},tint:{value:new T.Color(kind==='pool'?0x2ec4e6:0x3c6a55)}}
  const m=new T.ShaderMaterial({uniforms,defines:{[kind==='pool'?'TILED':'PEBBLED']:1,...(round?{ROUND:1}:{})},
    vertexShader:`varying vec3 at;void main(){vec4 q=modelMatrix*vec4(position,1.);at=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}`,
-   fragmentShader:`varying vec3 at;uniform float time,depth,roof,lamps,glow;uniform vec2 half;uniform vec3 mid,tint;
+   fragmentShader:`varying vec3 at;uniform float time,depth,roof,lamps,glow;uniform vec2 reach;uniform vec3 mid,tint;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
    float swell(vec2 p){return .5*noise(p*1.1+vec2(time*.35,time*.2))+.3*noise(p*2.7-vec2(time*.5,-time*.3))+.13*noise(p*6.1+vec2(-time*.7,time*.6));}
@@ -105,7 +105,7 @@ export function water(p,{x,y,z,w,d,depth=1.8,round=false,kind='pool',roof=8,lamp
      #ifdef TILED
        vec2 g=abs(fract(st/.32)-.5);float grout=smoothstep(.455,.485,max(g.x,g.y));float v=hash(floor(st/.32));
        vec3 c=mix(vec3(.5,.78,.86),vec3(.66,.88,.93),v)*(1.-.38*grout);
-       if(abs(n.y)>.5){float lane=abs(abs(q.x)-half.x*.0);float line=min(abs(q.x-half.x*.5),min(abs(q.x+half.x*.5),abs(q.x)));if(line<.16&&abs(q.z)<half.y-1.4)c=vec3(.02,.11,.24);}
+       if(abs(n.y)>.5){float lane=abs(abs(q.x)-reach.x*.0);float line=min(abs(q.x-reach.x*.5),min(abs(q.x+reach.x*.5),abs(q.x)));if(line<.16&&abs(q.z)<reach.y-1.4)c=vec3(.02,.11,.24);}
      #else
        vec2 i=floor(st*5.),f=fract(st*5.);float best=9.;float id=0.;for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){vec2 k=vec2(a,b);float h=hash(i+k);float e=length(k+vec2(h,hash(i+k+7.))-f);if(e<best){best=e;id=h;}}
        vec3 c=mix(vec3(.12,.12,.1),vec3(.34,.31,.26),id)*(1.1-best*.9);
@@ -114,10 +114,10 @@ export function water(p,{x,y,z,w,d,depth=1.8,round=false,kind='pool',roof=8,lamp
    void main(){
      vec3 q=at-mid,rd=normalize(at-cameraPosition);
      #ifdef ROUND
-       if(length(q.xz/half)>1.)discard;
+       if(length(q.xz/reach)>1.)discard;
      #endif
      float e=.05,h0=swell(at.xz);vec3 n=normalize(vec3(h0-swell(at.xz+vec2(e,0.)),e*7.5,h0-swell(at.xz+vec2(0.,e))));
-     vec3 rf=refract(rd,n,.75),side=(sign(rf)*vec3(half.x,0.,half.y)-q)/rf;float tx=side.x,tz=side.z,ty=-depth/min(rf.y,-.05),t=min(ty,min(tx,tz));
+     vec3 rf=refract(rd,n,.75),side=(sign(rf)*vec3(reach.x,0.,reach.y)-q)/rf;float tx=side.x,tz=side.z,ty=-depth/min(rf.y,-.05),t=min(ty,min(tx,tz));
      #ifdef ROUND
        t=ty;
      #endif
@@ -125,7 +125,7 @@ export function water(p,{x,y,z,w,d,depth=1.8,round=false,kind='pool',roof=8,lamp
      vec3 c=bed(hit,hn)*(.42+.3*glow)+net(hit.xz*1.25+hit.y)*vec3(.75,.95,1.)*.55*glow;
      c=mix(tint*.42,c,exp(-t*vec3(.42,.13,.09)));
      vec3 r=reflect(rd,n);float up=(roof-at.y)/max(r.y,.06);vec2 o=at.xz+r.xz*up;
-     float bar=smoothstep(.36,.44,abs(fract(o.y/lamps)-.5))*smoothstep(half.x*1.1,half.x*.8,abs(o.x-mid.x));
+     float bar=smoothstep(.36,.44,abs(fract(o.y/lamps)-.5))*smoothstep(reach.x*1.1,reach.x*.8,abs(o.x-mid.x));
      vec3 sky=vec3(.05,.075,.1)*glow+bar*vec3(1.5,1.6,1.7)*glow;float f=.02+.98*pow(1.-max(dot(-rd,n),0.),5.);
      gl_FragColor=vec4(mix(c,sky,f),1.);
      #include <colorspace_fragment>

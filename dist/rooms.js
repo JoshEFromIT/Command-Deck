@@ -1,5 +1,6 @@
 // The shape and character of every enclosed space, in one table. Light probes, ceiling
 // fixtures and anything else that needs to know where a room ends read it from here.
+import {rooms as larger} from './floors.js'
 export const HEIGHT=4.44
 const wing=(left,fore)=>({x:left?[-15,-2.75]:[2.75,15],z:fore?[7,23]:[23,39]})
 const hall=start=>({x:[-2.75,2.75],z:[start,39],lamp:.42})
@@ -10,19 +11,21 @@ export const volumes={
  2:{...wing(true,true),tone:0xffe3c6,lamp:.6},3:{...wing(false,true),tone:0xffe8d0,lamp:.62},
  4:{...wing(true,false),tone:0xeaf5ff,lamp:.7},5:{...wing(false,false),tone:0xf1ffe9,lamp:.8},
  6:bay([0,2.4,25.4],{tone:0xd9ecff,lamp:.7}),14:bay([0,2.6,24.6],{lamp:.5}),15:bay([0,2.8,24.4]),16:bay([0,2.3,20.5],{lamp:.7}),
- 9:{x:[-2.75,2.75],z:[39,44]},11:{x:[2.75,18],z:[33,37]},12:{x:[18,34],z:[26,44],eye:[24.4,2.4,35]}
+ 9:{x:[-2.75,2.75],z:[39,44]},11:{x:[2.75,18],z:[33,37]},12:{x:[18,34],z:[26,44],eye:[24.4,2.4,35]},
+ ...Object.fromEntries(larger.map(r=>[r.id,{x:r.x,z:r.z,h:r.h,tone:r.tone,lamp:r.lamp,eye:r.eye||[(r.x[0]+r.x[1])/2,r.h>6?3.4:2.3,(r.z[0]+r.z[1])/2+(r.h>6?1.7:0)]}]))
 }
 export function volume(id,level=0){
  const v=volumes[id];if(!v)return null
  const eye=v.eye||[(v.x[0]+v.x[1])/2,2.3,(v.z[0]+v.z[1])/2]
- return {low:[v.x[0],level,v.z[0]],high:[v.x[1],level+HEIGHT,v.z[1]],eye:[eye[0],eye[1]+level,eye[2]],tone:v.tone??0xeef5ff,lamp:v.lamp??1}
+ return {low:[v.x[0],level,v.z[0]],high:[v.x[1],level+(v.h||HEIGHT),v.z[1]],eye:[eye[0],eye[1]+level,eye[2]],tone:v.tone??0xeef5ff,lamp:v.lamp??1}
 }
 // Points along the two light coves that run fore and aft through the ceiling of each room.
 export function lamps(id){
  const v=volumes[id];if(!v)return []
- const [a,b]=v.x,[c,d]=v.z,mid=(a+b)/2,narrow=b-a<8,reach=(b-a)*.25,n=Math.max(1,Math.round((d-c)/4.4)),out=[]
+ // A tall hall is lit from lower than its roof, by fewer lamps that each reach further.
+ const [a,b]=v.x,[c,d]=v.z,mid=(a+b)/2,narrow=b-a<8,reach=(b-a)*.25,tall=v.h>6,n=Math.max(1,Math.round((d-c)/(tall?7:4.4))),out=[]
  // Set below the ceiling and in from the walls, so a point stands in for a long soft strip.
- for(let i=0;i<n;i++)for(const side of narrow?[0]:[-1,1])out.push([mid+side*reach,3.5,c+(d-c)*(i+.5)/n])
+ for(let i=0;i<n;i++)for(const side of narrow?[0]:[-1,1])out.push([mid+side*reach,tall?Math.min(6.4,v.h-1.2):3.5,c+(d-c)*(i+.5)/n,tall?1.9:1])
  return out
 }
 
@@ -39,6 +42,7 @@ export const openings={
 // The rooms people of each section live and work in, as [deck, room]. A blow to the section is
 // felt in all of them, even where the outer wall holds.
 export const housing={bow:[[3,14],[5,16],[3,17],[5,19]],port:[[1,2],[1,4],[1,1]],starboard:[[1,3],[1,5]],bridge:[[0,0],[0,7]],engineering:[[2,6],[4,15],[2,8],[4,18]]}
+for(const r of larger)housing[r.part].push([r.deck,r.id])
 export const sectionOf=(deck,room)=>Object.keys(housing).find(k=>housing[k].some(([d,r])=>d===deck&&r===room))
 // The opening a wound shows up at. Struts and engines have nobody inside.
 export function opening(w){

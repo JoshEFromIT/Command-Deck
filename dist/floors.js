@@ -18,8 +18,8 @@ export const plan=[
  ],doors:[[0,29,0,'OPERATIONS'],[2.75,34,1,'COMPUTER CORE'],[-2.75,34,1,'BRIEFING ROOM']],
  rises:[{x:[-12,-7.2],z:[3,29],y:.96},{x:[7.2,12],z:[3,29],y:.96}],
  stairs:[{x:[-7.2,-5.4],z:[14.4,17.6],from:.96,to:0,along:'x'},{x:[5.4,7.2],z:[14.4,17.6],from:0,to:.96,along:'x'}],
- fit:[['holotable',0,14.5,0],['desk',-3.6,7.4,.42],['desk',0,6.7,0],['desk',3.6,7.4,-.42],
-  ...[6.6,11,21,25.4].flatMap(z=>[['desk',-10.4,z,q],['seat',-8.9,z,-q],['desk',10.4,z,-q],['seat',8.9,z,q]]),['seat',-3.1,8.7,.42],['seat',0,8.1,0],['seat',3.1,8.7,-.42],['plant',-6.1,27.4,0,{size:1.5}],['plant',6.1,27.4,0,{size:1.5}],
+ fit:[['holotable',0,14.5,0],['desk',-3.6,7.4,-.42],['desk',0,6.7,0],['desk',3.6,7.4,.42],
+  ...[6.6,11,21,25.4].flatMap(z=>[['desk',-10.4,z,q],['seat',-8.9,z,q],['desk',10.4,z,-q],['seat',8.9,z,-q]]),['seat',-4.2,8.8,-.42],['seat',0,8.2,0],['seat',4.2,8.8,.42],['plant',-6.1,27.4,0,{size:1.5}],['plant',6.1,27.4,0,{size:1.5}],
   ['corecolumn',8.6,34,0],...[4.4,6.1,11.2,12.9].flatMap(x=>[['rack',x,30.15,0],['rack',x,37.85,PI]]),
   ['boardtable',-8.6,34,q],...[-11.4,-9.5,-7.6,-5.7].flatMap(x=>[['chair',x,32.35,PI],['chair',x,35.65,0]]),['plant',-13,37.9,0,{size:1.4}],['plant',-13,30.1,0,{size:1.4}]],
  points:[['status',0,1.3,14.5,'Ship status',5.2],['hullview',0,3.2,4,'Hull and crew board',5],['compartments',-10.4,1.8,11,'Compartment control',3.2],['compartments',10.4,1.8,11,'Compartment control',3.2],['systems',-10.4,1.8,21,'Damage control',3],['nav',10.4,1.8,21,'Flight control',3],['log',8.6,1.6,34,'Ship’s log',4.2],['log',-8.6,1.1,34,'Read the log',4]]},
@@ -38,7 +38,7 @@ export const plan=[
   ...[-1,8,17].flatMap((z,i)=>[['cafe',-12.4,z+1,i],['cafe',12.4,z+[4.5,3,4.5][i],i+1]]),['cafe',-12.4,24.8,2],['bar',-14,4.6,q,{long:4.6}],['bar',14,14,-q,{long:4.6}],['plant',-14,31.8,0,{size:1.5}],['plant',10.6,31.8,0,{size:1.5}],['plant',14,-3.8,0,{size:1.5}],['plant',-10.6,-3.8,0,{size:1.5}],
   ...[-9.6,-12,-14.4].flatMap(z=>[-5.4,5.4].map(x=>['stalls',x,z,0])),['stage',0,-18.9,0],
   ['shelves',-8.6,38.5,PI,{n:4}],['armchair',-12.6,35.2,.6],['armchair',-10.2,34.9,-.5],['lowtable',-11.4,36.7,0],['armchair',-6.2,34.7,.2],['plant',-14.1,38,0,{size:1.5}],
-  ['rail',6,34,0],['rail',9.6,34,0],['counter',9,37.6,PI],['mirror',14.2,37.9,0],['mannequin',12.6,34.6,2.6],['mannequin',13.8,35.4,3.4]],
+  ['rail',6,34,0],['rail',9.6,34,0],['counter',9,37.6,PI],['mirror',14.2,37.9,PI],['mannequin',12.6,34.6,2.6],['mannequin',13.8,35.4,3.4]],
  points:[['drink',-14,1.2,4.6,'Order a coffee',3.6,3.72],['drink',14,1.2,14,'Order a coffee',3.6,3.72],['sofa',-2.6,.9,20.6,'Sit down',2.3],['sofa',2.6,.9,20.6,'Sit down',2.3],['sofa',-2.6,.9,6.6,'Sit down',2.3],['sofa',2.6,.9,6.6,'Sit down',2.3],['notices',0,1.8,26.4,'Town notices',3.4],['drink',0,1.3,-1.6,'Order a coffee',3],['show',0,3,-20.6,'Next performance',9],['sofa',-11.4,.9,35.4,'Read a while',3.2],['livery',9,1.3,37.6,'Interior finish',3.4]]},
 
  {name:'Arboretum',tone:'warm',civil:true,rooms:[
@@ -49,7 +49,7 @@ export const plan=[
  ],doors:[[0,31,0,'ARBORETUM'],[-2.75,35,1,'TEA HOUSE'],[2.75,35,1,'BOTANY']],
  rises:[{x:[-6,6],z:[-9,-3.4],y:1.2}],stairs:[{x:[-2.2,2.2],z:[-3.4,-1],from:1.2,to:0,along:'z'}],
  fit:[['pond',8.2,9.5,0],...[[-12.6,25,9.4,0],[-6.6,20.4,8,1],[-14,15.6,10.4,0],[-7.4,8.6,9,2],[-13.4,3.8,9.6,1],[-9.6,-4.4,8,0],[13.6,26.2,9.2,1],[6.4,24.4,7.6,2],[14.6,18.6,8.6,0],[14.2,-1.6,9.8,1],[8.8,-5.4,8.4,0],[4.2,17.2,6.6,2]].map(([x,z,size,kind],i)=>['tree',x,z,i,{size,kind,ground:true}]),
-  ['bench',-3.3,24.4,q],['bench',3.4,12.6,-q],['bench',-3.4,2.6,q],['pavilion',0,-6.4,0],['bench',0,-7.9,PI],
+  ['bench',-3.3,24.4,q],['bench',3.4,12.6,-q],['bench',-3.4,2.6,q],['pavilion',0,-6.4,0],['bench',0,-7.9,0],
   ['teatable',-8,33.4,0],['teatable',-8,36.8,0],['bar',-11.9,35.2,q,{long:4}],['plant',-4,38.2,0,{size:1.3}],
   ['growrack',5.2,38.2,PI],['growrack',8.2,38.2,PI],['growrack',11.2,38.2,PI],['bench-lab',8.4,34,0],['plant',12.1,31.9,0,{size:1.3}]],
  points:[['sofa',-3.3,.9,24.4,'Sit down',2.4],['sofa',3.4,.9,12.6,'Sit down',2.4],['sofa',-3.4,.9,2.6,'Sit down',2.4],['sofa',0,.9,-7.9,'Sit down',2.6,1.2],['drink',-11.9,1.2,35.2,'Pour tea',3.4],['harvest',8.2,1.6,37.8,'Check the seedlings',3.6]]},
@@ -96,9 +96,9 @@ export const plan=[
  ],doors:[[0,33,0,'CARGO HOLD'],[-2.75,36,1,'QUARTERMASTER'],[2.75,36,1,'MACHINE SHOP']],
  rises:[{x:[14.6,20],z:[-8,33],y:4.2},{x:[11.8,14.6],z:[29.8,33],y:4.2}],stairs:[{x:[11.8,14.6],z:[22.6,29.8],from:0,to:4.2,along:'z',landing:'s'}],
  fit:[...[-16.4,-11.6].flatMap(x=>[-15,-8.4,-1.8,4.8,11.4,18].map((z,i)=>['stack',x,z,q,{high:2+((i*7+(x>-14?2:0))%4)}])),...[[8.4,-15,3],[8.4,-8.4,2],[8.4,4.8,4],[8.4,11.4,1],[3,-15,1],[-6.8,24.6,2],[16.6,-14.6,3]].map(([x,z,high])=>['stack',x,z,q,{high}]),
-  ['loader',2.6,3.6,.5],['loader',-4,-9,2.6],['pallet',2.4,18.6,.2],['pallet',4.8,19.4,1.2],['pallet',-2.6,25.4,.4],['cargodesk',17.4,11,-q],['cargodesk',17.4,1,-q],['tank-large',18,25,0],['lockers',-19.4,28.6,q],
+  ['loader',2.6,3.6,.5],['loader',-4,-9,2.6],['pallet',2.4,18.6,.2],['pallet',4.8,19.4,1.2],['pallet',-2.6,25.4,.4],['cargodesk',16,11,q],['cargodesk',16,1,q],['tank-large',18,25,0],['lockers',-19.4,28.6,q],
   ['shelves',-8.6,38.4,PI,{n:3,metal:true}],['counter',-6.4,35,0],['crates',-11.8,34.2,0],['workbench',7.8,38.2,PI],['toolchest',4.2,38.1,PI],['press',11.6,34.6,-q],['crates',5.2,33.9,0]],
- points:[['hold',17.4,1.6,11,'Cargo doors',3.4,4.2],['crane',17.4,1.6,1,'Move the crane',3.4,4.2],['restock',-6.4,1.2,35,'Check the stores',3],['craft',7.8,1.4,37.8,'Make a spare part',3.6]]},
+ points:[['hold',16,1.6,11,'Cargo doors',3.4,4.2],['crane',16,1.6,1,'Move the crane',3.4,4.2],['restock',-6.4,1.2,35,'Check the stores',3],['craft',7.8,1.4,37.8,'Make a spare part',3.6]]},
 
  {name:'Reactor',tone:'work',rooms:[
   passage('Reactor passage',29,{part:'engineering'}),
@@ -109,7 +109,7 @@ export const plan=[
  rises:[{x:[-16,16],z:[-5,-.6],y:2.7},{x:[-16,-12.2],z:[-.6,20],y:2.7},{x:[12.2,16],z:[-.6,20],y:2.7}],
  stairs:[{x:[-16,-12.2],z:[20,24.8],from:2.7,to:0,along:'z'},{x:[12.2,16],z:[20,24.8],from:2.7,to:0,along:'z'}],
  fit:[['core',0,11,0],['desk',-5.6,20.4,-.5],['desk',5.6,20.4,.5],['desk',0,21.6,0],['desk',-7.4,-2.4,PI],['desk',7.4,-2.4,PI],['tower',-9.4,4,0],['tower',9.4,4,0],['tower',-9.4,15,0],['tower',9.4,15,0],['lockers',-6,28.4,PI],['toolchest',6.4,28.2,PI],
-  ['desk',10.6,31.4,PI],['desk',10.6,36.6,0],['rack',13.1,34,-q],['rack',4.6,30.15,0],['rack',4.6,37.85,PI],['seat',10.6,33,PI],['seat',10.6,35,0],
+  ['desk',10.6,31.4,0],['desk',10.6,36.6,PI],['rack',13.1,34,-q],['rack',4.6,30.15,0],['rack',4.6,37.85,PI],['seat',10.6,32.9,0],['seat',10.6,35.1,PI],
   ['tower-small',-6.4,31.4,0],['tower-small',-6.4,36.6,0],['tower-small',-10.8,31.4,0],['tower-small',-10.8,36.6,0]],
  points:[['corestate',0,1.7,21.6,'Reactor status',3.6],['reactor',-5.6,1.6,20.4,'Service engines',3],['core',5.6,1.6,20.4,'Eject reactor',3.2],['cool',-8.6,1.7,34,'Boost coolant',4],['flush',10.6,1.6,31.4,'Purge heat',3.2],['systems',10.6,1.6,36.6,'Ship systems',3.2]]}
 ]

@@ -22,20 +22,22 @@ import {navState,closeRange,steerTo,spool,sight,kilometres} from './helm.js'
 import {dockingState,portTrip,entryTrip,harbor,smooth} from './harbor.js'
 import {amenities} from './amenities.js'
 import {T,PI,V} from './art.js'
-import {Ship,clamp,room,entries,sites,systems,decks,places,limit} from './ship.js'
+import {Ship,clamp,room,entries,sites,systems,decks,places,limit,number} from './ship.js'
 import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
 import {interior} from './interior.js'
 import {spotOn,strikes,severities} from './structure.js'
 import {battleSpool} from './battle.js'
 import {displays,floorAt} from './displays.js'
+import {rise as terrace,FIRST} from './floors.js'
+import {duties} from './duties.js'
 import {shipAudio,alarms} from './sound.js'
 import {controls} from './controls.js'
 import {hud,drawMenu,moveChoice,choice,highlight} from './ui.js'
 
 const $=id=>document.getElementById(id)
 const p={map:true,page:'flight',stand:null,officer:0,ambience:true,alarms:true,openBay:false,bay:-10,survey:-100,report:null,docked:false,airborne:false,air:skyState(),gaze:null,vx:0,vz:0,stride:0,bob:0,near:null,
-  instant:false,brisk:false,dim:false,scan:-100,coffee:-100,filter:-100,seat:null,route:null,out:true,walk:false,ground:false,deck:0,levelY:0,x:0,z:26.45,look:0,tilt:0,
+  instant:false,brisk:false,dim:false,scan:-100,coffee:-100,filter:-100,seat:null,route:null,out:true,walk:false,ground:false,deck:0,levelY:0,rise:0,hold:false,x:0,z:26.45,look:0,tilt:0,
   orbit:Math.atan2(home.x,home.z),elev:Math.asin(home.y),sector:'Vesper',planet:'Caldera',landed:false,trip:null,lift:null,
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
 p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
@@ -126,7 +128,7 @@ function visit(id){
  const [x,z,look,floor]=entries[id]
  p.ground=false;p.walk=true;p.x=x;p.z=z;p.look=look;p.tilt=0;p.lift=null
  if(id!==9)p.deck=floor
- p.levelY=-6*p.deck
+ p.levelY=-6*p.deck;p.rise=terrace(x,z,p.deck)
  flip(false)
  if(id===9)p.look=PI
  else s.until=0
@@ -228,6 +230,16 @@ function trial(k){
  const section=k.slice(10);if(s.frame.shed[section])return
  const {p:point,n}=spotOn(section,Math.random(),Math.random());s.wreck(point,n,strikes[p.force][1],strikes[p.force][2]);drawMenu(s,p,true)
 }
+// What an order to a deck does to the captain, if that is where the captain is standing.
+function exposure(dt){
+ const d=p.walk&&!p.ground&&!p.lift&&!p.docked?s.hab.list[p.deck]:null
+ p.outage=(p.outage||0)+((d&&!d.power?.96:0)-(p.outage||0))*(1-Math.exp(-dt*5));p.dark=Math.max(p.dark,p.outage)
+ if(d?.vent&&d.air>1)p.gale=Math.max(p.gale||0,Math.min(1,d.air/60))
+ // Thirteen seconds without air, and someone has to come and find you.
+ p.choke=Math.max(0,(p.choke||0)+(d&&d.air<30?dt*(1-d.air/45):-dt*2.4))
+ if(p.choke>4&&p.warned!==p.deck){p.warned=p.deck;s.say('No air on this deck · Get to the lift',3);sound('warn')}
+ if(p.choke>13){p.choke=9;p.warned=-1;stand();stopPath();goRoom(4,true,true);if(p.deck!==1){p.deck=1;p.x=0;p.z=30;p.levelY=-6}p.lift=p.route=null;s.hab.hour=(s.hab.hour+1)%24;s.say('You collapsed. A rescue team brought you to Medical.',5)}
+}
 // Plays a disaster where the captain stands if the room suits it, and otherwise where it belongs.
 function disaster(name){
  const at=drama.sequences[name].at;menu('')
@@ -257,7 +269,7 @@ function order(k){
  s.follow()
 }
 const swaps={lock:'target-next',aim:'order-aim',heatshield:'order-decoy',gear:'order-arc',land:'order-security'}
-const live=new Set(['systems','trial','structure'])
+const live=new Set(['systems','trial','structure','compartments'])
 function act(k){
  if(!k)return
  if(s.battle&&!p.menu&&swaps[k])k=swaps[k]
@@ -330,6 +342,11 @@ function act(k){
      helm();flip(true);p.orbit=Math.atan2(home.x,home.z);p.elev=Math.asin(home.y);p.motion=motionState(p);menu('');return
    }
    if(k.startsWith('trial')){trial(k);return}
+   if(k.startsWith('ward-')){p.ward=+k.slice(5);drawMenu(s,p,true);return}
+   if(k.startsWith('deckorder-')){s.command(p.ward,k.slice(10));return}
+   if(k.startsWith('jettison-')){s.jettison(k.slice(9));return}
+   if(k.startsWith('room-first-')){const d=+k.slice(11);menu('');goRoom(entries.findIndex(e=>e[3]===d),p.ground);return}
+   if(['compartments','log'].includes(k)){if(k==='compartments')p.ward=p.walk?p.deck:p.ward??0;menu(k);return}
    if(k==='structure'){menu('structure');return}
    if(k==='goto'){menu('');toDamage();return}
    if(k==='battle-end'){menu('');s.stop();return}
@@ -552,7 +569,7 @@ function use(o=p.near){
    case 'lights':p.dim=!p.dim;s.say(p.dim?'Cabin · Night lighting':'Cabin · Day lighting');sound('ok');break
    case 'sofa':
      p.seat={x:p.x,z:p.z,look:p.look}
-     p.x=x;p.z=z;p.tilt=-.043;p.look=x<0?0:(z===10||z===28.06)?PI:0
+     p.x=x;p.z=z;p.tilt=-.043;p.look=o.look??(x<0?0:(z===10||z===28.06)?PI:0)
      s.say('Seated · Move to stand');break
    case 'drink':if(s.t-p.coffee<2.4)break;if(!s.coffee){s.say('Coffee supply empty');break}s.coffee--;s.caffeine=62.4;p.coffee=s.t;sound('pour');s.say('Galley · Brewing coffee',2.33);break
    case 'scan':p.scan=s.t;sound('scan');s.say('Medical · Scanning cabin exposure',3.8);break
@@ -564,6 +581,7 @@ function use(o=p.near){
      else{s.boost=!s.boost;s.say(s.boost?'Power routed to shields':'Power balanced');sound('ok')}
      break
    case 'service':if(p.docked)menu('service');break
+   default:duties[action]?.({s,p,o,menu,sound,act,inside})
  }
 }
 const ray=new T.Raycaster()
@@ -597,6 +615,8 @@ function pointAt(x,y){
  }
  ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam)
  let point=ray.ray.intersectPlane(new T.Plane(V(0,1,0),-p.levelY),V())
+ // On decks with terraces and stairs, follow the ray down to the first floor it meets.
+ if(p.deck>=FIRST)for(let d=1;d<17;d+=.15){const at=ray.ray.at(d,V());if(at.y<=p.levelY+terrace(at.x,at.z,p.deck)){point=at;break}}
  if(!point||point.distanceTo(cam.position)>17)return
  if(inside.canMove(point.x,point.z,p.deck,p.docked))beginWalk({point:[point.x,point.z,null,p.deck],name:''})
 }
@@ -644,7 +664,7 @@ function walk(dt,x,y){
    p.stride+=moving*(p.ground?6:3.35)
    p.bob+=((moving>.001?1:0)-p.bob)*(1-Math.exp(-step*10))
  }
- if(!p.ground&&!p.route&&!p.lift&&!p.menu&&prev<39.65&&inLift()){s.say('Touch the lift display or press 1–6',2.4)}
+ if(!p.ground&&!p.route&&!p.lift&&!p.menu&&prev<39.65&&inLift()){s.say('Touch the lift display to choose a deck',2.4)}
 }
 
 
@@ -659,7 +679,7 @@ function ride(dt){
  p.x=(ride.x||0)*(1-f);p.z=41.5+((ride.z??41.5)-41.5)*(1-f)
  if(u>.5)p.deck=ride.to
  ride.seal=smooth((ride.time-.03)/.44)*(1-smooth((ride.time-length-.55)/.47))
- if(ride.time>length+1.03){p.lift=null;p.levelY=-p.deck*6;sound('ok');s.say('Deck 0'+(p.deck+1)+' · '+decks[p.deck],1.8);if(ride.continueTo)beginWalk(ride.continueTo)}
+ if(ride.time>length+1.03){p.lift=null;p.levelY=-p.deck*6;sound('ok');s.say('Deck '+number(p.deck)+' · '+decks[p.deck],1.8);if(ride.continueTo)beginWalk(ride.continueTo)}
 }
 function lighting(exterior){
  const mode=exterior?'exterior':'interior'
@@ -758,6 +778,7 @@ function draw(dt){
  const walking=p.walk&&!outside
  const cameraY=p.seat?1.26:1.69+(p.stand?.rise||0)+(p.walk?.04:0)+(walking?.022*Math.sin(p.stride)*p.bob:0)
  const deckY=p.levelY
+ p.rise+=((walking&&!p.ground&&!p.lift?terrace(p.x,p.z,p.deck):0)-p.rise)*(1-Math.exp(-dt*11))
  const density=planet?smooth5((640-air.h)/170):0
  if(land){
    land.land.visible=planet&&air.h<640;land.fade(smooth5((560-air.h)/150),s.t,fog)
@@ -796,7 +817,7 @@ function draw(dt){
  haven.update(s,p)
  inside.root.visible=!outside
  if(!outside)station.update(s,p)
- scars.update(s,p);drama.update(s,p,dt)
+ scars.update(s,p);drama.update(s,p,dt);exposure(dt)
  if(!outside){inside.update(s,p,Math.min(.26,dt));facilities.update(s,p)}
  if(ext){
    // A longer lens as the view backs away flattens perspective, which reads as size.
@@ -835,7 +856,7 @@ function draw(dt){
    cam.rotateZ(jitter-m.bank*.19)
  }else{
    cam.fov=(p.walk?(cam.aspect<1?84:69):(cam.aspect<1?61:49))*clamp(m.zoom,.38,1.12)+wave*12
-   cam.position.set(p.x+.08*lurch,p.ground?footing(p.x,p.z)+p.air.h+.39:deckY+cameraY+.078*recoil*Math.sin(s.t*48),p.z+.13*lurch+(p.walk?0:s.kick*.115))
+   cam.position.set(p.x+.08*lurch,p.ground?footing(p.x,p.z)+p.air.h+.39:deckY+p.rise+cameraY+.078*recoil*Math.sin(s.t*48),p.z+.13*lurch+(p.walk?0:s.kick*.115))
    cam.rotation.set(p.tilt+(p.walk?0:m.pitch*.79-.018)-(p.airborne?.062:0),p.look,jitter-s.heel.z*.42-(p.walk?0:m.bank*.57)+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
    stagger(dt)
  }

@@ -1,6 +1,6 @@
 // The ship's instruments. Each is a pure drawing of live state on a 768 x 384 canvas.
 import {tone,display,pad} from './holo.js'
-import {systems,decks} from './ship.js'
+import {systems,decks,number} from './ship.js'
 import {altitude,speedLabel} from './aero.js'
 import {kilometres} from './helm.js'
 const {pale,ice,blue,dim,amber,red,faint,edge}=tone,PI=Math.PI,deg=180/PI
@@ -164,15 +164,15 @@ const liftRows=Math.ceil(decks.length/2),liftStep=300/liftRows
 // The deck a touch on the lift panel lands on, or -1.
 export function floorAt(uv){
  const x=uv.x*768,y=(1-uv.y)*384-72,row=Math.floor(y/liftStep),i=row+(x>384?liftRows:0)
- return y>=0&&row<liftRows&&y%liftStep<liftStep-10&&i<decks.length?i:-1
+ return y>=0&&row<liftRows&&y%liftStep<liftStep-6&&i<decks.length?i:-1
 }
 function elevator({text,title,rect,frame,dot},s,p){
  const rows=liftRows,h=liftStep
  decks.forEach((label,i)=>{
    const on=p.lift?p.lift.to===i:p.deck===i,x=i<rows?22:391,y=72+i%rows*h
-   frame(x,y,355,h-10,{cut:14,fill:on?'rgba(74,160,255,.34)':'rgba(8,34,62,.4)'})
-   title('0'+(i+1),x+20,y+h/2-5,24,on?pale:ice);text(label,x+92,y+h/2-5,27,on?pale:dim)
-   if(p.lift?.to===i)dot(x+330,y+h/2-5,5+2*Math.sin(s.t*9),amber)
+   frame(x,y,355,h-6,{cut:10,fill:on?'rgba(74,160,255,.34)':'rgba(8,34,62,.4)'})
+   title(number(i),x+18,y+h/2-3,20,on?pale:ice);text(label,x+78,y+h/2-3,24,on?pale:dim)
+   if(p.lift?.to===i)dot(x+330,y+h/2-3,5+2*Math.sin(s.t*9),amber)
  })
 }
 export function displays(){

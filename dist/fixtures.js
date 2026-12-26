@@ -16,7 +16,7 @@ export function fixtures(scene,count=4){
        if(o.level===0){o.lamp=free.shift()||null;if(o.lamp)o.light.position.set(o.lamp[0],o.lamp[1]+level,o.lamp[2])}
      }else{o.level=Math.min(1,o.level+dt*4);o.light.position.y=o.lamp[1]+level}
      if(v)o.light.color.copy(tone.set(tint??v.tone))
-     o.light.intensity=o.level*(v?.lamp??1)*17*power
+     const reach=o.lamp?.[3]||1;o.light.distance=reach>1?26:13;o.light.intensity=o.level*(v?.lamp??1)*17*power*reach*reach
    }
  }}
 }

@@ -111,7 +111,16 @@ h1{font:26px/1.1 var(--title);margin:5px 0 0;text-transform:uppercase;letter-spa
 #content button.danger span{color:inherit}
 #content button span.bad{color:var(--red)}
 #hint{color:var(--muted);margin-top:14px;text-align:center}
-.sub{gap:8px}.sub button{flex:1}
+.sub{gap:8px}.sub button{flex:1}.sub.wrap{flex-wrap:wrap}.sub.wrap button{min-width:150px}
+.wards{display:grid;grid-template-columns:1fr 1.15fr;gap:14px}.stack{display:grid;gap:3px;align-content:start}
+#content .ward{display:grid;grid-template-columns:28px 1fr auto;grid-template-rows:auto 3px;column-gap:8px;row-gap:3px;min-height:33px;padding:4px 9px;border-left:4px solid var(--led)}
+.ward b{font:600 14px var(--mono);color:var(--led)}.ward em{font:500 14px var(--mono);font-style:normal;color:#dceaf4;margin:0}.ward small{grid-column:3;grid-row:1;font:500 12px var(--mono);color:var(--muted)}
+.ward .air{grid-column:2/4;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--led) var(--v),rgba(131,216,245,.14) var(--v))}
+.ward.on{background:rgba(81,157,224,.34)}#content .ward[data-grade="1"]{border-left-color:var(--brass)}.ward[data-grade="1"] small{color:var(--brass)}#content .ward[data-grade="2"]{border-left-color:var(--red)}.ward[data-grade="2"] small{color:#ff9aa0}
+.wards .rows{align-content:start}#content button em{display:block;font:13px/1.35 system-ui,sans-serif;color:var(--muted);margin-top:2px}
+.spent{opacity:.38;pointer-events:none}.log{max-height:52vh;overflow:auto}#content .log p{display:flex;gap:14px;border-bottom:1px solid var(--line);padding:7px 0;margin:0}.log time{font:500 13px/1.6 var(--mono);color:var(--led);flex:none}
+.notice{border-left:4px solid var(--led);padding:7px 12px;background:rgba(81,157,224,.12)}.notice b,.notice em{display:block;font-style:normal}.notice em{font-size:14px;color:var(--muted)}#wardnews{min-height:1.5em;color:var(--brass)!important}
+@media(max-width:700px){.wards{grid-template-columns:1fr}}
 .systems{display:grid;grid-template-columns:1.27fr 1fr;align-items:center;gap:13px}
 .diagram{align-self:stretch;display:grid;align-content:center;border:1px solid var(--line);background:rgba(7,21,37,.5);padding:10px;color:var(--led)}
 .diagram svg,.diagram canvas{display:block;width:100%}.diagram svg{margin:3px 0}

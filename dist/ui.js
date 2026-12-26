@@ -1,13 +1,14 @@
 import {sections,strikes,severities} from './structure.js'
 import {sequences} from './sequences.js'
 import {scenarios,battleSpool} from './battle.js'
+import {wardsView,drawWards,logView,noticesView} from './wards.js'
 import {battleView,drawSheet,sheet,debrief} from './tactics.js'
 import {dispatch} from './missions.js'
 import {roster} from './crew.js'
 import {advice,top,crushDepth} from './aero.js'
 import {distance} from './passage.js'
 import {flightInfo} from './approach.js'
-import {systems,places,decks,room,entries,sites,limit,weldTime} from './ship.js'
+import {systems,places,number,lastDeck,decks,room,entries,sites,limit,weldTime} from './ship.js'
 import {consoleView,drawConsole} from './engineering.js'
 const $=s=>document.querySelector(s)
 const paths={
@@ -79,8 +80,8 @@ export function hud(s,p){
    }else if(p.ground){
      controls+=btn('accept','Board','bridge','A')
    }else if(atLift){
-     controls=(p.deck>0?btn('ascend','Up · 0'+p.deck,'lift','','action'):'')+
-       (p.deck<5?btn('descendDeck','Down · 0'+(p.deck+2),'lift','','action'):'')
+     controls=(p.deck>0?btn('ascend','Up · '+number(p.deck-1),'lift','','action'):'')+
+       (p.deck<lastDeck?btn('descendDeck','Down · '+number(p.deck+1),'lift','','action'):'')
    }else if(!p.out){
      controls+=btn('deck',p.map?'Hide map':'Map','deck','D◀')+sys+btn('brisk',p.brisk?'Walk':'Jog','walk')
    }
@@ -150,7 +151,7 @@ export function hud(s,p){
  }
  $('#compass').hidden=!leg.hidden||p.walk||protectedSpace||s.running||atHelm||s.critical||!!s.repair
  if(prevSound!==p.sound){prevSound=p.sound;$('#sound').setAttribute('aria-pressed',p.sound);$('#sound').innerHTML=icon(p.sound?'audio':'muted')}
- text('#where',(p.walk&&!p.out&&!p.ground?'DECK 0'+(p.deck+1):(p.docked?'Haven':p.landed||p.airborne?p.planet:p.sector)).toUpperCase()+'  /  '+place.toUpperCase())
+ text('#where',(p.walk&&!p.out&&!p.ground?'DECK '+number(p.deck):(p.docked?'Haven':p.landed||p.airborne?p.planet:p.sector)).toUpperCase()+'  /  '+place.toUpperCase())
  const setting=Math.round(p.motion.target)
  if(lastSetting!==setting){
    lastSetting=setting;$('#gate').setAttribute('aria-valuenow',setting)
@@ -206,6 +207,7 @@ export function hud(s,p){
  if(p.route&&!p.lift)msg=(p.route.lift?'Lift to '+decks[p.route.dest.point[3]]:p.route.dest.name||'Walking')+'  ·  '+distance(p)+' m'
  text('#event',!leg.hidden&&s.t>=s.until&&!p.airborne?'':msg)
  if(p.menu==='systems')drawConsole(s,p)
+ else if(p.menu==='compartments')drawWards(s,p)
  else drawSheet(s)
  battleView(s,p)
 }
@@ -223,7 +225,7 @@ export function drawMenu(s,p,keep=false){
  const severity=()=>row('severity','Damage level',s.level,s.level==='Catastrophic'?'danger':'')
 
  const photo=i=>'<span class="portrait" aria-hidden="true" style="background-position:'+((i%4)/3*100)+'% '+(i<4?0:100)+'%"></span>'
- const station=(j)=>row('room-'+j,places[j],'0'+(entries[j][3]+1))
+ const station=(j)=>row('room-'+j,places[j],number(entries[j][3]))
  let title='',html='',hint=p.pad?'D-pad to move · A to select · B to return':'Select a control or close to resume'
  switch(menu){
  case 'missions':
@@ -251,11 +253,16 @@ export function drawMenu(s,p,keep=false){
    (f.wounds.length||Object.keys(f.shed).length?h('Afterwards')+(f.missing?para(f.missing+(f.missing===1?' person has':' people have')+' been lost.'+(f.away?' '+f.away+' are in lifeboats.':'')):'')+row('trial-refit','Refit the ship','Hull, systems and crew restored'):'')
    break
  }
+ case 'compartments':
+   title='Compartments';html=wardsView(s,p,{row,para,h})+row('close','Return to duty','','primary');hint='¼ speed · Orders take effect at once'
+   break
+ case 'log':title='Ship’s log';html=logView(s,{para})+row('close','Close','','primary');break
+ case 'notices':title='Notices';html=noticesView(s,{h})+row('close','Close','','primary');break
  case 'structure':
    title='Structural plan'
    html=sheet+(s.frame.missing?para(s.frame.missing+(s.frame.missing===1?' person has':' people have')+' been lost.'+(s.frame.away?' '+s.frame.away+' are in lifeboats.':'')):'')+
    row('goto','Go to damage',p.walk&&!p.out?'On foot':'Outside camera')+
-   col(row('systems','Damage control','Repair systems'),severity(),row('trial','Damage trial','Strike the hull'))+row('close','Return to duty','','primary')
+   col(row('compartments','Compartments','Air, power, bulkheads'),row('systems','Damage control','Repair systems'))+col(severity(),row('trial','Damage trial','Strike the hull'))+row('close','Return to duty','','primary')
    break
  case 'debrief':
    [title,html]=debrief(s,{row,para,h})
@@ -279,7 +286,7 @@ export function drawMenu(s,p,keep=false){
  case 'report':
    title='Damage control'
    html=para('Choose a fault to reach the service panel. Isolate the fault, then fit a spare. Flashing dots mark damaged panels on the map.')+
-     Object.keys(systems).filter(k=>s.hp[k]<100).sort((a,b)=>s.hp[a]-s.hp[b]).map(k=>row('inspect-'+k,systems[k]+' · '+Math.ceil(s.hp[k])+'%','0'+(sites[k][6]+1)+'  /  '+places[sites[k][0]],'primary')).join('')+
+     Object.keys(systems).filter(k=>s.hp[k]<100).sort((a,b)=>s.hp[a]-s.hp[b]).map(k=>row('inspect-'+k,systems[k]+' · '+Math.ceil(s.hp[k])+'%',number(sites[k][6])+'  /  '+places[sites[k][0]],'primary')).join('')+
      row('systems','Back to systems')
    hint=p.instant?'Instant travel enabled':'A walking route includes any lift ride'
    break
@@ -304,7 +311,7 @@ export function drawMenu(s,p,keep=false){
    html='<div class="officer">'+photo(p.officer)+'<div>'+h(rank)+para(lines[p.officer])+'</div></div>'+
     (s.hp[key]<100?row('diagnose-'+key,'Review repair',dept,'primary'):'')+
     (key==='nav'?row('nav','Flight control',p.planet,'primary'):key==='guns'?row('auto','Auto fire',state(s.auto)):key==='field'?row('boost','Boost shields',state(s.boost)):'')+
-    row('room-'+id,'Walk to '+places[id],'Deck 0'+(entries[id][3]+1))+
+    row('room-'+id,'Walk to '+places[id],'Deck '+number(entries[id][3]))+
     col(row('crew','Officers'),row('close','Dismiss'))
    hint='Meridian   /   '+dept
    break
@@ -327,7 +334,7 @@ export function drawMenu(s,p,keep=false){
      p.landed?row('land','Launch',p.sector,'primary')+row('ground','Explore surface',p.planet):
      row('cruise','Fly into '+p.planet+' atmosphere','Pilot control','primary')+row('land','Land on '+p.planet,'Approach')+row('dock','Dock at Haven','Berth 07')+row('jump','Hyperspace jump',p.sector==='Vesper'?'Lyra':'Vesper')+
      row('drill',s.running?'End drill':'Attack drill')
-   html+=row('systems','Ship systems')
+   html+=row('systems','Ship systems')+row('compartments','Compartments','Decks, crew and residents')
    break
  case 'credits':
    title='Asset credits'
@@ -357,16 +364,16 @@ export function drawMenu(s,p,keep=false){
    break
  default:
    title='Command paused · v6'
-   html=row('close','Resume','','primary')+(!p.trip&&!p.lift&&!p.walk?row('nav','Flight control',p.landed?'Launch':p.docked?'Undock':'Fly, land or dock'):'')+row('missions','Relief routes','Missions')+row('crew','Duty officers','8')+
+   html=row('close','Resume','','primary')+(!p.trip&&!p.lift&&!p.walk?row('nav','Flight control',p.landed?'Launch':p.docked?'Undock':'Fly, land or dock'):'')+row('missions','Relief routes','Missions')+row('compartments','Compartments','Decks, crew and residents')+row('log','Ship’s log',s.log[0]?.text||'')+row('crew','Duty officers','8')+
    row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+severity()+row('calm','Motion effects',p.calm?'Gentle · Less shake, no slow motion':'Full')+row('follow','Follow damage',p.follow?'On · Camera goes to new damage':'Off')+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
    col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('alarm','Alarm sound',p.alarm+' · Tap to change and hear it')+row('restart','New voyage','Start over')
  }
- text('#caption',title);text('#category','MERIDIAN  /  '+(['systems','trial','structure'].includes(menu)?'DAMAGE CONTROL':menu==='debrief'?'AFTER ACTION':'COMMAND'))
+ text('#caption',title);text('#category','MERIDIAN  /  '+(['systems','trial','structure','compartments'].includes(menu)?'DAMAGE CONTROL':menu==='debrief'?'AFTER ACTION':'COMMAND'))
  text('#hint',hint)
- $('article').classList.toggle('wide',['systems','trial','structure','debrief'].includes(menu))
+ $('article').classList.toggle('wide',['systems','trial','structure','debrief','compartments'].includes(menu))
  $('#close').hidden=menu==='failed'
  $('#content').innerHTML=html
- if(menu==='systems')drawConsole(s,p);else drawSheet(s)
+ if(menu==='systems')drawConsole(s,p);else if(menu==='compartments')drawWards(s,p);else drawSheet(s)
  buttons=Array.from(document.querySelectorAll('#content button'))
  if(!keep){p.choice=0;$('article').scrollTop=0}
  highlight(p)

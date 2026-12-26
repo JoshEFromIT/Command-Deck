@@ -4,6 +4,9 @@ import {T,V,PI,group,rng} from './art.js'
 import {GLTFLoader} from './assets/loader.js'
 import {clamp,room} from './ship.js'
 import {volumes} from './rooms.js'
+import {rise,free as open,FIRST} from './floors.js'
+import {company,nameOf} from './company.js'
+import {plan} from './passage.js'
 
 export const roster=[
  ['Elias Vale','Chief engineer','Engines','drive',6],
@@ -64,17 +67,33 @@ function fitted(clip,ratio){
  return copy
 }
 
+// Residents wear their own clothes. Each piece of a uniform is one flat colour, so the dye finds
+// it by how light it is, swaps in another and keeps the folds. Skin is warm and is left alone.
+const cloth=[[0x5a3b2c,0x24272e],[0x37564a,0x2b2a28],[0x7a7466,0x1f2836],[0x6b2f33,0x2a2c33],[0x2f4a6b,0x3a3630],[0x8a6f45,0x22262b],[0x4a4656,0x1d1f24],[0xb4aa98,0x30363f],[0x43586a,0x4a4238],[0x6d5a6e,0x24262c]],worn=new Map()
+function dyed(material,k){
+ const key=material.uuid+k%cloth.length;if(worn.has(key))return worn.get(key)
+ const m=material.clone(),[top,legs]=cloth[k%cloth.length].map(c=>new T.Color(c)),second=k%3?top:top.clone().lerp(new T.Color(0xd8d2c4),.55)
+ m.onBeforeCompile=shader=>{
+   Object.assign(shader.uniforms,{topC:{value:top},legC:{value:legs},twoC:{value:second}})
+   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 topC,legC,twoC;').replace('#include <map_fragment>',`#include <map_fragment>
+   {vec3 c=diffuseColor.rgb;float l=dot(c,vec3(.3,.5,.2)),cloth=smoothstep(.012,-.004,c.r-c.b);
+   float a=smoothstep(.014,.022,l),b=smoothstep(.075,.12,l),w=smoothstep(.34,.5,l);
+   vec3 d=mix(legC*l/.011,topC*l/.033,a);d=mix(d,twoC*l/.21,b);d=mix(d,twoC*l/.62,w);
+   diffuseColor.rgb=mix(c,clamp(d,0.,.85),cloth);}`)}
+ m.customProgramCacheKey=()=>'dyed';worn.set(key,m);return m
+}
 class Actor{
- constructor(level,[d,x,z,id,{clip='idle',yaw=0,round=null,sit=false}],random){
-   Object.assign(this,{d,id,path:round,duck:0,rest:clip,sit,i:0,wait:0,pace:0,turn:0,nod:0,adrift:0,name:roster[id][0],home:[x,z,yaw]})
-   this.g=group(level,x,0,z);this.g.rotation.y=yaw
+ constructor(level,[d,x,z,id,{clip='idle',yaw=0,round=null,sit=false,calls=null,civil=false,coat=0,y=0}],random){
+   Object.assign(this,{d,id,path:round,duck:0,rest:clip,sit,i:0,wait:0,pace:0,turn:0,nod:0,adrift:0,name:roster[id][0],home:[x,z,yaw],calls,civil,coat,up:y})
+   // Stands on the deck wherever the deck happens to be; everything else is relative to that.
+   this.stand=group(level,0,rise(x,z,d)+y,0);this.g=group(this.stand,x,0,z);this.g.rotation.y=yaw
    this.g.scale.setScalar(.985+random()*.03)
    this.offset=random()*9
    Promise.all([fetchOnce('crew-'+id),fetchOnce('moves-'+(women.has(id)?'f':'m'))]).then(([body,moves])=>this.dress(body.scene,moves)).catch(e=>console.warn('Crew model unavailable',e.message))
  }
  dress(scene,moves){
    const body=cloneRig(scene);body.scale.setScalar(.01)
-   body.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.material.envMapIntensity=.6}})
+   body.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.material.envMapIntensity=.6;if(this.civil&&o.material.name==='body')o.material=dyed(o.material,this.coat)}})
    const hip=o=>o.getObjectByName('Bip01').position.y||1
    const ratio=hip(scene)/hip(moves.scene)
    this.mixer=new T.AnimationMixer(body);this.clips={}
@@ -93,14 +112,33 @@ class Actor{
  walk(dt,s,prox,near){
    if(this.duck>.35)return 0
    const at=this.g.position,[px,pz]=this.path[this.i],dx=px-at.x,dz=pz-at.z,r=Math.hypot(dx,dz)
-   if(near&&prox<1.66&&!s.alert){this.wait=.23;return 0}
+   if(near&&prox<1.66&&!s.alert&&!this.leaving){this.wait=.23;return 0}
    if(this.wait>0){this.wait-=dt;return 0}
    if(r<.08){this.i=(this.i+1)%this.path.length;if(this.i%3===0&&!s.alert)this.wait=1.5+3*((this.offset*7+this.i*.37)%1);return 0}
-   const speed=(s.alert?2.3:1.18)*(1-.49*s.hit*s.energy),step=Math.min(speed*dt,r)
+   const speed=(s.alert||this.leaving&&!s.hab.list[this.d].power?2.3:1.18)*(1-.49*s.hit*s.energy),step=Math.min(speed*dt,r)
    const swing=Math.atan2(dx,dz)-this.g.rotation.y
    this.g.rotation.y+=Math.atan2(Math.sin(swing),Math.cos(swing))*-Math.expm1(-dt*7)
    at.x+=dx/r*step;at.z+=dz/r*step
    return speed
+ }
+ // Turns a list of places to call at into a path round the furniture.
+ survey(){
+   const can=(x,z)=>open(x,z,this.d),path=[];let from=[this.g.position.x,this.g.position.z];this.search=2
+   for(const to of [...this.calls.slice(1),this.calls[0]]){const leg=plan(can,...from,...to);if(!leg)continue;path.push(...leg);from=to}
+   if(path.length>1)this.path=path;else this.calls=null
+ }
+ // Residents come and go with the ship's day and leave when there is trouble; anyone still on a
+ // deck without air goes down. Returns true while they are somewhere else.
+ settleIn(dt,s,p,prox){
+   const deck=s.hab.list[this.d],at=this.g.position
+   if(deck.air<24&&!this.down&&!this.adrift&&!this.air&&!this.away&&!this.gone){this.gasp=(this.gasp||0)+dt;if(this.gasp>1+this.offset*.6){this.drop(deck.air<12,(this.offset*.37)%1);this.gasp=0}return false}
+   const want=this.civil?deck.civil>(this.coat%7+.5)*3&&!deck.clear:deck.people>4&&!deck.clear
+   if(this.gone){this.g.visible=false;if(want&&prox>9&&(this.gone+=dt)>4){this.gone=0;at.set(this.home[0],0,this.home[1]);this.g.rotation.y=this.home[2];this.sit=this.wasSit;this.path=this.wasPath||null;this.i=0}return true}
+   if(!want&&!this.leaving&&!this.down&&!this.adrift&&!this.air){this.hurry=(this.hurry||0)+dt;if(this.hurry>this.offset*.7){this.hurry=0;const way=open(at.x,at.z,this.d)?[at.x,at.z]:[...Array(12)].map((_,i)=>[at.x+Math.sin(i*.52)*1.1,at.z+Math.cos(i*.52)*1.1]).find(q=>open(q[0],q[1],this.d))
+     const out=way&&plan((a,b)=>open(a,b,this.d),...way,0,38.6);this.wasSit=this.sit;this.wasPath=this.path
+     if(out){at.set(way[0],0,way[1]);this.sit=false;this.path=[...out,[0,41]];this.i=0;this.wait=0;this.leaving=true}else if(prox>9)this.gone=.01}}
+   if(this.leaving&&(at.z>40.2||prox>26)){this.leaving=false;this.gone=.01}
+   return false
  }
  // Folds a standing clip into a chair: the arms keep working while hips and knees bend.
  settle(){
@@ -168,6 +206,9 @@ class Actor{
    if(this.adrift&&!this.lost)this.swept(dt)
    const at=this.g.position,dx=p.x-at.x,dz=p.z-at.z,prox=Math.hypot(dx,dz)
    if(this.lost){this.g.visible=false;return}
+   if(this.d>=FIRST&&!this.up)this.stand.position.y+=(rise(at.x,at.z,this.d)-this.stand.position.y)*Math.min(1,dt*9)
+   if(this.calls&&!this.path&&!(this.search=(this.search||0)-dt>0?this.search-dt:0))this.survey()
+   if(this.d>=FIRST&&this.settleIn(dt,s,p,prox))return
    this.duck+=(clamp((p.trembling||0)*1.4-.15,0,1)-this.duck)*-Math.expm1(-dt*(p.trembling>.3?9:2.2))
    this.g.visible=prox>.62||this.adrift>0
    let speed=0,near=false,turn=0
@@ -195,7 +236,8 @@ export function populate(levels){
  const random=rng(135),all=posts.map(post=>new Actor(levels[post[0]],post,random))
  const walkers=all.filter(a=>a.path)
  const figures=all.map(a=>a.g)
- return {all,walkers,figures,
+ return {all,walkers,figures,// The people of one of the larger decks, taken on when it is first opened.
+ staff(d){for(const post of company(d)){const a=new Actor(levels[d],post,random);if(d>=FIRST)a.name=nameOf(a.coat);all.push(a);if(a.calls)walkers.push(a);figures.push(a.g)}},
  // `n` people go out through a hole. Those in the compartment are taken first; if the captain
  // is there to see it and the room was empty, someone who was working by the wall is.
  sweep(hole,n,seen){
@@ -259,20 +301,20 @@ export function populate(levels){
  muster({missing,wounded}){
    if(missing)return
    for(let i=all.length-1;i>=0;i--){const a=all[i];if(a.air)continue;if(!a.lost&&!a.adrift&&!(a.down&&!wounded)&&!(a.extra&&!a.down&&!wounded))continue
-     if(a.extra){a.g.removeFromParent();all.splice(i,1);figures.splice(i,1)}
+     if(a.extra){a.stand.removeFromParent();all.splice(i,1);figures.splice(i,1)}
      else{a.lost=false;a.adrift=0;a.air=a.down=a.posed=null;a.i=0;a.g.position.set(a.home[0],0,a.home[1]);a.g.rotation.set(0,a.home[2],0)}}
  },
  closest(p,camera){
    if(!p.walk||p.ground||p.out||p.route||p.seat||p.lift)return null
    let best=null,score=99
    for(const a of all){
-     if(!a.g.visible||a.d!==p.deck||a.adrift||a.down||a.air)continue
+     if(!a.g.visible||a.d!==p.deck||a.adrift||a.down||a.air||a.gone)continue
      const {x,z}=a.g.position,dist=Math.hypot(x-p.x,z-p.z)
      if(dist>3.85||room(x,z,p.deck)!==room(p.x,p.z,p.deck))continue
-     const at=V(x,p.levelY+1.52*a.g.scale.y,z).project(camera)
+     const at=V(x,p.levelY+a.stand.position.y+(a.sit?1.1:1.52)*a.g.scale.y,z).project(camera)
      if(at.z<0||at.z>=1||Math.abs(at.x)>.55||Math.abs(at.y)>.72)continue
      const rank=dist+Math.abs(at.x)*2
-     if(rank<score){score=rank;best={action:'officer',id:room(x,z,p.deck),officer:a.id,name:'Talk to '+a.name.split(' ')[0],active:true,u:(at.x+1)*.5,v:(1-at.y)*.5}}
+     if(rank<score){score=rank;best={action:a.d>=FIRST?'chat':'officer',who:a,id:room(x,z,p.deck),officer:a.id,name:'Talk to '+a.name.split(' ')[0],active:true,u:(at.x+1)*.5,v:(1-at.y)*.5}}
    }
    return best
  },update(deck,s,dt,p){

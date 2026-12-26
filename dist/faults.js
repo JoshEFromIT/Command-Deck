@@ -145,8 +145,8 @@ export function damageArt(inside){
      // Anyone near a fresh hole goes with the air.
      for(const e of s.frame.events)if(e.id>lastEvent){
        lastEvent=e.id
-       if(e.kind==='lost'&&e.wound){const at=opening(e.wound);if(at)inside.people.sweep(at,e.n,here===at.room,s)}
-       if(e.kind==='hurt')inside.people.fall(housing[e.section]||[],e.n,e.killed,(x,z,d)=>inside.canMove(x,z,d))
+       if(e.kind==='lost'&&e.wound){const at=opening(e.wound);if(at)inside.people.sweep(at,Math.min(3,Math.ceil(e.n/4)),here===at.room,s)}
+       if(e.kind==='hurt')inside.people.fall(rooms(e.section,p.deck),Math.min(7,Math.ceil(e.n/3)),Math.min(5,Math.round(e.killed/3)),(x,z,d)=>inside.canMove(x,z,d))
      }
      inside.people.muster(s.frame);const ruin=havoc.update(s,p,dt,here)
      if(ruin.level>report.level)Object.assign(report,{level:ruin.level,key:undefined,hue:0xff8a3a,at:ruin.at,pan:0})

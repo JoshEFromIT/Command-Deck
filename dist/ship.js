@@ -1,14 +1,19 @@
 import {Structure,sections,severities} from './structure.js'
 import {Battle,scenarios} from './battle.js'
+import {Habitat,quarters,orders} from './habitat.js'
+import {FIRST,names,rooms as larger,roomAt,entry} from './floors.js'
 export const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(n,b))
 export const systems={air:'Life support',drive:'Engines',guns:'Weapons',field:'Shield grid',hull:'Hull'}
-export const places=['Bridge','Habitation corridor','Captain’s quarters','Crew lounge','Medical bay','Hydroponics','Engineering','Command corridor','Engineering corridor','Lift','Surface','Boarding bridge','Haven atrium','Airlock','Stellar cartography','Shuttle hangar','Tactical operations','Science corridor','Hangar corridor','Tactical corridor']
-export const decks=['Command','Habitation','Engineering','Science','Flight bay','Tactical']
-export const entries=[[0,28.8,0,0],[0,37,0,1],[-4.4,15,Math.PI/2,1],[4.4,15,-Math.PI/2,1],[-4.4,31,Math.PI/2,1],[4.4,31,-Math.PI/2,1],[0,27.55,0,2],[0,32,Math.PI,0],[0,30.8,Math.PI,2],[0,41.5,0,0],[0,0,0,2],[8,35,-Math.PI/2,0],[28.6,35,-Math.PI/2,0],[.54,35,-Math.PI/2,0],[0,23.95,0,3],[0,24.7,0,4],[0,24.48,0,5],[0,33,0,3],[0,33,0,4],[0,33,0,5]]
+export const places=['Bridge','Habitation corridor','Captain’s quarters','Crew lounge','Medical bay','Hydroponics','Engineering','Command corridor','Engineering corridor','Lift','Surface','Boarding bridge','Haven atrium','Airlock','Stellar cartography','Shuttle hangar','Tactical operations','Science corridor','Hangar corridor','Tactical corridor',...larger.map(r=>r.name)]
+export const decks=['Command','Habitation','Engineering','Science','Flight bay','Tactical',...names]
+export const lastDeck=decks.length-1
+export const number=deck=>String(deck+1).padStart(2,'0')
+export const entries=[[0,28.8,0,0],[0,37,0,1],[-4.4,15,Math.PI/2,1],[4.4,15,-Math.PI/2,1],[-4.4,31,Math.PI/2,1],[4.4,31,-Math.PI/2,1],[0,27.55,0,2],[0,32,Math.PI,0],[0,30.8,Math.PI,2],[0,41.5,0,0],[0,0,0,2],[8,35,-Math.PI/2,0],[28.6,35,-Math.PI/2,0],[.54,35,-Math.PI/2,0],[0,23.95,0,3],[0,24.7,0,4],[0,24.48,0,5],[0,33,0,3],[0,33,0,4],[0,33,0,5],...larger.map(entry)]
 export function room(x,z,deck){
   if(deck===0&&x>=18)return 12
   if(deck===0&&x>2.75&&z>32.82&&z<37.18)return 11
   if(z>=39)return 9
+  if(deck>=FIRST)return roomAt(x,z,deck)
   if(deck===0)return z<31?0:7
   if(deck===2)return z<29?6:8
   if(deck>=3)return deck+(z<29?11:14)
@@ -32,10 +37,10 @@ export class Ship {
     this.sound=sound
     this.volleyId=0;this.duelStart=0;this.auto=false;this.boost=false;this.assist=false;this.kills=0
     this.sequence=0;this.shots=0;this.t=0;this.speed=0;this.bearing=0;this.angle=0
-    this.level='Standard';this.message='';this.until=0;this.restored()
+    this.level='Standard';this.message='';this.log=[];this.hab=new Habitat();this.until=0;this.restored()
   }
   restored(){
-    const told=this.frame?.sequence||0;this.frame=new Structure();this.frame.sequence=told;this.frame.level=this.level;this.core=null;this.ejected=false;this.castoff=0;this.heel={x:0,z:0,vx:0,vz:0};this.heard=told;this.perish=0;this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
+    const told=this.frame?.sequence||0;this.frame=new Structure();this.frame.sequence=told;this.frame.level=this.level;this.core=null;this.ejected=false;this.castoff=0;this.heel={x:0,z:0,vx:0,vz:0};this.heard=told;this.perish=0;this.hab.restore();this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
     this.purged=-100;this.history=[];this.nextSample=this.t;this.heat=32;this.cooling=false;this.flushes=2;this.spares=2
     this.filters=2;this.farm=0;this.coffee=3;this.cup=false;this.caffeine=0;this.shade=false
     this.hp={air:100,drive:100,field:100,guns:100,hull:100}
@@ -58,7 +63,9 @@ export class Ship {
   get duel(){return this.drill==='duel'}
   get combat(){return this.duel||this.drill==='ambush'||!!this.battle}
   get derate(){return clamp((this.heat-85)*.019,0,.4)}
-  get speedNow(){return this.speed*this.frame.thrust*this.hp.drive/100*(1-this.derate)*(this.thermal>=85?.56:1)*(this.ejected?.4:1)}
+  get speedNow(){return this.speed*this.frame.thrust*this.hp.drive/100*(1-this.derate)*(this.thermal>=85?.56:1)*(this.ejected?.4:1)*(this.dark(2)||this.dark(13)?.35:1)*(1+.3*this.hab.spare)}
+  // Whether a deck the ship depends on has been shut down.
+  dark(i){const d=this.hab.list[i];return !d.power||d.vent}
   get heading(){return (Math.round(this.bearing*180/Math.PI)%360+360)%360}
   get pitch(){return Math.round(-this.angle*180/Math.PI)}
   get breach(){return this.leak>0}
@@ -67,7 +74,11 @@ export class Ship {
 
   get critical(){return Object.keys(this.hazards).length>0||this.hp.air<50&&!this.isolated.air||this.hp.hull<40||this.o2<60||this.pressure<75||this.thermal>=85}
   get alert(){return this.running||this.critical}
-  say(s,sec=3){this.message=s;this.until=this.t+sec}
+  say(s,sec=3){
+    this.message=s;this.until=this.t+sec
+    // Anything worth more than a glance also goes in the ship's log.
+    if(sec>=3&&this.log[0]?.text!==s){this.log.unshift({h:this.hab.hour,text:s});this.log.length=Math.min(this.log.length,60)}
+  }
   drillStart(type){
     this.stop(false);this.drill=type;this.sound('alarm')
     if(type==='duel'){
@@ -162,13 +173,40 @@ export class Ship {
       if(e.kind==='critical'&&!this.core&&!this.ejected&&!this.perish){this.core={left:45,armed:0};this.hp.drive=Math.min(this.hp.drive,24);this.sound('alarm');this.say('Reactor containment failing · Repair the engines or eject the core',5)}
       if(e.kind==='hurt'&&e.n>2)this.say(sections[e.section].name+' · '+(e.killed?e.killed+' killed, ':'')+(e.n-e.killed)+' wounded',4)
       if(e.kind==='failing'&&!this.perish){this.say(sections[e.section].name+' is failing · Repair '+systems[sections[e.section].zone].toLowerCase()+' to save it',4);this.sound('alarm')}
+      if((e.kind==='hurt'||e.kind==='lost')&&e.wound&&!this.perish){const n=this.hab.struck(e.section,Math.ceil(e.n*.12));if(n)this.say(n+(n>1?' residents':' resident')+' killed in the '+sections[e.section].name.toLowerCase(),3)}
       if(e.kind==='torn'){
+        this.hab.cut(e.section)
         const {name,zone}=sections[e.section]
         if(!this.perish){this.hp[zone]=Math.min(this.hp[zone],30);this.pressure=clamp(this.pressure-9);if(zone==='hull'||zone==='air')this.isolated[zone]=true;   // the doors round the break have shut
           this.say(name+' has broken away',4)}
         this.blackout=Math.max(this.blackout,.8);this.hit=1;this.sound('rupture');this.sound('boom')
       }
     }
+  }
+  // Life on the decks, and what becomes of the people there.
+  dwell(dt){
+    const f=this.frame,h=this.hab;h.update(dt,{alert:this.running||!!this.core||this.hp.hull<40,crew:k=>f.shed[k]?0:f.aboard[k]/sections[k].crew,docked:this.moored})
+    for(const e of h.news)if(e.id>(this.told||0)){
+      this.told=e.id;if(e.text){this.say(e.text);continue}
+      if(e.lost)f.lose(quarters[e.deck].part,e.lost)
+      if(e.lost+e.civil)this.say('Deck '+number(e.deck)+' · '+[e.lost&&e.lost+' crew',e.civil&&e.civil+(e.civil>1?' residents':' resident')].filter(Boolean).join(' and ')+' lost',4)
+    }
+    // Airless decks cannot burn.
+    for(const [k,at] of Object.entries(sites))if(this.hazards[k]&&/fire/i.test(this.hazards[k])&&h.list[at[6]].air<8){delete this.hazards[k];this.say('No air, no fire · Deck '+number(at[6])+' is out',3)}
+  }
+  // Orders to a deck. Those that can kill ask twice.
+  command(i,key){
+    const o=orders[key],d=this.hab.list[i],on=key==='power'?d.power:key==='air'?d.supply:false,risky=o.grave&&(key==='vent'?!d.vent:on)&&this.hab.people(i)>0
+    if(risky&&!(this.sure?.key===i+key&&this.t<this.sure.until)){this.sure={key:i+key,until:this.t+6};this.sound('warn');this.say(o.grave+' '+this.hab.people(i)+' people · Press again to confirm',5);return false}
+    this.sure=null;this.sound(key==='vent'&&!d.vent?'rupture':'couple');this.say('Deck '+number(i)+' · '+this.hab.order(i,key),3);return true
+  }
+  // Cut a section loose. Whoever has been told to leave it is safe; the rest go with it.
+  jettison(k){
+    const f=this.frame,mine=quarters.map((q,i)=>[q,this.hab.list[i]]).filter(([q])=>q.part===k),stay=mine.length?Math.min(1,mine.reduce((n,[,d])=>n+d.people,0)/mine.reduce((n,[q])=>n+q.crew,0)):0,left=Math.round(f.aboard[k]*stay),souls=left+Math.round(mine.reduce((n,[,d])=>n+d.civil,0))
+    if(f.shed[k])return false
+    if(!(this.sure?.key===k&&this.t<this.sure.until)){this.sure={key:k,until:this.t+6};this.sound('warn');this.say((souls?souls+' people are still in there':'Nobody is left in there')+' · Press again to let it go',5);return false}
+    this.sure=null;for(let i=f.aboard[k]-left;i>0;i--){f.aboard[k]--;const o=Object.keys(sections).filter(j=>j!==k&&sections[j].crew&&!f.shed[j]).sort((a,b)=>f.aboard[a]/sections[a].crew-f.aboard[b]/sections[b].crew)[0]||'engineering';f.aboard[o]++}
+    this.sound('couple');f.tear(k);return true
   }
   // Damage dealt at a chosen point on the hull. Shields are ignored: this is a trial of the
   // structure, and its consequences for the ship and her crew are the real ones.
@@ -319,6 +357,7 @@ export class Ship {
   fire(manual=true){
     if(this.cool>0||this.failed||this.delay>0)return
     if(this.hp.guns<10){if(manual)this.say('Weapons offline · Repair weapons');return}
+    if(this.dark(5)){if(manual)this.say('Weapons have no power · Restore deck 06');return}
     this.cool=(this.boost?.61:.38)*(1+(100-this.hp.guns)*.016)
     this.shots++;this.beam=1
     this.shotMissile=this.missiles>0&&this.salvo++%(this.duel||this.battle?5:2)===0
@@ -358,7 +397,7 @@ export class Ship {
     this.t+=dt
     {const h=this.heel;for(const k of ['x','z']){h['v'+k]+=(-h[k]*1.1-h['v'+k]*.75)*dt;h[k]+=h['v'+k]*dt}}
     this.frame.update(dt,!this.perish&&this.hp.field>12&&this.blackout<.9)
-    this.relay()
+    this.relay();this.dwell(dt)
     if(this.perish){
       // Nobody is flying any more. The hull comes apart in view before the voyage ends.
       this.perish+=dt;this.speed*=Math.exp(-dt*.3);this.shield=0;this.hit=Math.max(0,this.hit-dt);this.blackout=Math.max(this.blackout-dt*.5,.35+.4*Math.sin(this.t*13)*(this.perish<9))
@@ -428,7 +467,7 @@ export class Ship {
     const airRate=this.hp.air<50?(this.isolated.air?0:-(50-this.hp.air)*.097*ration):this.o2<70+this.hp.air*.3?2.2:0
     this.o2=clamp(this.o2+dt*(airRate-this.leak*.55*ration+(this.farm>0?4:0)),least,Math.max(least,this.pressure))
     this.thermal=clamp(this.thermal+dt*(this.hp.drive<50&&!this.isolated.drive&&this.speed>=60&&!this.cooling?6:-9))
-    const charge=Math.max(0,Math.min(this.hp.field-this.shield,this.cells,dt*((this.boost?8:2.3)*(this.cooling?.6:1))))
+    const charge=Math.max(0,Math.min(this.hp.field-this.shield,this.cells,dt*(1+1.5*this.hab.spare)*((this.boost?8:2.3)*(this.cooling?.6:1))))
     this.shield=clamp(this.shield+charge,0,this.hp.field);this.cells=Math.max(0,this.cells-charge)
     if(this.cells<.00001&&this.boost){this.boost=false;this.say('Shield boost offline · No battery energy')}
     if(this.incoming){
