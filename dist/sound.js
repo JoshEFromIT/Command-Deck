@@ -30,7 +30,7 @@ export function shipAudio(p){
    return {src,level}
  }
  function loadBank(){
-   for(let key of ['door','reactor','engine','alarm','hull','discharge','lock','slide','boots','entry','detonation','arc']){
+   for(let key of ['door','reactor','engine','alarm','hull','discharge','lock','slide','steps-carpet','steps-deck','steps-ground','entry','detonation','arc']){
      fetch(key==='reactor'?'./assets/engine.mp3':key==='door'?'./assets/door.mp3':'./sound/'+key+'.mp3').then(r=>{if(!r.ok)throw Error('Sample unavailable');return r.arrayBuffer()})
        .then(b=>ac.decodeAudioData(b)).then(b=>{
          if(key==='engine'||key==='reactor'){
@@ -105,6 +105,12 @@ export function shipAudio(p){
    eq.frequency.setValueAtTime(f,t);eq.frequency.exponentialRampToValueAtTime(end,t+d)
    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+.031);g.gain.exponentialRampToValueAtTime(.0001,t+d)
    src.connect(eq);eq.connect(g);g.connect(bus);g.connect(echo);src.start(t,Math.random()*.8);src.stop(t+d+.03)
+ }
+ // Recorded footsteps, one take per half second of the strip and never the same twice running.
+ const takes={carpet:5,deck:6,ground:5}
+ function footfall(floor,gain,pan){
+   stepIndex=(stepIndex+1+Math.floor(Math.random()*(takes[floor]-1)))%takes[floor]
+   sample('steps-'+floor,gain*(.82+Math.random()*.3),.93+Math.random()*.12,pan,false,stepIndex*.5,.46)
  }
  function sound(name,pan=0){
    if(!p.sound||!ac||muted)return
@@ -181,17 +187,7 @@ export function shipAudio(p){
       noise(920,3090,.45,.12,0,'bandpass');noise(2800,242,.54,.128,.18,'bandpass')
       tone(174,70,.26,.11,'sine',.29);break
     case 'step':
-      heel*=-1
-      if(p.ground){noise(1606,522,.39,.24,0,'bandpass');noise(3233,1794,.23,.13,.094);break}
-      const offsets=[.052,.878,1.69]
-      if(sample('boots',p.deck===1?.45:.67,(p.deck===1?.92:1)+Math.random()*.1,heel*.14,false,offsets[stepIndex++%3],.367)){
-        if([2,4,5].includes(p.deck))tone(229+heel*8,180,.123,.025,'triangle',.032)
-        break
-      }
-      if(p.deck===1){noise(490,206,.38,.178);tone(69,58,.17,.053);break}
-      if(p.deck===4||p.deck===2){tone(277+heel*19,160,.26,.04,'triangle',.011);noise(2700,361,.19,.12,.028)}
-      noise(460+Math.random()*210,149,.21,.175);tone(89,57,.141,.067,'sine')
-      noise(1900,460,.12,.032,.045);break
+      footfall(p.ground?'ground':[2,4,5].includes(p.deck)||Math.abs(p.x)>1.5&&p.deck!==1?'deck':'carpet',p.ground?.3:.2,(heel*=-1)*.1);break
     case 'shift':
       noise(2400,340,.079,.13);tone(175,61,.088,.12,'triangle',.01,.002);break
     case 'torpedo':
@@ -225,12 +221,12 @@ export function shipAudio(p){
    low=emergency
    doorPan=p.doorPan||0
    if(p.nearSteps?.gain&&t>=lastCrowd&&p.ambience){
-     sample('boots',p.nearSteps.gain,.94+Math.random()*.095,p.nearSteps.pan,false,.052,.365)
+     footfall(p.deck===1?'carpet':'deck',p.nearSteps.gain*.5,p.nearSteps.pan)
      lastCrowd=t+(s.alert?.29:.48)
    }
    if(opened!==lastDoor&&t>=nextDoor){sound('door');nextDoor=t+.64}
    lastDoor=opened
-   if(walking&&!p.out&&nextStep<t){sound('step');nextStep=t+(p.brisk?.272:.41)}
+   if(walking&&!p.out&&nextStep<t){sound('step');nextStep=t+(p.brisk?.31:.46)}
    if(nextPing<t&&p.ambience&&!p.out&&!p.walk&&!s.alert){tone(1080,740,.44,.013);nextPing=t+6.2}
    const rate=s.speedNow/100,inside=!p.out&&!p.ground
    const severity=p.faultSound?.level||0
