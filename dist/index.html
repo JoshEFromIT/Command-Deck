@@ -19,7 +19,7 @@
 </header>
 <div id="gauges"></div>
 <canvas id="map" width="270" height="270" hidden></canvas>
-<div id="instruments" hidden><button class="fold" data-act="fold-readings" data-fold="readings" data-title="readings"></button><small></small><b></b><span></span><progress value="0" max="1"></progress><label id="heat" hidden><span>HULL TEMP</span><b></b><i></i></label></div>
+<div id="instruments" hidden><button class="fold" data-act="fold-readings" data-fold="readings" data-title="readings"></button><small></small><b></b><span></span><progress value="0" max="1"></progress><canvas id="deckpanel" hidden aria-hidden="true"></canvas><label id="heat" hidden><span>HULL TEMP</span><b></b><i></i></label></div>
 <button id="use" data-act="interact" hidden></button>
 <div id="voyage" hidden></div>
 <button id="leg" data-act="next-leg" hidden><small></small><strong></strong><span></span><i></i></button>
@@ -35,13 +35,14 @@
   <div id="orders"><button id="order-next" data-act="target-next">Next target</button><button id="order-aim" data-act="order-aim"></button><button id="order-decoy" data-act="order-decoy"></button><button id="order-arc" data-act="order-arc"></button><button id="order-security" data-act="order-security"></button></div>
 </section>
 <div id="target" hidden></div>
+<div id="vector" hidden></div>
 <div id="beacon" class="beacon" hidden><i></i><b></b><span></span></div>
 <div id="event" role="status"></div>
 <div id="stick"><i></i></div>
 <div id="throttle" aria-label="Propulsion">
   <button class="fold" data-act="fold-thrust" data-fold="thrust" data-title="thrust lever"></button>
   <button id="hyper" data-act="jump" aria-label="Hyperdrive"><i></i><b>HYPER</b><small>J</small></button>
-  <div class="nameplate">THRUST</div><output id="power" for="gate">0%</output>
+  <div class="nameplate" id="leverName">THRUST</div><output id="power" for="gate">0%</output>
   <div id="gate" role="slider" tabindex="0" aria-label="Thrust setting" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="thrustHelp">
    <div id="travel"><div id="rail"></div><div id="detents"></div><div id="handle"><i></i></div></div>
   </div>

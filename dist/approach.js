@@ -8,7 +8,7 @@ import {room,limit} from './docking.js'
 import {distance} from './harbourmaster.js'
 import {planetOf,lightYears} from './stars.js'
 import {aimAt,steerTo} from './helm.js'
-import {entrySpeed,altitude,speedLabel,liftOff,metres} from './aero.js'
+import {entrySpeed,altitude,speedLabel,metres} from './aero.js'
 export function startApproach(p,type){
   // Descents from orbit open with a burn toward the planet, in proportion to its range.
   const range=p.nav?.range??1,lead=type==='land'||type==='cruise'?2.5+6*range:0
@@ -18,8 +18,8 @@ export function startApproach(p,type){
 }
 // Entry begins this far out, so a shallow glide arrives near the pad.
 const entryDistance=1150
-export function meetAir(p){
-  Object.assign(p.air,skyState(),{h:orbitHeight,z:entryDistance,v:entrySpeed,vh:-8})
+export function meetAir(p,far=entryDistance){
+  Object.assign(p.air,skyState(),{h:orbitHeight,z:far,v:entrySpeed,vh:-8})
   p.airborne=true
 }
 // Leaving the air: the range opens with the climb's momentum and the horizon stays under the bow.
@@ -27,10 +27,6 @@ export const clearance=nav=>aimAt(nav.dir,-.95)
 export function leaveAir(p){
   p.airborne=false;p.air=skyState()
   if(p.nav)Object.assign(p.nav,{range:.012,rate:.3,clear:clearance(p.nav)})
-}
-// Thrust with the ship on the ground or the pad: no menu, the ship simply rises.
-export function rise(p){
-  p.landed=false;p.airborne=true;liftOff(p.air)
 }
 // Smooth in time, but already moving at the interface so entry and exit never pause there.
 const s0=smooth5(.2),glide=u=>(smooth5(.2+.8*clamp(u,0,1))-s0)/(1-s0)
@@ -55,7 +51,7 @@ export function advance(p,s,dt,sound){
      else step(0,'Deorbit burn · '+p.planet,'thrust')
      return
    }
-   if(!p.airborne)meetAir(p)
+   if(!p.airborne)meetAir(p,t.then?1480:undefined)
    f=t.type==='cruise'?1:clamp((t.t-t.lead)/(t.duration-t.lead),0,1)
  }
  let a=p.air

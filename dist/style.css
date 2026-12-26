@@ -563,3 +563,19 @@ body:not(.pilot) #harm{top:calc(var(--y) + 208px)}
 @media(prefers-reduced-motion:reduce){.starmap .leg,.starmap .pulse{animation:none}}
 .bound{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:baseline;margin-bottom:4px}.bound b{font:600 20px var(--display)}.bound span{color:#bcd3e4}.bound i{grid-column:1/-1;font-style:normal;color:#ffc477}
 .known{margin:8px 0 12px;display:grid;gap:5px}.known div{display:grid;grid-template-columns:78px 1fr;gap:8px}.known dt{color:#8fb0c8}.known dd{margin:0}.known .warn{color:#ffae8a}
+
+/* ---- The conn: one panel that follows the phase of flight, and a lever that changes its meaning. */
+#instruments.deck{width:clamp(196px,18.4vw,252px);padding:7px 8px 5px;display:block;border-left-width:2px}
+#instruments.deck>:not(canvas,.fold){display:none}#deckpanel{display:block;width:100%;height:auto}
+.fold-readings #instruments.deck{width:auto;padding:7px 30px 7px 10px}.fold-readings #instruments.deck>b{display:block}.fold-readings #deckpanel{display:none}
+#throttle.lifting #detents,#throttle.lifting .pair,#throttle.lifting #hyper{visibility:hidden}
+#throttle.lifting #handle{top:calc(100% - var(--lever,50%));transition:top .12s}#throttle.lifting #handle:before{background:#8ff0c4}
+#throttle.lifting #rail{background:linear-gradient(to top,rgba(7,21,37,.6) calc(50% - 1px),#8ff0c4 calc(50% - 1px) calc(50% + 1px),rgba(7,21,37,.6) calc(50% + 1px))}
+#throttle.lifting #travel:before,#throttle.lifting #travel:after{position:absolute;left:0;font:600 10px var(--mono);letter-spacing:.08em;color:#8ff0c4}
+#throttle.lifting #travel:before{content:'UP';top:-5px}#throttle.lifting #travel:after{content:'DOWN';bottom:-5px}
+#throttle.lifting #power:after{content:' m/s';font-size:12px;color:var(--muted)}
+#vector{position:absolute;width:44px;height:22px;margin:-11px 0 0 -22px;color:#8ff0c4;background:
+ radial-gradient(circle,transparent 5.5px,currentColor 6px 7.6px,transparent 8.2px),linear-gradient(currentColor 0 0) 0 50%/12px 2px no-repeat,linear-gradient(currentColor 0 0) 100% 50%/12px 2px no-repeat,linear-gradient(currentColor 0 0) 50% 0/2px 5px no-repeat;filter:drop-shadow(0 0 4px #03121e)}
+#vector.low{color:var(--red)}
+@media(max-width:710px) and (min-height:481px){#instruments.deck{width:44vw;padding:5px}}
+@media(max-height:480px){#instruments.deck{width:178px;padding:4px 5px 2px}}

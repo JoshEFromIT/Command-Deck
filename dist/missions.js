@@ -12,9 +12,9 @@ const away=(p,site)=>Math.hypot(p.air.x-site.x,p.air.z-site.z)
 // One rule per kind of arrival: is the ship in place, and what should the pilot do next?
 export const goals={
  land:{done:(p,l)=>p.landed&&away(p,l.site)<l.site.r+14,
-   hint:(p,l)=>away(p,l.site)>140?'Fly to the marker':p.air.v>16?'Slow down · Gear follows':'Hover over the marker and settle'},
+   hint:(p,l)=>away(p,l.site)>140?'Fly to the marker':p.air.v>16?'Slow down · Gear follows':'Hover over the marker, then lower the lever'},
  float:{done:(p,l)=>p.airborne&&p.air.sub>.25&&p.air.sub<1&&p.air.v<7&&away(p,l.site)<95,
-   hint:(p,l)=>away(p,l.site)>260?'Fly to the platform':p.air.sub>.25?'Drift in and cut thrust':'Below 34% thrust · Ease onto the water'},
+   hint:(p,l)=>away(p,l.site)>260?'Fly to the platform':p.air.sub>.25?'Drift in and cut thrust':'Hover beside it and ease onto the water'},
  dive:{done:(p,l)=>p.airborne&&p.air.sub>=1&&away(p,l.site)<l.site.r+16&&p.air.h<l.site.h+30&&p.air.v<9,
    hint:(p,l)=>p.air.sub<.25?'Set down on the sea':p.air.sub<1?'Push to flood ballast and dive':away(p,l.site)>l.site.r+16?'Follow the bearing under water':'Push down to the habitat'},
  catch:{done:(p,l,m)=>p.airborne&&!!m.craft&&m.gap(p)<42,hint:(p,l,m)=>m.craft?'Match its glide · Close to 40 m':'Descend through the cloud'},
@@ -127,12 +127,12 @@ export class Missions{
    if(l.goal&&p.sector===l.sector){
      const goal=goals[l.goal],there=goal.done(p,l,this)
      if(there)return step('transfer',l.action)
-     if(p.landed)return step('liftoff','Lift off','Add thrust')
+     if(p.landed)return step('liftoff','Lift off','Raise the lever')
      if(!p.airborne)return step('cruise','Descend to '+p.planet,l.name)
      const c=l.site||this.craft
      return step('fly',goal.hint(p,l,this),l.limit?'Under '+l.limit+' g · Patients '+Math.round(this.care)+'%':c?Math.round(Math.hypot(p.air.x-c.x,p.air.z-c.z)*6).toLocaleString('en-US')+' m':l.name)
    }
-   if(p.landed&&p.onPad===false)return step('liftoff','Lift off','Add thrust')
+   if(p.landed&&p.onPad===false)return step('liftoff','Lift off','Raise the lever')
    if(p.landed&&(p.sector!==l.sector||l.at!==p.planet))return step('launch','Launch',p.planet)
    if(p.airborne)return p.sector===l.sector&&l.at===p.planet?step('return','Land'):step('climb','Climb to orbit',p.planet)
    if(p.sector!==l.sector)return step('jump','Jump to '+(nextHop(p.sector,l.sector)||l.sector),l.sector===nextHop(p.sector,l.sector)?l.at:'For '+l.sector)

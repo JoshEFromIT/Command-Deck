@@ -1,14 +1,17 @@
 import {clamp} from './ship.js'
 export const bindings=['accept','back','lock','systems','minus','plus','aim','fire','view','pause','torpedo','jump','boost','auto','deck','drill']
-export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',Digit7:'floor-6',Digit8:'floor-7',Digit9:'floor-8',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'fold',Digit0:'goto',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther'}
+export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',Digit7:'floor-6',Digit8:'floor-7',Digit9:'floor-8',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Comma:'yawl',Period:'yawr',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'fold',Digit0:'goto',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther'}
 export function readPad(g,prev,dz){
  const axes=Array.from(g?.axes||[],v=>Math.abs(v)<=dz?0:Math.sign(v)*(Math.abs(v)-dz)/(1-dz))
  const held=Array.from(g?.buttons||[],b=>b.pressed||b.value>.35)
  const presses=[]
  held.forEach((v,i)=>{if(v&&!prev[i]&&bindings[i])presses.push(i)})
- return {axes,held,presses,active:axes.some(Boolean)||held.some(Boolean)}
+ const pull=i=>{const b=g?.buttons?.[i];return b?Math.max(b.value||0,b.pressed?1:0):0}
+ return {axes,held,presses,left:pull(6),right:pull(7),active:axes.some(Boolean)||held.some(Boolean)}
 }
 export const gateSetting=(pos,top,height)=>10*Math.round(clamp((1-(pos-top)/height)*10,0,10))
+// Buttons that act for as long as they are held.
+const holds=['fire','minus','plus','burn','yawl','yawr']
 export function controls(ui){
  let down={},prior=[],mouse=null,start=null,joy=[0,0],lastStep=0,mode=false,prevAxis=0,waiting=false
  const gate=document.getElementById('gate'),travel=document.getElementById('travel')
@@ -16,21 +19,21 @@ export function controls(ui){
  let dragged=null,gated=false
  const touches=new Map();let spread=0
  const gap=()=>{const [a,b]=[...touches.values()];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
- function shift(e){
+ function shift(e,fresh=false){
    const b=travel.getBoundingClientRect(),limit=lane.getBoundingClientRect().bottom
    if(!b.height)return
    // Past the top stop the lever enters the hyperdrive gate; easing back out stands it down.
    const past=lane.offsetHeight>0&&e.clientY<limit-4
    if(past!==gated){gated=past;ui.hyper(past)}
-   ui.thrust(gateSetting(e.clientY,b.top,b.height))
+   ui.lever(clamp(1-(e.clientY-b.top)/b.height,0,1),gateSetting(e.clientY,b.top,b.height),fresh)
  }
  gate.onpointerdown=e=>{
    if(dragged!==null||ui.inMenu())return
-   ui.unlock();dragged=e.pointerId;gate.setPointerCapture(dragged);shift(e)
+   ui.unlock();dragged=e.pointerId;gate.setPointerCapture(dragged);shift(e,true)
    e.preventDefault()
  }
  gate.onpointermove=e=>{if(e.pointerId===dragged)shift(e)}
- gate.onlostpointercapture=()=>{dragged=null;gated=false}
+ gate.onlostpointercapture=()=>{dragged=null;gated=false;ui.lever(null)}
  gate.onkeydown=e=>{
    const current=Number(gate.getAttribute('aria-valuenow'))
    const options={Home:0,End:100,ArrowUp:current+10,ArrowRight:current+10,ArrowDown:current-10,ArrowLeft:current-10,PageUp:current+20,PageDown:current-20}
@@ -59,7 +62,7 @@ export function controls(ui){
    switchTo(false);ui.unlock()
    const btn=e.target.closest('button,[data-act]')
    if(btn){let act=btn.dataset.act
-     if(['fire','minus','plus','burn'].includes(act)){
+     if(holds.includes(act)){
        btn.setPointerCapture(e.pointerId);press(act)
        btn.onlostpointercapture=()=>{delete down[act]}
      }
@@ -76,7 +79,7 @@ export function controls(ui){
     const btn=e.target.closest('button,[data-act]')
     if(btn){
       let act=btn.dataset.act
-      if(!['fire','minus','plus','burn'].includes(act)||!e.detail)ui.action(act)
+      if(!holds.includes(act)||!e.detail)ui.action(act)
     }else if(e.target.id==='overlay')ui.action('close')
  })
  addEventListener('pointermove',e=>{
@@ -108,7 +111,7 @@ export function controls(ui){
    let g
    try{g=Array.from(navigator.getGamepads()).find(v=>v?.connected)}catch{}
    if(!g&&mode){switchTo(false);reset();ui.pause()}
-   const {axes:a,held:b,presses,active}=readPad(g,prior,dz)
+   const {axes:a,held:b,presses,active,left,right}=readPad(g,prior,dz)
    if(active)switchTo(true)
    for(let i of presses)ui.action(ui.inMenu()&&i>=12?(i===12||i===14?'up':'down'):bindings[i])
    let axis=Math.abs(a[1])>.65?Math.sign(a[1]):0
@@ -124,6 +127,6 @@ export function controls(ui){
    }else lastStep=0
    let key=n=>Number(!!down[n])
    ui.look(((a[2]||0)+key('ArrowRight')-key('ArrowLeft'))*dt*1.9,((a[3]||0)+key('down')-key('up'))*dt*1.9)
-   return {x:clamp((a[0]||joy[0])+key('KeyD')-key('KeyA'),-1,1),y:clamp((a[1]||joy[1])+key('KeyS')-key('KeyW'),-1,1),fire:!!(b[7]||down.fire),aim:b[6]||down.aim,burn:!!(down.brisk||down.burn)}
+   return {step:Number(!!more)-Number(!!less),left:mode?left:0,right:mode?right:0,yaw:key('yawr')-key('yawl'),x:clamp((a[0]||joy[0])+key('KeyD')-key('KeyA'),-1,1),y:clamp((a[1]||joy[1])+key('KeyS')-key('KeyW'),-1,1),fire:!!(b[7]||down.fire),aim:b[6]||down.aim,burn:!!(down.brisk||down.burn)}
  }}
 }

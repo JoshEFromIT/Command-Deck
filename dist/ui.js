@@ -5,7 +5,7 @@ import {wardsView,drawWards,logView,noticesView} from './wards.js'
 import {battleView,drawSheet,sheet,debrief} from './tactics.js'
 import {dispatch} from './missions.js'
 import {roster} from './crew.js'
-import {advice,top,crushDepth} from './aero.js'
+import {advice,top,crushDepth,altitude} from './aero.js'
 import {distance} from './passage.js'
 import {flightInfo} from './approach.js'
 import {stars} from './stars.js'
@@ -13,6 +13,7 @@ import {chartView} from './chart.js'
 import {systems,places,number,lastDeck,decks,levels,where,room,entries,sites,limit,weldTime} from './ship.js'
 import {ashore,ASHORE} from './floors.js'
 import {districts} from './districts.js'
+import {phaseOf} from './flightdeck.js'
 import {consoleView,drawConsole} from './engineering.js'
 const $=s=>document.querySelector(s)
 const paths={
@@ -36,7 +37,10 @@ const paths={
  deck:'M2 8L12 3 22 8 12 13Z M2 12L12 17 22 12 M2 16L12 21 22 16',
  jump:'M2 8H8 M3 16H8 M1 12H10 M9 5H13L20 12 13 19H9L16 12Z',
  land:'M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12 M2 15Q16 12 22 4 M8 18L16 15',
- lift:'M5 3H19V21H5Z M12 8V21 M8 6H9 M15 6H16'
+ lift:'M5 3H19V21H5Z M12 8V21 M8 6H9 M15 6H16',
+ hover:'M3 9Q12 3 21 9L17 12H7Z M7 15V19 M12 15V22 M17 15V19',
+ turnL:'M5 4V10H11 M5 10A8 8 0 1 1 4.5 15',
+ turnR:'M19 4V10H13 M19 10A8 8 0 1 0 19.5 15'
 }
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
 const key=t=>'<i class="key">'+t+'</i>'
@@ -68,7 +72,7 @@ export function hud(s,p){
  const protectedSpace=p.landed||p.docked||p.airborne
  const canFly=p.trip&&['land','launch','return','cruise'].includes(p.trip.type)&&p.air.h<=820&&p.air.h>=20
  const place=p.out?'Exterior':p.ground?'Landing pad':p.lift?.tube?'Transit':p.walk?places[a]:'Bridge'
- const barKey=[p.out,p.walk,p.ground,p.landed,atLift,p.deck,p.map,!!p.stand,!!p.lift,!!p.lift?.car,p.docked,p.airborne,!!p.route,!!canFly,p.brisk,p.air.gearDown,p.air.shieldUp,p.air.sub>.25,p.planet,s.drill,p.pad,p.trip?.type,p.sector,p.aim,p.force,p.sail?.manual,p.sail?.way,p.sail?.stage].join()
+ const barKey=[p.out,p.walk,p.ground,p.landed,atLift,p.deck,p.map,!!p.stand,!!p.lift,!!p.lift?.car,p.docked,p.airborne,!!p.route,!!canFly,p.brisk,p.air.gearDown,p.air.shieldUp,p.air.sub>.25,p.air.hover,p.auto?.name,p.planet,s.drill,p.pad,p.trip?.type,p.sector,p.aim,p.force,p.sail?.manual,p.sail?.way,p.sail?.stage].join()
  if(last!==barKey){
    document.body.classList.toggle('travel',!!p.trip);document.body.classList.toggle('conning',!!p.trip&&!!p.sail?.manual&&p.sail.stage<3)
    document.body.classList.toggle('surface',protectedSpace)
@@ -97,7 +101,8 @@ export function hud(s,p){
     p.walk||atHelm||s.combat?'':
     p.docked?btn('service','Service','systems')+btn('dock','Undock','dock'):
     p.landed?btn('ground','Explore','walk'):
-    p.airborne?btn('gear',p.air.gearDown?'Gear up':'Gear down','land','X',p.air.gearDown?'active':'')+btn('heatshield',p.air.shieldUp?'Stow shield':'Heat shield','shield','D▲',p.air.shieldUp?'active':'')+(p.air.sub>.25?'':btn('land','Autoland','nav')):
+    ['land','orbit'].includes(p.auto?.name)?btn(p.auto.name==='land'?'land':'climb','Take over','nav','','active')+btn('skip','Finish','jump','A'):
+    p.airborne?btn('gear',p.air.gearDown?'Gear up':'Gear down','land','X',p.air.gearDown?'active':'')+(p.air.hover?btn('yawl','Left','turnL','LT')+btn('yawr','Right','turnR','RT'):btn('heatshield',p.air.shieldUp?'Stow shield':'Heat shield','shield','D▲',p.air.shieldUp?'active':''))+(p.air.sub>=1?'':btn('hover',p.air.hover?'Fly on':'Hover','hover','D▼',p.air.hover?'active':''))+(p.air.sub>.25?'':btn('land','Autoland','nav')):
     btn('nav','Flight','nav','A')+btn('cruise',(stars[p.sector].giant?'Skim ':'Fly to ')+p.planet,'land')+btn('chart','Chart','nav')
    $('#throttle').hidden=p.walk||p.docked
    $('#voyage').hidden=!p.trip&&!p.lift?.car
@@ -137,8 +142,8 @@ export function hud(s,p){
  if(p.route)label='Stop walking'
  us.hidden=!!p.stand||!label||p.out||!!p.lift||!!p.menu
  if(!us.hidden)text('#use',(p.pad?'X  ·  ':'')+label)
- const info=flightInfo(p,s),meter=$('#instruments')
- meter.hidden=!info.length
+ const phase=phaseOf(p),info=phase&&!p.trip?[p.planet.toUpperCase(),altitude(p.air.h),'']:flightInfo(p,s),meter=$('#instruments'),deck=!!phase&&!p.trip&&!p.walk&&(phase!=='down'||!!p.touchdown&&s.t-p.touchdown.t<11)
+ meter.hidden=!info.length||!!phase&&!p.trip&&!deck;meter.classList.toggle('deck',deck);$('#deckpanel').hidden=!deck
  if(info.length){
    text('#instruments small',info[0]);text('#instruments b',info[1]);text('#instruments span',info[2])
    meter.querySelector('progress').value=p.trip?.fraction??(p.air.sub>=1?p.air.depth/crushDepth:p.air.h/top)
@@ -163,7 +168,10 @@ export function hud(s,p){
    lastSetting=setting;$('#gate').setAttribute('aria-valuenow',setting)
    $('#gate').style.setProperty('--setting',setting+'%')
  }
- text('#power',Math.round(s.speedNow)+'%')
+ const lifting=p.landed&&!p.walk||p.airborne&&p.air.hover,climb=p.landed?0:p.air.vh*6
+ $('#throttle').classList.toggle('lifting',!!lifting);text('#leverName',lifting?'LIFT':'THRUST')
+ if(lifting)$('#gate').style.setProperty('--lever',50+50*(p.lever||(p.auto?0:p.stepped||0))+'%')
+ text('#power',lifting?(climb>.05?'+':climb<-.05?'−':'')+Math.abs(climb).toFixed(1):Math.round(s.speedNow)+'%')
  $('#power').classList.toggle('reduced',s.speed-s.speedNow>=1)
  $('#gate').style.setProperty('--actual',Math.min(100,s.speedNow).toFixed(1)+'%')
  const hyper=$('#hyper'),ready=!p.trip&&!p.airborne&&!s.running
@@ -208,8 +216,8 @@ export function hud(s,p){
  if(!msg&&p.pad&&!p.unlocked&&p.sound)msg='Tap the screen once to enable audio'
  if(p.ground&&!p.out)msg=s.t<s.until?s.message:'Surface  /  '+p.planet
  if(p.docked&&!p.walk&&!p.trip&&s.t>=s.until)msg='Berth 07  /  Airlock open'
- if(p.airborne&&!p.trip&&s.t>=s.until)msg=advice(p.air)[0]||(p.pad?'Left stick to fly · LB / RB thrust':'Push to dive, pull to climb · Slow down low to land')
- if(p.landed&&!p.walk&&!p.trip&&s.t>=s.until)msg='Add thrust to lift off'
+ if(p.airborne&&!p.trip&&s.t>=s.until)msg=p.auto?'Autopilot · '+p.auto.label:advice(p.air)[0]||(p.pad?'Left stick to fly · LB / RB thrust · RT brakes':'Push to dive, pull to climb · Slow down low to hover')
+ if(p.landed&&!p.walk&&!p.trip&&s.t>=s.until)msg='Raise the lever to lift off'
  if(p.route&&!p.lift)msg=(p.route.lift?.tube?'Transit to '+(p.route.lift.to?levels[p.route.lift.to]:'Meridian'):p.route.lift?'Lift to '+decks[p.route.lift.to]:p.route.dest.name||'Walking')+'  ·  '+distance(p)+' m'
  text('#event',!leg.hidden&&s.t>=s.until&&!p.airborne?'':msg)
  if(p.menu==='systems')drawConsole(s,p)

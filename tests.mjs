@@ -419,3 +419,27 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(const k of ['transit','starchart','brief'])services[k](c);assert.deepEqual(opened,['transit','chart','missions']);for(const k of ['berths','leave','review','inspect','wellness','gaze','forecast'])services[k](c);assert(said.every(x=>x.length>8&&!x.includes('undefined')&&!x.includes('NaN')))
  console.log('Concord transit, routes ashore and city services passed')
 }
+{
+ // The conn: the same hands-on code the game runs, flown without a screen.
+ const {conn}=await import('./dist/conn.js'),{guide,grade,call,slope,pace}=await import('./dist/glide.js'),{programmes}=await import('./dist/autopilot.js'),{canHover,heating,slowest,shielded}=await import('./dist/aero.js'),{Ship}=await import('./dist/ship.js')
+ const seat=(o={})=>{const kept={},p={air:Object.assign(airState(),{h:top,v:entrySpeed,vh:-8,z:1480},o),airborne:true,landed:false,walk:false,auto:null,touch:null,lever:0,sens:1,motion:{target:0},planet:'Caldera'},s=new Ship();return {p,s,c:conn(p,s,{store:{getItem:k=>kept[k],setItem:(k,v)=>{kept[k]=v}}}),kept}}
+ const fly2=({p,s,c},hand,seconds,fps=30)=>{let t=0,worst=0,score=null;for(;t<seconds;t+=1/fps){const h=typeof hand==='function'?hand(p,t):hand;s.speed+=(p.motion.target-s.speed)*Math.min(1,2/fps);s.t=t;const was=c.before();for(const e of fly(p.air,c.stick(h,h.y||0,1/fps),{ground,drive:1,assist:true},1/fps)){worst=Math.max(worst,e.damage||0);if(e.kind==='touch'||e.kind==='crash')c.touch(e)}c.after(was);if(settled(p.air)&&!p.motion.target&&p.airborne){p.airborne=false;p.landed=true;score=c.arrived();break}if(p.air.escape)break}return {t,worst,score}}
+ // Hands off from space to the pad, at three frame rates, and from many awkward places.
+ for(const fps of [20,60,120]){const q=seat();q.c.engage('land');const r=fly2(q,{},120,fps);assert(q.p.landed&&r.score.onPad&&r.score.points>90&&!r.worst,'autoland '+fps+' '+JSON.stringify(r));assert(r.t<75);assert.equal(q.kept['meridian.landing'],r.score.points)}
+ for(let i=0;i<40;i++){const t=i*2.4,d=200+i*26,x=Math.cos(t)*d,z=Math.sin(t)*d,q=seat({x,z,h:Math.max(ground(x,z),-4)+30+i*37%400,v:20+i*13%80,yaw:i*1.7});q.c.engage('land');const r=fly2(q,{},150);assert(q.p.landed&&r.score.onPad&&r.worst<1,'autoland from '+[x,z].map(Math.round)+' '+JSON.stringify(r))}
+ // A hand on the stick takes her back at once; up to space again when told to.
+ {const q=seat();q.c.engage('land');fly2(q,{},6);assert(q.p.auto);fly2(q,{x:.8},1);assert(!q.p.auto,'the pilot always wins')}
+ {const q=seat({h:0,v:0,z:0,gear:1,gearDown:true});q.p.airborne=false;q.p.landed=true;assert(q.c.lifting());q.c.engage('orbit');fly2(q,{},60);assert(q.p.air.escape&&q.p.air.heat<1)}
+ // The lever is a throttle under way and a spring in the hover, and never changes meaning in the hand.
+ {const q=seat({h:20,v:6,z:0});assert.equal(q.c.lever(.9,true),false);assert(q.c.hover(true));assert(q.c.lever(.9)&&q.p.lever===0,'still held from before');q.c.lever(null);assert(q.c.lever(.95,true)&&q.p.lever>.8);fly2(q,{},2);assert(q.p.air.vh>4);q.c.lever(null);fly2(q,{},3);assert(Math.abs(q.p.air.vh)<.2,'let go and she holds')
+  // Slide sideways and backwards without turning, then stop.
+  const {x,z,yaw}=q.p.air;fly2(q,{x:1},3);assert(q.p.air.x>x+8&&Math.abs(q.p.air.yaw-yaw)<.01);fly2(q,{y:1},4);assert(q.p.air.z>z+8&&q.p.air.v<0);fly2(q,{},4);assert(Math.hypot(q.p.air.v,q.p.air.slip)<.3);fly2(q,{yaw:1},2);assert(q.p.air.yaw<yaw-.4,'and turn on the spot')
+  // Down by hand: gently scores well, dropping like a stone does not.
+  Object.assign(q.p.air,{x:2,z:3,h:10});const soft=fly2(q,p=>({step:0,y:0,...(p.lever=p.air.agl>2?-.8:-.45,{})}),40);assert(q.p.landed&&soft.score.points>75,JSON.stringify(soft.score))}
+ assert(grade({sink:1.2,drift:.8},3).points<grade({sink:.3,drift:.05},1).points&&grade({sink:3},0).points<60);assert.equal(call(9,4.9),30);assert.equal(call(4,5),undefined)
+ // Low and slow, the field takes her by itself; fast or high, it refuses.
+ {const q=seat({h:25,v:12,z:300,gear:1,gearDown:true});fly2(q,{},1);assert(q.p.air.hover);assert(!canHover({agl:20,v:50,sub:0})&&!canHover({agl:200,v:5,sub:0}))}
+ // The corridor on the panel is the one the ship flies in.
+ for(let r=60;r<1450;r+=20)if(slope(r)>46)assert(pace(r)>slowest(slope(r))*.9&&heating(slope(r),pace(r))*shielded<1,'the glide path stays inside the corridor at '+r)
+ console.log('Autopilot, hover, lever, landing score and entry corridor passed')
+}
