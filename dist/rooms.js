@@ -42,7 +42,7 @@ export const openings={
 // The rooms people of each section live and work in, as [deck, room]. A blow to the section is
 // felt in all of them, even where the outer wall holds.
 export const housing={bow:[[3,14],[5,16],[3,17],[5,19]],port:[[1,2],[1,4],[1,1]],starboard:[[1,3],[1,5]],bridge:[[0,0],[0,7]],engineering:[[2,6],[4,15],[2,8],[4,18]]}
-for(const r of larger)housing[r.part].push([r.deck,r.id])
+for(const r of larger)if(r.part)housing[r.part].push([r.deck,r.id])
 export const sectionOf=(deck,room)=>Object.keys(housing).find(k=>housing[k].some(([d,r])=>d===deck&&r===room))
 // The opening a wound shows up at. Struts and engines have nobody inside.
 export function opening(w){

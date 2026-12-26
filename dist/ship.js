@@ -1,12 +1,15 @@
 import {Structure,sections,severities} from './structure.js'
 import {Battle,scenarios} from './battle.js'
 import {Habitat,quarters,orders} from './habitat.js'
-import {FIRST,names,rooms as larger,roomAt,entry} from './floors.js'
+import {FIRST,ASHORE,ashore,names,plan,rooms as larger,roomAt,entry} from './floors.js'
 export const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(n,b))
 export const systems={air:'Life support',drive:'Engines',guns:'Weapons',field:'Shield grid',hull:'Hull'}
 export const places=['Bridge','Habitation corridor','Captain’s quarters','Crew lounge','Medical bay','Hydroponics','Engineering','Command corridor','Engineering corridor','Lift','Surface','Boarding bridge','Arrivals hall','Airlock','Stellar cartography','Shuttle hangar','Tactical operations','Science corridor','Hangar corridor','Tactical corridor',...larger.map(r=>r.name)]
 export const decks=['Command','Habitation','Engineering','Science','Flight bay','Tactical',...names]
 export const lastDeck=decks.length-1
+// Every level a person can stand on: the ship's decks, then the districts of the city.
+export const levels=[...decks,...plan.slice(ASHORE-FIRST).map(d=>d.name)]
+export const where=deck=>ashore(deck)?levels[deck]:'Deck '+number(deck)+' · '+levels[deck]
 export const number=deck=>String(deck+1).padStart(2,'0')
 export const entries=[[0,28.8,0,0],[0,37,0,1],[-4.4,15,Math.PI/2,1],[4.4,15,-Math.PI/2,1],[-4.4,31,Math.PI/2,1],[4.4,31,-Math.PI/2,1],[0,27.55,0,2],[0,32,Math.PI,0],[0,30.8,Math.PI,2],[0,41.5,0,0],[0,0,0,2],[8,35,-Math.PI/2,0],[28.6,35,-Math.PI/2,0],[.54,35,-Math.PI/2,0],[0,23.95,0,3],[0,24.7,0,4],[0,24.48,0,5],[0,33,0,3],[0,33,0,4],[0,33,0,5],...larger.map(entry)]
 export function room(x,z,deck){
@@ -317,6 +320,15 @@ export class Ship {
     this.frame.restore();this.core=null;this.ejected=false
     this.say((this.port||'Haven')+' · Supply pack installed · '+this.berth+' remaining')
     this.sound('couple');return true
+  }
+  // A full refit in the city's yard. It takes eight hours and leaves nothing broken.
+  get spotless(){return Object.values(this.hp).every(v=>v>=100)&&this.frame.integrity>=100&&!this.ejected&&!this.frame.wounds.length&&!this.hab.list.some(d=>d.gone)}
+  refit(){
+    if(this.spotless)return false
+    this.frame.rebuild();this.hab.reopen();this.core=null;this.ejected=false;this.castoff=0;this.hazards={};this.isolated={};this.scars={}
+    this.job=this.weld=this.repair=null;this.patch='';for(const k in this.hp)this.hp[k]=100
+    this.o2=this.shield=this.pressure=100;this.heat=32;this.thermal=0;this.flushes=2;this.parts=stores.parts;this.hab.hour=(this.hab.hour+8)%24
+    return true
   }
   stabilize(){
     if(!this.failed||!this.pod)return false

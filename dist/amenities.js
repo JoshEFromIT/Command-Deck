@@ -35,6 +35,7 @@ const local=[
  [8,-2.55,2.1,34,'systems','Ship systems',3.55],
 
  [12,31.26,1.68,35,'service','Service ship',7.3],
+ [12,18.9,1.7,30.56,'transit','Transit to the city',3.4],
  [12,27,1,41.94,'sofa','Sit down',3.45],
  [12,27,1,28.06,'sofa','Sit down',3.45],
  [14,0,2.31,19.35,'survey','Scan planet',6.5],
@@ -110,7 +111,7 @@ export function amenities(inside,station){
    let best=null,bestScore=1e4
    for(let o of markers){
      o.active=false
-     if(o.id!==a||o.at&&!(o.wound?.deep&&o.wound.sealed!=='gone'))continue
+     if(o.id!==a||o.action==='transit'&&o.id===12&&!p.nav?.city?.shown||o.at&&!(o.wound?.deep&&o.wound.sealed!=='gone'))continue
      const d=Math.hypot(p.x-o.x,p.z-o.z)
      if(d>o.radius)continue
      const v=V(o.x,o.y+p.levelY,o.z).project(cam)

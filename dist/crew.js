@@ -4,7 +4,7 @@ import {T,V,PI,group,rng} from './art.js'
 import {GLTFLoader} from './assets/loader.js'
 import {clamp,room} from './ship.js'
 import {volumes} from './rooms.js'
-import {rise,free as open,FIRST} from './floors.js'
+import {rise,free as open,FIRST,ashore} from './floors.js'
 import {company,nameOf} from './company.js'
 import {plan} from './passage.js'
 
@@ -115,7 +115,7 @@ class Actor{
    if(near&&prox<1.66&&!s.alert&&!this.leaving){this.wait=.23;return 0}
    if(this.wait>0){this.wait-=dt;return 0}
    if(r<.08){this.i=(this.i+1)%this.path.length;if(this.i%3===0&&!s.alert)this.wait=1.5+3*((this.offset*7+this.i*.37)%1);return 0}
-   const speed=(s.alert||this.leaving&&!s.hab.list[this.d].power?2.3:1.18)*(1-.49*s.hit*s.energy),step=Math.min(speed*dt,r)
+   const speed=(s.alert&&!ashore(this.d)||this.leaving&&!s.hab.list[this.d]?.power?2.3:1.18)*(1-.49*s.hit*s.energy),step=Math.min(speed*dt,r)
    const swing=Math.atan2(dx,dz)-this.g.rotation.y
    this.g.rotation.y+=Math.atan2(Math.sin(swing),Math.cos(swing))*-Math.expm1(-dt*7)
    at.x+=dx/r*step;at.z+=dz/r*step
@@ -208,7 +208,7 @@ class Actor{
    if(this.lost){this.g.visible=false;return}
    if(this.d>=FIRST&&!this.up)this.stand.position.y+=(rise(at.x,at.z,this.d)-this.stand.position.y)*Math.min(1,dt*9)
    if(this.calls&&!this.path&&!(this.search=(this.search||0)-dt>0?this.search-dt:0))this.survey()
-   if(this.d>=FIRST&&this.settleIn(dt,s,p,prox))return
+   if(this.d>=FIRST&&!ashore(this.d)&&this.settleIn(dt,s,p,prox))return
    this.duck+=(clamp((p.trembling||0)*1.4-.15,0,1)-this.duck)*-Math.expm1(-dt*(p.trembling>.3?9:2.2))
    this.g.visible=prox>.62||this.adrift>0
    let speed=0,near=false,turn=0

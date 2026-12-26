@@ -1,6 +1,6 @@
 // Who is where on the larger decks. Posts come from the deck plan itself: a chair with a console
 // in front of it wants an operator, a bench wants someone to sit on it. Plain data, no renderer.
-import {plan,FIRST} from './floors.js'
+import {plan,FIRST,ashore} from './floors.js'
 const {sin,cos,PI,hypot,round}=Math
 // The most people drawn on one deck. The rest of the ship's company is counted, not drawn.
 export const CROWD=14
@@ -20,26 +20,27 @@ const seats=/^(bench|armchair|couch|cafe|stalls|lounger)$/
 export function company(deck){
  const d=plan[deck-FIRST],out=[],turn=(yaw,x,z)=>[x*cos(yaw)+z*sin(yaw),z*cos(yaw)-x*sin(yaw)];let n=deck*3
  const add=(x,z,more)=>{const i=n++;out.push([deck,x,z,(i*5+deck)%8,{clip:'idle',yaw:0,coat:i,...more}])}
- for(const [i,calls] of (rounds[deck]||[]).entries()){const [x,z]=calls[0];add(x,z,{calls,civil:!!d.civil&&i!==2})}
+ for(const [i,calls] of (d.rounds||rounds[deck]||[]).entries()){const [x,z]=calls[0];add(x,z,{calls,civil:!!d.civil&&i!==2})}
  let sat=0
  for(const [kind,x,z,yaw=0,o={}] of d.fit){
    if(kind==='seat'){if(sat++%2===0)add(x,z,{clip:'work',yaw:yaw+PI,sit:true});continue}
    if(kind==='desk'&&!d.fit.some(f=>f[0]==='seat'&&hypot(f[1]-x,f[2]-z)<2.4)){const [a,b]=turn(yaw,0,1.2);if(sat++%2===0)add(x+a,z+b,{clip:'work',yaw:yaw+PI});continue}
    if(kind==='treadmill'){add(x,z,{clip:'run',yaw:yaw+PI,y:.24,civil:true});continue}
-   if(['kiosk','counter','bar','island','workbench','bench-lab','optable','cargodesk','growrack'].includes(kind)){const behind=['kiosk','counter','bar'].includes(kind),[a,b]=turn(yaw,.6*(kind==='bench-lab'),behind?-.98:kind==='optable'?0:1);const s=kind==='optable'?turn(yaw,1.1,.2):[a,b];if(kind!=='bar'||!behind)if(sat++%3!==1)add(x+s[0],z+s[1],{clip:behind?'talk':'work',yaw:behind?yaw:kind==='optable'?yaw-PI/2:yaw+PI});continue}
-   if(seats.test(kind)&&out.length<CROWD+6&&(round(x*7+z*3)%3)){
+   if(['helpdesk','kiosk','counter','bar','stall','island','workbench','bench-lab','optable','cargodesk','growrack'].includes(kind)){const behind=['helpdesk','kiosk','counter','bar','stall'].includes(kind),[a,b]=turn(yaw,.6*(kind==='bench-lab'),behind?-.98:kind==='optable'?0:1);const s=kind==='optable'?turn(yaw,1.1,.2):[a,b];if(kind!=='bar'||!behind)if(sat++%3!==1)add(x+s[0],z+s[1],{clip:behind?'talk':'work',yaw:behind?yaw:kind==='optable'?yaw-PI/2:yaw+PI});continue}
+   if(seats.test(kind)&&out.length<(d.crowd||CROWD)+6&&(round(x*7+z*3)%3)){
      const bench=kind==='bench',a=kind==='cafe'?.4:0,[dx,dz]=turn(yaw,bench?.45:kind==='stalls'?.72:sin(a)*.78,kind==='cafe'?cos(a)*.78:kind==='stalls'?.05:0)
      if(kind!=='lounger')add(x+dx,z+dz,{clip:'idle',yaw:bench?yaw:yaw+a+PI,sit:true,civil:!!d.civil})
    }
  }
  // Keep the walkers, then a fair share of everyone else.
- const walkers=out.filter(p=>p[4].calls),still=out.filter(p=>!p[4].calls),room=CROWD-walkers.length,step=Math.max(1,still.length/room)
+ const walkers=out.filter(p=>p[4].calls),still=out.filter(p=>!p[4].calls),room=(d.crowd||CROWD)-walkers.length,step=Math.max(1,still.length/room)
  return [...walkers,...still.filter((_,i)=>Math.floor(i/step)!==Math.floor((i-1)/step)).slice(0,room)]
 }
 const first=['Ilse','Tomas','Priya','Kofi','Lena','Rafael','Yuna','Marcus','Amara','Pavel','Ines','Samir','Greta','Oren','Nadia','Theo','Zuri','Anton','Mei','Caleb'],last=['Ward','Novak','Rao','Mensah','Brandt','Silva','Seo','Reid','Diallo','Orlov','Costa','Haddad','Lund','Katz','Petrova','Marsh','Nkosi','Weiss','Lin','Boone']
 export const nameOf=i=>first[(i*7)%20]+' '+last[(i*11+3)%20]
 // What someone says when you stop to talk: the most pressing thing first.
 export function line(who,s,deck){
+ if(ashore(deck))return greeting(who,s,deck)
  const h=s.hab,d=h.list[deck],k=who.coat%4
  if(d.air<60)return 'The air is thin in here. We should go, now.'
  if(!d.power)return who.civil?'Is somebody going to put the lights back on?':'Power is out on this deck. Waiting on your word, Captain.'
@@ -49,4 +50,17 @@ export function line(who,s,deck){
  const day=h.hour<6?'Couldn’t sleep either?':h.hour<11?'Morning, Captain.':h.hour>20?'Good evening, Captain.':'Good to see you down here.'
  if(who.civil)return day+' '+[['The bakery does a rye on Tuesdays.','They water the oaks at four. It smells like rain.','I’ve lived aboard six years. Still not used to the view.','The pool is warmest after midnight.'],['Have you seen Tidal Light yet?','My shop is the one with the blue awning.','Best coffee is up on the terrace.','I teach here. Navigation, mostly.']][deck%2][k]
  return [['Everything is in the green.','Core is running sweet at '+Math.round(s.heat)+' degrees.','We could use a spare or two next time we dock.','Shift change in an hour.'],['Nothing to report. I like it that way.','Stores are at '+Math.round(h.food)+' per cent on food.','Replaced two relays this morning.','She’s a good ship, Captain.']][deck%2][k]
+}
+// People of the city. They know the harbour, and they can see the state of the ship from here.
+const local={
+ 'Harbour Concourse':['The Aurelia leaves for Halcyon at one. I can’t wait to see an ocean.','First time here? Look up. Everyone does.','Lost? The guide by the armchairs knows every line.','I’ve cleaned these windows nine years. The view still wins.'],
+ 'Fleet Command':['The council wants eyes on Harrow, Captain.','New relief contracts are on the board.','We track every ship you can see on that map.','Your crew list is with Personnel.'],
+ 'Foundry Yard':['She launches in spring. Fast little thing.','Mind the yellow lines. The arms don’t look.','Bring her round and we’ll make her whole.','Those welds will outlast all of us.'],
+ 'Asclepia Medical':['The garden does half our work.','Visiting hours are always, here.','Bring us your wounded, we have the beds.','Slow day. We like those.'],
+ 'Observatory Heights':['Cinder is due another flare. She always is.','The mirror took eleven years to polish.','Hand in your logs, please. Every pass helps.','That one? That’s Orison. Look at the rings.'],
+ 'Lumen Park':['The pears are from Halcyon. Try one.','You can’t tell you’re in a station at all, can you?','They turn the lamps down at ten, for the owls.','My daughter wants to fly on a ship like yours.']
+}
+function greeting(who,s,deck){
+ const k=who.coat%4;if(s.frame.integrity<70&&k===1)return 'We saw what came in at berth seven. Are your people all right?'
+ return local[plan[deck-FIRST].name]?.[k]||'Welcome to Concord.'
 }

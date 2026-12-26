@@ -6,8 +6,8 @@ import {annex} from './annex.js'
 import {coat} from './livery.js'
 import {bridge} from './bridge.js'
 import {T,PI,tau,V,group,rng,paint,lit,finish,molded,mesh,oval,box,cyl,ring,pipe,halo,red,blue,gold,ice,white,ivory,ink,rim,trim,black,silver,bake,rounded,creased,sign,panel} from './art.js'
-import {clamp,places,room,decks,number} from './ship.js'
-import {FIRST,free} from './floors.js'
+import {clamp,places,room,decks,levels as floors,number} from './ship.js'
+import {FIRST,free,ashore} from './floors.js'
 import {upholstery,deckSurface,walnut,lightStrip,glowLine,runner,plant,seat,sofa,bottle,arch,desk,ground,wall,instrument,shadow,shadowMat,pearl,alloy,ash,blanket,sheet,rugs} from './joinery.js'
 const rand=rng(135)
 const emergency=new T.Color(1.15,.07,.03)
@@ -24,7 +24,7 @@ export function interior(scene,screens){
    return face
  }
  const root=group(scene),cab=group(root,0,0,41.5)
- const levels=decks.map((_,i)=>group(root,0,-i*6,0))
+ const levels=floors.map((_,i)=>group(root,0,-i*6,0))
  const rooms=[],obstacles=[],doors=[]
  const block=(d,x,z,w,h)=>obstacles.push([d,x,z,w/2+.28,h/2+.28])
  function gate(d,p,x,z,rot,str,lift=false){
@@ -356,7 +356,10 @@ export function interior(scene,screens){
  instrument(pier,31.38,35,-PI/2,2.55,screen)
  sign(pier,'HARBOUR     /     SHIP SERVICES',31.43,3.37,35,4.53,.53,-PI/2)
  block(0,31.25,35,1.7,4.66)
- for(let z of [30.56,39.44])instrument(pier,18.29,z,PI/2,3.17,screen)
+ instrument(pier,18.29,39.44,PI/2,3.17,screen)
+ // The transit stop: a closed pair of doors in the west wall, with the car behind them.
+ const stop=group(pier,18.2,0,30.56);stop.rotation.y=PI/2;portal(stop,glowLine);for(const s of [-1,1])leaf(group(stop,s*.805,0,.1),s,glowLine)
+ box(stop,pearl,0,4.02,.16,3.84,.82,.16);rounded(stop,rim,0,3.98,.25,2.9,.4,.04,.04);sign(stop,'TRANSIT    /    CONCORD',0,3.98,.28,2.7,.28);ring(stop,glowLine,0,.02,1.5,1.05,.02);ring(stop,trim,0,.018,1.5,1.18,.03)
  for(let i=0;i<4;i++)box(pier,ice,5.6+3*i,.045,35,.39,.023,.105)
  bake(pier)
 
@@ -408,13 +411,14 @@ export function interior(scene,screens){
      if(lift?.seal>.98&&lift.to>=FIRST&&!built.has(lift.to))prepare(lift.to)
      if(deck>=FIRST&&!built.has(deck)){yardReady();prepare(deck)}
      built.get(deck)?.update(s,p,dt)
-     const visible=room(x,z,deck)
-     lightStrip.color.set(s.alert?0xff8b66:0xeef7ff).multiplyScalar(1.7*(1-s.blackout*(.64+.27*Math.cos(s.t*23)))*(1-.94*(p.dark||0)))
+     // The ship's alarms do not colour the city's lights.
+     const visible=room(x,z,deck),alert=s.alert&&!ashore(deck)
+     lightStrip.color.set(alert?0xff8b66:0xeef7ff).multiplyScalar(1.7*(1-s.blackout*(.64+.27*Math.cos(s.t*23)))*(1-.94*(p.dark||0)))
      // With the main lights out the same strips carry a low red emergency light.
      if(p.dark>0)lightStrip.color.lerp(emergency,p.dark*.96)
-     glowLine.color.set(s.alert?0xff5726:0x62b6ff).multiplyScalar((s.alert?.71+.27*Math.cos(s.t*4.8):1)*(1-.8*(p.dark||0)));if(p.dark>0)glowLine.color.lerp(emergency,p.dark*.9)
+     glowLine.color.set(alert?0xff5726:0x62b6ff).multiplyScalar((alert?.71+.27*Math.cos(s.t*4.8):1)*(1-.8*(p.dark||0)));if(p.dark>0)glowLine.color.lerp(emergency,p.dark*.9)
      wash.cove.value.copy(lightStrip.color);wash.foot.value.copy(glowLine.color)
-     for(let d=0;d<decks.length;d++)levels[d].visible=d===deck
+     for(let d=0;d<levels.length;d++)levels[d].visible=d===deck
      for(let j=2;j<=5;j++)rooms[j].visible=deck===1&&(visible===j||visible===1||visible===9||Math.abs(x)<6)
      cab.visible=z>32;cab.position.y=p.levelY;const seal=lift?.seal??0
      seals.forEach((leaf,i)=>{leaf.visible=seal>0;leaf.position.x=(i?1:-1)*(.864+1.75*(1-seal))})

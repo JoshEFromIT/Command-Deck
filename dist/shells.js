@@ -5,7 +5,7 @@ import {mapped,bulkhead,headliner,floorM,serviceDeck,pile} from './materials.js'
 import {viewport,comm,crawlway,locker} from './fittings.js'
 import {ground,wall,arch,pearl,lightStrip,glowLine,runner,shadow,shadowMat} from './joinery.js'
 import {coat} from './livery.js'
-import {rooms,walls,rails,deckOf,FIRST} from './floors.js'
+import {rooms,walls,rails,deckOf,ashore} from './floors.js'
 import {lawn} from './flora.js'
 
 // Terrazzo in large slabs: pale stone chips under a polish, with a fine metal joint.
@@ -21,9 +21,20 @@ const parquet=finish(0xffffff,.02,1,{map:tile('parquet-color',true),normalMap:ti
 const wet=finish(0xbfd0d8,.03,.3,{map:paint(512,512,(a,w)=>{a.fillStyle='#7c8b95';a.fillRect(0,0,w,w);for(let i=0;i<8;i++)for(let j=0;j<8;j++){const v=206+((i*37+j*61)%23);a.fillStyle='rgb('+v+','+(v+6)+','+(v+9)+')';a.fillRect(i*64+1.5,j*64+1.5,61,61)}})})
 wet.map.wrapS=wet.map.wrapT=T.RepeatWrapping
 const slate=finish(0x11161d,.4,.28)
+// Floors of the city: honed limestone in long courses, and a blue-black stone flecked with brass.
+const courses=(base,tones,joint,flecks)=>paint(1024,1024,(a,w,h)=>{
+ let seed=29;const r=()=>(seed=seed*16807%2147483647)/2147483647
+ a.fillStyle=base;a.fillRect(0,0,w,h)
+ for(let j=0;j<4;j++)for(let i=-1;i<2;i++){const x=i*512+j%2*256+1.5,y=j*256+1.5;a.fillStyle=tones[Math.floor(r()*tones.length)];a.fillRect(x,y,509,253);if(x+512>w){a.fillRect(x-w,y,509,253)}}
+ for(let i=0;i<5200;i++){const x=r()*w,y=r()*h,s=.5+r()**4*5;a.globalAlpha=.1+.34*r();a.fillStyle=flecks[Math.floor(r()*flecks.length)];a.beginPath();a.ellipse(x,y,s*(1+r()*2.4),s*.7,r()*.5-.25,0,7);a.fill()}
+ a.globalAlpha=1;a.fillStyle=joint;for(let j=0;j<4;j++){a.fillRect(0,j*256-1.5,w,3);for(let i=0;i<3;i++)a.fillRect(i*512+j%2*256-1.5,j*256,3,256)}
+})
+const paving=finish(0xc4c9cc,.02,.34,{map:courses('#c9ccca',['#cfd1ce','#c6cac9','#d3d3ce','#c0c6c8'],'#9aa1a4',['#e6e5df','#aab0b2','#b8ab98','#8f989d'])}),night=finish(0xffffff,.12,.22,{map:courses('#1a2331',['#1b2534','#182130','#1e2938','#161f2c'],'#3b4656',['#33465e','#0e151f','#7a684a','#526a86'])})
+for(const m of [paving,night])m.map.wrapS=m.map.wrapT=T.RepeatWrapping
 const plush=pile(0x3b2a35,1.4),quiet=pile(0x4c5a6b,1.4),sand=pile(0x8a7a66,1.4)
 // Floor and the size of one repeat of it, by what a room is for.
-const surfaces={promenade:[terrazzo,2.4],theatre:[plush,2],library:[parquet,2.6],shop:[parquet,2.6],garden:[lawn,3.4],tea:[parquet,2.6],botany:[wet,1.6],cabin:[sand,2],gym:[parquet,2.6],pool:[wet,1.6],lightroom:[slate,2],cargo:[serviceDeck,2.4],stores:[serviceDeck,2.4],workshop:[serviceDeck,2.4],reactor:[serviceDeck,2.4],coolant:[serviceDeck,2.4],surgery:[wet,1.6],sickbay:[wet,1.6],lab:[wet,1.6],operations:[quiet,2],briefing:[quiet,2]}
+const surfaces={promenade:[terrazzo,2.4],theatre:[plush,2],library:[parquet,2.6],shop:[parquet,2.6],garden:[lawn,3.4],tea:[parquet,2.6],botany:[wet,1.6],cabin:[sand,2],gym:[parquet,2.6],pool:[wet,1.6],lightroom:[slate,2],cargo:[serviceDeck,2.4],stores:[serviceDeck,2.4],workshop:[serviceDeck,2.4],reactor:[serviceDeck,2.4],coolant:[serviceDeck,2.4],surgery:[wet,1.6],sickbay:[wet,1.6],lab:[wet,1.6],operations:[quiet,2],briefing:[quiet,2],
+ concourse:[paving,3],atrium:[paving,3],fleet:[night,3],dome:[night,3],registry:[quiet,2],personnel:[quiet,2],drydock:[quiet,2],council:[parquet,2.6],archive:[parquet,2.6],lounge:[parquet,2.6],inn:[parquet,2.6],family:[parquet,2.6],yard:[serviceDeck,2.4],ward:[wet,1.6],theatres:[wet,1.6],pharmacy:[wet,1.6],park:[lawn,3.4]}
 export const stone=terrazzo,wood=parquet
 const plain=(p,m,x,y,z,w,d,size)=>{const g=new T.PlaneGeometry(w,d),uv=g.attributes.uv;for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*w/size,uv.getY(i)*d/size);const o=mesh(p,g,m,x,y,z);o.rotation.x=-PI/2;return o}
 const pane=new T.MeshStandardMaterial({color:0x9fc4d8,metalness:.1,roughness:.05,transparent:true,opacity:.14,depthWrite:false,side:T.DoubleSide})
@@ -42,12 +53,13 @@ function upper(p,axis,at,a,b,top,sides,from=4.6){
  }
 }
 // A ribbed vault. The haunches are solid and carry the lamps; the crown is open to the stars.
-export const springing=r=>r.h-Math.min(5.8,(r.x[1]-r.x[0])*.19)
+export const springing=r=>r.h-Math.min(r.arch||5.8,(r.x[1]-r.x[0])*.19)
+const vaulting=coat(molded(0xffffff,.5),0x6d7883,0xc4cdd6);vaulting.side=T.DoubleSide;vaulting.userData.civic=0xdbe2e8
 function vault(p,r,sun){
  const cx=(r.x[0]+r.x[1])/2,half=(r.x[1]-r.x[0])/2,low=springing(r),tall=r.h-low,[z0,z1]=r.z,long=z1-z0,n=Math.round(long/6.4)
  const on=(t,k=1)=>[cx-half*k*Math.cos(t),low+tall*k*Math.sin(t)]
  const sheet=(a,b,m,k=1)=>{const g=new T.PlaneGeometry(1,1,16,1),v=g.attributes.position,uv=g.attributes.uv,nor=g.attributes.normal;for(let i=0;i<v.count;i++){const t=a+(b-a)*uv.getX(i),[x,y]=on(t,k);v.setXYZ(i,x,y,z0+long*uv.getY(i));nor.setXYZ(i,Math.cos(t)*tall,-Math.sin(t)*half,0);uv.setXY(i,uv.getX(i)*2,uv.getY(i)*long/4)}nor.needsUpdate=true;const o=mesh(p,g,m);return o}
- const shellM=coat(molded(0xffffff,.5),0x6d7883,0xc4cdd6);shellM.side=T.DoubleSide
+ const shellM=vaulting
  const open=[PI*.27,PI*.73];sheet(0,open[0],shellM);sheet(open[1],PI,shellM)
  const rib=(k0,k1,depth,m,z)=>{const s=new T.Shape();for(let i=0;i<=40;i++){const [x,y]=on(PI*i/40,k0);i?s.lineTo(x,y):s.moveTo(x,y)}for(let i=40;i>=0;i--)s.lineTo(...on(PI*i/40,k1));s.closePath();const g=new T.ExtrudeGeometry(s,{depth,bevelThickness:.05,bevelSize:.04,bevelSegments:2});g.translate(0,0,z-depth/2);return mesh(p,creased(g),m)}
  for(let i=0;i<=n;i++){
@@ -88,8 +100,8 @@ export function build(deck,level,gate){
    const cx=(r.x[0]+r.x[1])/2,cz=(r.z[0]+r.z[1])/2,w=r.x[1]-r.x[0],d=r.z[1]-r.z[0],[surface,size]=surfaces[r.use]||[plan.tone==='work'?serviceDeck:floorM,2]
    if(r.h<5){ground(p,cx,cz,w,d,0,surface);if(r.passage&&plan.tone!=='work')box(p,runner,0,.006,cz,2.9,.012,d);if(r.passage)for(const s of [-1,1])box(p,glowLine,1.52*s,.004,cz,.02,.01,d);continue}
    plain(p,surface,cx,0,cz,w,d,size)
-   if(r.use!=='garden')for(const s of [-1,1])box(p,ink,cx+s*(w/2-.13),.009,cz,.135,.012,d)
-   if(r.view.includes('r')){vault(p,r,r.use==='garden'?sun:null);roofs.push(r)}else if(r.use!=='lightroom')overhead(p,r,plan.tone==='work')
+   if(r.use!=='garden'&&r.use!=='park')for(const s of [-1,1])box(p,ink,cx+s*(w/2-.13),.009,cz,.135,.012,d)
+   if(r.view.includes('r')){vault(p,r,r.use==='garden'||r.use==='park'?sun:null);roofs.push(r)}else if(r.use!=='lightroom')overhead(p,r,plan.tone==='work')
  }
  for(const w of walls(deck)){
    const len=w.b-w.a,m=(w.a+w.b)/2,turned=w.axis==='z',x=turned?w.at:m,z=turned?m:w.at,yaw=turned?PI/2:0,owners=w.rooms.map(id=>rooms.find(r=>r.id===id)),under=owners.find(r=>r.view.includes('r')&&turned),tall=under?springing(under)+.3:w.tall
@@ -108,7 +120,7 @@ export function build(deck,level,gate){
    const near=list.filter(r=>x>=r.x[0]-.1&&x<=r.x[1]+.1&&z>=r.z[0]-.1&&z<=r.z[1]+.1),tall=Math.max(...near.map(r=>r.h))
    if(tall>5&&!near.every(r=>r.use==='lightroom'||r.h<5))upper(p,turned?'z':'x',turned?x:z,(turned?z:x)-1.92,(turned?z:x)+1.92,near.some(r=>r.view.includes('r')&&turned)?springing(near.find(r=>r.h===tall)):tall,near.filter(r=>r.h>5).map(r=>Math.sign((turned?(r.x[0]+r.x[1]):(r.z[0]+r.z[1]))/2-(turned?x:z))))
  }
- gate(deck,p,0,39,0,'LIFT    /    '+String(deck+1).padStart(2,'0'),true)
+ gate(deck,p,0,39,0,ashore(deck)?'TRANSIT':'LIFT    /    '+String(deck+1).padStart(2,'0'),true)
  // Service points along the passage, between its frames and clear of its doors.
  const hall=list[0],clear=(z,s)=>!plan.doors.some(([x,dz,t])=>t&&Math.sign(x)===s&&Math.abs(dz-z)<2.7)
  for(const s of [-1,1]){
@@ -118,9 +130,9 @@ export function build(deck,level,gate){
  if(hall.view.includes('f'))sign(p,String(deck+1).padStart(2,'0')+'    •    '+plan.name.toUpperCase(),0,3.98,hall.z[0]+.26,4,.4)
  for(const r of plan.rises||[]){
    const w=r.x[1]-r.x[0],d=r.z[1]-r.z[0],cx=(r.x[0]+r.x[1])/2,cz=(r.z[0]+r.z[1])/2
-   box(p,pearl,cx,r.y-.16,cz,w,.3,d);plain(p,deck===FIRST+1?terrazzo:plan.tone==='work'?serviceDeck:deck===FIRST+2?parquet:floorM,cx,r.y,cz,w,d,2.4)
+   box(p,pearl,cx,r.y-.16,cz,w,.3,d);plain(p,plan.arcade?terrazzo:plan.tone==='work'?serviceDeck:plan.name==='Arboretum'?parquet:floorM,cx,r.y,cz,w,d,2.4)
    if(r.y<2)box(p,rim,cx,(r.y-.3)/2,cz,w-.12,Math.max(.05,r.y-.3),d-.12)
-   else if(deck!==FIRST+1)box(p,pearl,cx,(r.y-.3)/2,cz,w-.3,r.y-.3,d-.3)
+   else if(!plan.arcade)box(p,pearl,cx,(r.y-.3)/2,cz,w-.3,r.y-.3,d-.3)
  }
  for(const s of plan.stairs||[])flight(p,s)
  for(const {axis,at,a,b,y,dir} of rails(deck)){
@@ -129,6 +141,5 @@ export function build(deck,level,gate){
    pipe(q,silver,[-w/2,1.05,0],[w/2,1.05,0],.034);for(let i=0;i<=n;i++)box(q,trim,w*(i/n-.5)*.995,.52,0,.03,1.02,.05)
    panel(q,pane,0,.56,0,w-.04,.84)
  }
- void shadow;void shadowMat;void panel
  return {p,roofs}
 }

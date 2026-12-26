@@ -63,6 +63,9 @@ export class Habitat{
    if(key==='vent'){d.vent=!d.vent;if(d.vent)d.sealed=true;else{d.sealed=false}return d.vent?'Deck open to space':'Vents closed · Refilling'}
  }
  // Give residents something: a meal, a show, a harvest. It wears off if repeated at once.
+ // Every deck back in service, with its people. New residents take the places of those who died.
+ reopen(){this.list.forEach((d,i)=>Object.assign(d,{air:100,power:true,supply:true,sealed:false,vent:false,clear:false,gone:false,people:quarters[i].crew,heat:21,toll:0}))}
+ welcome(){const n=this.dead;this.dead=0;this.civil+=n;return n}
  cheer(n){this.morale=clamp(this.morale+n*max(.15,1-this.boost));this.boost=min(1,this.boost+.35)}
  update(dt,{alert=false,crew=()=>1,scale=1,docked=false}={}){
    this.t+=dt;this.hour=(this.hour+dt/75)%24;this.shelter=alert;this.boost=max(0,this.boost-dt/90)

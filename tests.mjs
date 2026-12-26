@@ -351,14 +351,14 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
 
 // The larger decks, the people on them and the orders that can hurt them.
 {
- const {plan:floors,rooms,free,rise,entry,points,FIRST}=await import('./dist/floors.js'),{company,line,nameOf,CROWD}=await import('./dist/company.js'),{duties}=await import('./dist/duties.js'),{decks:names,entries:doorways}=await import('./dist/ship.js')
+ const {plan:floors,rooms,free,rise,entry,points,FIRST}=await import('./dist/floors.js'),{company,line,nameOf,CROWD}=await import('./dist/company.js'),{duties}=await import('./dist/duties.js'),{decks:names,levels,entries:doorways}=await import('./dist/ship.js')
  const handled=(await import('node:fs')).readFileSync(new URL('./dist/game.js',import.meta.url),'utf8')
  const flood=d=>{const seen=new Set(['0,74']),list=[[0,74]];while(list.length){const [x,z]=list.pop();for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=[x+a,z+b],h=rise(k[0]/2,k[1]/2,d)-rise(x/2,z/2,d);if(!seen.has(k.join())&&Math.abs(h)<.7&&free(k[0]/2,k[1]/2,d)){seen.add(k.join());list.push(k)}}}return seen}
- for(let d=FIRST;d<names.length;d++){
+ for(let d=FIRST;d<levels.length;d++){
   const land=flood(d),near=(x,z,r=1.6)=>{for(let a=-r;a<=r;a+=.5)for(let b=-r;b<=r;b+=.5)if(land.has([Math.round((x+a)*2),Math.round((z+b)*2)].join()))return true}
   for(const r of rooms.filter(r=>r.deck===d)){const [x,z]=entry(r);assert(free(x,z,d)&&near(x,z,.5),r.name+' can be walked to')}
-  for(const o of points.filter(o=>o.deck===d)){assert(near(o.x,o.z,o.radius),names[d]+' '+o.name+' can be reached');assert(duties[o.action]||handled.includes("'"+o.action+"'"),o.action+' does something')}
-  const staff=company(d);assert(staff.length>3&&staff.length<=CROWD);const s={...new (await import('./dist/ship.js')).Ship(),alert:false};for(const [,x,z,body,o] of staff){assert(body>=0&&body<8);assert(Math.abs(x)<21&&z>-22&&z<40);assert(line(o,s,d).length>4&&nameOf(o.coat).includes(' '));if(o.calls)for(let i=0;i<o.calls.length;i++)assert(plan((x,z)=>free(x,z,d),...o.calls[i],...o.calls[(i+1)%o.calls.length]),names[d]+' round '+o.calls)}
+  for(const o of points.filter(o=>o.deck===d)){assert(near(o.x,o.z,o.radius),levels[d]+' '+o.name+' can be reached');assert(duties[o.action]||handled.includes("'"+o.action+"'"),o.action+' does something')}
+  const staff=company(d);assert(staff.length>3&&staff.length<=(floors[d-FIRST].crowd||CROWD));const s={...new (await import('./dist/ship.js')).Ship(),alert:false};for(const [,x,z,body,o] of staff){assert(body>=0&&body<8);assert(Math.abs(x)<26&&z>-23&&z<40);assert(line(o,s,d).length>4&&nameOf(o.coat).includes(' '));if(o.calls)for(let i=0;i<o.calls.length;i++)assert(plan((x,z)=>free(x,z,d),...o.calls[i],...o.calls[(i+1)%o.calls.length]),levels[d]+' round '+o.calls)}
  }
  const {Habitat,RESIDENTS,quarters}=await import('./dist/habitat.js'),run=(h,t,o)=>{for(let i=0;i<t*20;i++)h.update(.05,o)},whole=h=>Math.round(h.list.reduce((n,d)=>n+d.civil,0))
  let h=new Habitat();run(h,60);assert.equal(whole(h),RESIDENTS);assert.equal(h.dead,0);assert.equal(quarters.length,names.length)
@@ -370,7 +370,7 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  s=new Ship();s.speed=80;const quick=s.speedNow;s.command(13,'power');assert(s.speedNow<quick*.5,'a dark reactor deck slows her');s.command(13,'power');s.command(5,'power');const shots=s.shots;s.fire();assert.equal(s.shots,shots,'no power, no guns')
  s=new Ship();tick(1);for(const i of [1,8,9])s.command(i,'clear');tick(50);assert(!s.jettison('port'));assert(s.jettison('port'));tick(1);assert(s.frame.shed.port);assert(s.frame.missing<6&&s.hab.dead<4,'an evacuated section takes nobody with it: '+s.frame.missing+', '+s.hab.dead)
  s=new Ship();tick(1);s.jettison('starboard');s.jettison('starboard');tick(1);assert(s.frame.missing>30&&s.hab.dead>5,'and a full one does');assert(s.log.length)
- console.log('Eight larger decks, residents, compartment orders and jettison passed')
+ console.log('Eight larger decks, six city districts, residents, compartment orders and jettison passed')
 }
 {
  // Concord: the lane, the gate, the berth, and hands on or off all the way in.
@@ -398,4 +398,24 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  let raids=0;const v=weatherState();for(let t=0;t<400;t+=.1)if(weather(v,'Harrow',s,{open:true,dt:.1,roll:()=>0}).attack)raids++;assert(raids>=2)
  const {contracts}=await import('./dist/missions.js');for(const c of contracts)for(const l of c.legs)assert(l.sector in stars,c.title)
  console.log('Seven systems, routes, hazards and missions among them passed')
+}
+{
+ // The transit of Concord: every pair of stops, clear of every building, and the way aboard and ashore.
+ const {trip,harbourStop,line}=await import('./dist/transit.js'),{districts,axes}=await import('./dist/districts.js'),{plots,add,dot}=await import('./dist/concord.js'),{hop,platform,cab}=await import('./dist/passage.js'),{ASHORE}=await import('./dist/floors.js')
+ const stops=[harbourStop,...districts],walls=plots();let near=99
+ for(const a of stops)for(const b of stops)if(a!==b){
+  const t=trip(a,b);assert(t.length>7&&t.length<15,a.name+' to '+b.name+' takes '+t.length.toFixed(1)+' s')
+  for(const p of line(a,b))for(const w of walls){const v=add(p,w.o,-1),x=Math.max(0,Math.abs(dot(v,w.right))-w.w/2),y=dot(v,w.up),z=Math.max(0,Math.abs(dot(v,w.fwd))-w.d/2);near=Math.min(near,Math.hypot(x,Math.max(0,-y,y-w.h),z))}
+  let last=t.pose(0);assert(last.fade>.9&&t.pose(t.length).fade>.9);for(let i=0;i<=t.length;i+=.05){const now=t.pose(i);assert(Math.hypot(...add(now.at,last.at,-1))<9,'no jump on the line');assert(Math.abs(dot(now.up,now.look))<.02);assert(dot(now.up,last.up)>.9,'the car never flips over');last=now}
+ }
+ assert(near>6,'cars keep clear of the towers: '+near.toFixed(1))
+ for(const d of districts){const f=axes(d.site);for(const k of 'xyz')assert(Math.abs(Math.hypot(...f[k])-1)<1e-6);assert(Math.abs(dot(f.x,f.y))+Math.abs(dot(f.y,f.z))<1e-6)}
+ assert.deepEqual(hop(3,ASHORE+2),{goal:cab,to:0});assert.deepEqual(hop(0,ASHORE+2),{goal:platform,to:ASHORE+2,tube:true});assert.deepEqual(hop(ASHORE+1,4),{goal:cab,to:0,tube:true});assert.deepEqual(hop(ASHORE,ASHORE+5),{goal:cab,to:ASHORE+5,tube:true});assert.equal(hop(2,2),null)
+ // What the city does for a ship: each service leaves her better off, and none of them raises the dead.
+ const {services}=await import('./dist/services.js'),{Ship}=await import('./dist/ship.js'),s=new Ship(),p={sector:'Vesper',visited:new Set(['Vesper','Lyra','Morrow']),sky:{due:9}},said=[],opened=[],c={s,p,sound(){},menu:k=>opened.push(k),inside:{people:{muster(){}}}};s.say=x=>said.push(x)
+ s.hp.drive=30;s.parts=1;s.missiles=2;s.hab.dead=4;s.hab.civil-=4;s.frame.missing=9;s.frame.wounded=3;s.hab.food=40;s.hab.meds=20;s.cells=50
+ services.refit(c);assert(s.spotless&&s.frame.missing===9,'a refit mends steel, not people');services.recruit(c);assert(s.frame.missing===0&&s.hab.dead===0);s.frame.wounded=3;services.admit(c);assert.equal(s.frame.wounded,0)
+ services.spares(c);assert(s.missiles===24);services.provisions(c);assert(s.hab.food>60);services.medstores(c);assert.equal(s.hab.meds,100);s.parts=2;services.trade(c);assert(s.parts===3&&s.cells===30);const held=s.cells;services.publish(c);assert(s.cells>held);services.publish(c);assert(said.at(-1).includes('Nothing new'))
+ for(const k of ['transit','starchart','brief'])services[k](c);assert.deepEqual(opened,['transit','chart','missions']);for(const k of ['berths','leave','review','inspect','wellness','gaze','forecast'])services[k](c);assert(said.every(x=>x.length>8&&!x.includes('undefined')&&!x.includes('NaN')))
+ console.log('Concord transit, routes ashore and city services passed')
 }

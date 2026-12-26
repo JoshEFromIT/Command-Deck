@@ -7,25 +7,21 @@ import {seat,desk,consoleBody,bottle,walnut,pearl,alloy,ash,gloss,glowLine,light
 import {coat} from './livery.js'
 import {build,glassPane,stone,springing} from './shells.js'
 import {tree,meadow,bed,water,soil,air} from './flora.js'
-import {rooms,deckOf,footprint,rise,FIRST} from './floors.js'
+import {rooms,deckOf,footprint,rise,FIRST,ashore} from './floors.js'
 import {boards} from './boards.js'
 import {lightroom} from './lightroom.js'
+import {linen,navy,tan,rubber,brass,paintY,steel,crateM,jade,warm,glass,gravel,lathe,curve,screenOn,planter,paints} from './props.js'
+import {civicFit,civicTrims} from './civics.js'
+import {whitewash} from './whitewash.js'
 import {dress,garment} from './gallery.js'
 const {sin,cos,abs,max,min,round}=Math,q=PI/2
-const linen=cloth(0xb9c4cf,2),navy=hide(0x2c4260),tan=hide(0x8a6a4a),rubber=finish(0x171b20,.05,.8),brass=finish(0xb08a55,1,.34),paintY=finish(0xc99a2e,.35,.5),steel=finish(0x8d98a3,.95,.36),crateM=coat(molded(0xffffff,.6),0x56626f,0x9aa6b2)
-const jade=finish(0x2f4c43,.05,.35),warm=lit(0xffd9a0),glass=new T.MeshPhysicalMaterial({color:0xcfe6f2,roughness:.04,metalness:0,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide})
-const lathe=(p,m,pts,x=0,y=0,z=0,n=40)=>mesh(p,new T.LatheGeometry(pts.map(a=>new T.Vector2(...a)),n),m,x,y,z)
-const curve=(p,m,pts,r,n=32,closed=false)=>mesh(p,new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(a=>V(...a)),closed),n,r,8,closed),m)
-const screenOn=(p,m,x,y,z,w,h,yaw=0,tilt=0)=>{const g=group(p,x,y,z);g.rotation.set(tilt,yaw,0);rounded(g,gloss,0,0,0,w+.12,h+.12,.08,.035);panel(g,m,0,0,.046,w,h);return g}
-const planter=(p,x,z,w,d,h=.5)=>{rounded(p,ivory,x,h/2,z,w,h,d,.09);box(p,soil,x,h-.02,z,w-.24,.06,d-.24);box(p,glowLine,x,.05,z,w+.01,.018,d+.01)}
 // Cargo containers: corrugated sides with corner castings, in four company colours.
-const paints=[0x3c5878,0x7d3b2f,0x5b6670,0x3f6157].map(c=>finish(c,.45,.52))
 function container(p,y,m,turn=0){
  const g=group(p,0,y,0);g.rotation.y=turn;box(g,m,0,1.22,0,5.9,2.3,2.3)
  for(const s of [-1,1]){for(let i=0;i<19;i++)box(g,m,-2.7+i*.3,1.22,1.17*s,.15,2.1,.06);for(let i=0;i<7;i++)box(g,m,2.97*s,1.22,-.9+i*.3,.06,2.1,.15);for(const t of [-1,1]){box(g,rim,2.93*s,1.22,1.13*t,.16,2.44,.16);for(const y of [.06,2.38])box(g,steel,2.94*s,y,1.14*t,.2,.14,.2)}for(const y of [.06,2.38]){box(g,rim,0,y,1.14*s,5.9,.12,.14);box(g,rim,2.94*s,y,0,.14,.12,2.3)}}
  for(const z of [-.4,.4]){pipe(g,steel,[3.03,.15,z],[3.03,2.3,z],.025);box(g,steel,3.04,1.05,z,.05,.05,.3)}
 }
-const fit={
+const fit={...civicFit,
  desk(p,o,c){desk(p,0,0,0,c.pick())},
  seat(p){seat(p,0,0,0)},chair(p){furnish(p,'chair',0,0,0)},armchair(p){furnish(p,'armchair',0,0,0)},couch(p){furnish(p,'couch',0,0,0)},lowtable(p){furnish(p,'lowtable',0,0,q);furnish(p,'books',.2,0,.4,.8,.41)},side(p){furnish(p,'side',0,0,0);furnish(p,'herb',0,0,1,.9,.57)},
  plant(p,o){shadow(p,0,0,1.5*o.size,1.5*o.size,shadowMat);potted(p,0,0,o.size)},
@@ -148,8 +144,10 @@ function reactorCore(p){
  return {light:[0,6,0],update(s){const hot=s.heat>84||s.core,k=s.ejected?0:(.55+s.speedNow*.006+(s.pulseNow||0))*(1+.07*sin(s.t*6)*sin(s.t*2.3));m.uniforms.t.value=s.t;m.uniforms.glow.value=k*1.5;m.uniforms.c.value.set(s.core?0xff4a28:hot?0xffa04a:0x4fb4ff);core.color.set(s.core?0xffc2a8:0xd8f2ff).multiplyScalar(k*1.6);inner.visible=!s.ejected;light.material.opacity=.3*k;light.material.color.set(s.core?0xff5a30:0x4fa8ff);coils.forEach((g,i)=>g.rotation.y+=(i%2?-1:1)*.0009*(2+s.speedNow*.08))}}
 }
 // Fittings that belong to a room as a whole rather than to a spot on its floor.
-const trims={
+const trims={...civicTrims,
  operations(p,r,c){for(const [x,w,b] of [[0,9.6,'hull'],[-8.6,5.6,'status'],[8.6,5.6,'reactor']]){const h=w*(b==='hull'?520/1024:b==='status'?540/1024:420/860)*(b==='hull'?.92:1);screenOn(p,c.boards[b].material,x,4.35,3.42+abs(x)*.02,w,h,-Math.sign(x)*.16)}for(let i=0;i<5;i++){const w=22-i*1.1;void w}for(const r of [3.4,4.6]){ring(p,rim,0,6.55+(r-3.4)*.35,14.5,r,.12);ring(p,lightStrip,0,6.44+(r-3.4)*.35,14.5,r,.05)}},
+ // The harbour's shops stand under its gallery.
+ concourse(p,r,c){[['CHANDLER',6],['TEA & SPICE',7],['BOOKS & MAPS',1],['MUSIC',4],['CERAMICS',5]].forEach((shop,i)=>{const g=group(p,13,0,-9.3+i*7.4);g.rotation.y=-q;shopfront(g,7.4,...shop)});civicTrims.concourse(p,r,c)},
  promenade(p,r,c){
   const shops=[['BAKERY',0],['BOOKS & MAPS',1],['GARDEN',2],['TAILOR',3],['MUSIC',4],['CERAMICS',5],['REPAIRS',6],['TEA & SPICE',7]]
   const front=(x,z,w,s,[name,k])=>{const g=group(p,x,0,z);g.rotation.y=s*q;shopfront(g,w,name,k)}
@@ -183,7 +181,7 @@ const trims={
  theatre(p,r,c){for(const s of [-1,1])for(let i=0;i<5;i++){const z=-7.4-i*2.8;rounded(p,walnut,s*9.7,3.2,z,.16,5.6,1.9,.05);for(let k=0;k<5;k++)box(p,walnut,s*9.58,3.2,z-.72+k*.36,.12,5.4,.1);box(p,warm,s*9.6,.5,z,.04,.02,1.7)}},
  gym(p,r,c){for(let i=0;i<4;i++)rounded(p,mirrorM,-3.0,1.9,31.5+i*1.55,.03,2.6,1.5,.01)}
 }
-const shopLight=lit(0xffc98a,{transparent:true,opacity:.2,depthWrite:false,blending:T.AdditiveBlending}),gravel=finish(0xb9b2a2,0,.98),stripe=lit(0x9b7a2a),banner=cloth(0x37608f,1)
+const shopLight=lit(0xffc98a,{transparent:true,opacity:.2,depthWrite:false,blending:T.AdditiveBlending}),stripe=lit(0x9b7a2a),banner=cloth(0x37608f,1)
 function shopfront(g,w,name,k){
  const goods=[tan,...spines.slice(0,3),jade,garments[4],paints[1],liquids[1]]
  box(g,stone,0,.16,.02,w,.32,.3);for(const s of [-1,1]){rounded(g,ivory,s*(w/2-.16),1.86,.05,.34,3.7,.5,.08);box(g,glowLine,s*(w/2-.38),1.86,.31,.014,3.3,.01)}
@@ -213,6 +211,7 @@ export function outfit(deck,level,{gate,screens}){
  const c={screens,boards:list,keep,live,pick:()=>screens[used[n++%4]],water:w=>waters.push(w)}
  plan.fit.forEach(([kind,x,z,yaw=0,o={}],i)=>{const g=group(goods,x,rise(x,z,deck),z);g.rotation.y=yaw;const before=footprint([kind,x,z,yaw,o]);if(before&&!/tree|plant|pond|water|fountain|stage|stack|cafe|bed|biobed|loader|optable/.test(kind)){const f=footprint([kind,x,z,0,o]);if(f[0]<5&&f[1]<5)shadow(g,0,0,f[0]*1.35,f[1]*1.5,shadowMat)}fit[kind](g,{...o,i},c)})
  for(const r of rooms)if(r.deck===deck)trims[r.use]?.(goods,r,c)
+ if(ashore(deck))whitewash(level)
  bake(p);bake(goods);level.updateMatrixWorld(true);waters.forEach(w=>w.place())
  let last=-1
  return {boards:list,update(s,at,dt){

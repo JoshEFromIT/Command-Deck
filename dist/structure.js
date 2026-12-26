@@ -68,6 +68,9 @@ export class Structure{
    this.wounds=[];this.events=[];this.shed={};this.spent=false;this.failing={};this.dying=0;this.pulse=0;this.missing=0;this.wounded=0;this.away=0;this.ferry=0;this.chains=[];this.care=0;this.t=0
    this.aboard=Object.fromEntries(Object.entries(sections).map(([k,v])=>[k,v.crew]))
  }
+ // The yard makes the hull whole; it cannot bring anybody back. Personnel can only send new people.
+ rebuild(){const {aboard,missing,wounded}=this;this.restore();Object.assign(this,{aboard,missing,wounded})}
+ enlist(){const n=this.missing;this.missing=0;this.aboard=Object.fromEntries(Object.entries(sections).map(([k,v])=>[k,v.crew]));return n}
  emit(kind,wound,more){this.events.push({id:++this.sequence,t:this.t,kind,wound,section:wound?.section,...more});if(this.events.length>24)this.events.shift()}
  // `force` runs from 0 (a graze) to 100 (a heavy torpedo).
  // `level` overrides the ship's own damage level; a blast that is part of a chain starts no other.

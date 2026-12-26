@@ -2,6 +2,7 @@
 // points on the lines between them, and everything that stands on the deck has a footprint.
 // Collision, the map, the lift, the walls, the lighting and the crew all read this one table,
 // so adding a room is one more row. Nothing here needs a renderer, which keeps it testable.
+import {districts,feet} from './districts.js'
 const {PI,abs,min,max,hypot,sin,cos}=Math,q=PI/2
 export const FIRST=6,BASE=20            // first deck and first room number described here
 
@@ -9,7 +10,7 @@ export const FIRST=6,BASE=20            // first deck and first room number desc
 // s starboard, r roof. `part` is the section of the hull a hit must strike to be felt here.
 const passage=(name,fore,more)=>({name,x:[-2.75,2.75],z:[fore,39],lamp:.45,passage:true,...more})
 const cabins=[29,19,9,-1].flatMap((z,i)=>[-1,1].map(s=>({name:'Cabin 10-'+String(i*2+(s<0?1:2)).padStart(2,'0'),use:'cabin',style:(i*2+(s>0?1:0)*3)%4,x:s<0?[-12.5,-2.75]:[2.75,12.5],z:[z,z+10],view:s<0?'p':'s',tone:0xffe6cc,lamp:.6,part:s<0?'port':'starboard'})))
-export const plan=[
+const ship=[
  {name:'Operations',tone:'cool',rooms:[
   passage('Operations corridor',29,{part:'bridge'}),
   {name:'Operations centre',use:'operations',x:[-12,12],z:[3,29],h:7.4,tone:0xcfe2ff,lamp:.62,part:'bridge',enter:[0,26,0]},
@@ -24,7 +25,7 @@ export const plan=[
   ['boardtable',-8.6,34,q],...[-11.4,-9.5,-7.6,-5.7].flatMap(x=>[['chair',x,32.35,PI],['chair',x,35.65,0]]),['plant',-13,37.9,0,{size:1.4}],['plant',-13,30.1,0,{size:1.4}]],
  points:[['status',0,1.3,14.5,'Ship status',5.2],['hullview',0,3.2,4,'Hull and crew board',5],['compartments',-10.4,1.8,11,'Compartment control',3.2],['compartments',10.4,1.8,11,'Compartment control',3.2],['systems',-10.4,1.8,21,'Damage control',3],['nav',10.4,1.8,21,'Flight control',3],['log',8.6,1.6,34,'Ship’s log',4.2],['log',-8.6,1.1,34,'Read the log',4]]},
 
- {name:'Promenade',tone:'warm',civil:true,rooms:[
+ {name:'Promenade',tone:'warm',civil:true,arcade:true,rooms:[
   passage('Promenade lobby',33,{part:'starboard'}),
   {name:'Promenade',use:'promenade',x:[-15,15],z:[-5,33],h:13.5,view:'r',tone:0xffecd2,lamp:.62,part:'starboard',enter:[0,30.6,0]},
   {name:'Theatre',use:'theatre',x:[-10,10],z:[-21,-5],h:7.6,tone:0xffd9b8,lamp:.35,part:'bow',enter:[0,-6.6,0]},
@@ -113,20 +114,24 @@ export const plan=[
   ['tower-small',-6.4,31.4,0],['tower-small',-6.4,36.6,0],['tower-small',-10.8,31.4,0],['tower-small',-10.8,36.6,0]],
  points:[['corestate',0,1.7,21.6,'Reactor status',3.6],['reactor',-5.6,1.6,20.4,'Service engines',3],['core',5.6,1.6,20.4,'Eject reactor',3.2],['cool',-8.6,1.7,34,'Boost coolant',4],['flush',10.6,1.6,31.4,'Purge heat',3.2],['systems',10.6,1.6,36.6,'Ship systems',3.2]]}
 ]
+// The ship's own larger decks first, then the districts of Concord, which work the same way.
+export const plan=[...ship,...districts]
+export const ASHORE=FIRST+ship.length      // the first level that is not on the ship
+export const ashore=deck=>deck>=ASHORE
 
 // Footprint of everything that stands on a deck: width and depth in metres before it is turned.
 const foot={desk:[2.4,1.2],seat:null,chair:null,plant:([,,,,o])=>[.75*o.size,.75*o.size],tree:([,,,,o])=>o.ground?[.9,.9]:[2.6,2.6],holotable:[5.6,5.6],corecolumn:[2.8,2.8],rack:[1.6,.9],boardtable:[2.2,7],
  fountain:[6.4,6.4],bench:[2.2,.6],kiosk:[2.6,1.7],pillarsign:[.8,.8],cafe:[1.9,1.9],bar:([,,,,o])=>[o.long,1.1],stalls:[6.6,1],stage:[15,3.8],shelves:([,,,,o])=>[o.n*1.25,.7],armchair:[1,1],lowtable:[1.2,.8],rail:[2,.7],counter:[2.6,.9],mirror:[1,.5],mannequin:[.6,.6],
  pond:[8.6,8],pavilion:null,teatable:[1.5,1.5],growrack:[2.4,.9],'bench-lab':[3.4,1.3],bed:[1.5,2.6],nightstand:[.6,.6],wardrobe:[1.9,.8],side:[.6,.6],workdesk:[1.9,.8],couch:[1.9,1],
  biobed:[1.3,2.7],island:[3.6,1.6],cabinetry:[3.2,.8],optable:[1.3,2.7],column:[1.4,1.4],containment:[3,3],tank:[2.8,1.7],treadmill:[1.1,2.2],weights:[3,.8],pressbench:[1.4,1.7],mat:null,ringframe:null,lockers:[3,.7],lightpost:[.6,.6],
- water:[11.4,22.4],lounger:[.9,2.1],towels:[2.2,.7],stack:[6.2,2.6],loader:[2.2,3.6],pallet:[1.4,1.4],cargodesk:[2.4,1.2],'tank-large':[3,3],crates:[1.8,1.2],workbench:[4,1],toolchest:[1.6,.8],press:[1.7,1.5],core:[7,7],tower:[3,3],'tower-small':[2.4,2.4]}
+ water:[11.4,22.4],lounger:[.9,2.1],towels:[2.2,.7],stack:[6.2,2.6],loader:[2.2,3.6],pallet:[1.4,1.4],cargodesk:[2.4,1.2],'tank-large':[3,3],crates:[1.8,1.2],workbench:[4,1],toolchest:[1.6,.8],press:[1.7,1.5],core:[7,7],tower:[3,3],'tower-small':[2.4,2.4],...feet}
 export function footprint(item){
  const f=foot[item[0]],[w,d]=(typeof f==='function'?f([...item.slice(0,4),item[4]||{}]):f)||[0,0];if(!w)return null
  if(w===d)return [w,d]
  const c=abs(cos(item[3])),s=abs(sin(item[3]));return [w*c+d*s,w*s+d*c]
 }
 
-export const names=plan.map(d=>d.name)
+export const names=ship.map(d=>d.name)
 // Every room of the new decks in order, numbered from BASE.
 export const rooms=plan.flatMap((d,i)=>d.rooms.map(r=>({h:4.44,view:'',tone:0xeef5ff,...r,deck:FIRST+i})))
 rooms.forEach((r,i)=>r.id=BASE+i)

@@ -3,6 +3,7 @@
 // It is loaded the first time a voyage comes near the station.
 import {T,V,PI,tau,finish,rng,lit} from './art.js'
 import {R,hoop,gate,core,discs,hoops,pier,berth,frameOf,add,unit,gardens,built,sunward} from './concord.js'
+import {hall} from './districts.js'
 import {city,civic,canopy,curtain,tube,lamps} from './facade.js'
 import {skyline} from './skyline.js'
 import {hardpoints} from './hullform.js'
@@ -52,6 +53,7 @@ const kits=()=>({
  avenue:civic(new T.MeshStandardMaterial({color:0xffffff}),'avenue'),amber:lit(0xffb35c),blue:lit(0x7cc9ff,{side:T.DoubleSide}),white:lit(0xeaf5ff),red:lit(0xff4a3a),
  leaf:civic(new T.MeshStandardMaterial({color:0xffffff,roughness:1}),'street')
 })
+const hallGlass=new T.MeshStandardMaterial({color:0x2c4762,metalness:.35,roughness:.14,emissive:0xb9d8f5,emissiveIntensity:.42})
 // The ships that share the harbour: a liner with a ring of cabins, and a bulk carrier.
 function liner(k){
  const f=about([0,0,1]),body=turned(f,[[.01,-30],[1.6,-28],[3.4,-22],[4.2,-12],[4.2,12],[3.4,18],[2.6,20],[2.6,24],[.01,24]],40)
@@ -127,6 +129,18 @@ export function metropolis(scene,{lite=false}={}){
  // The berth: two arms that close on the hull, floodlights and the boarding bridge.
  const [dx,dy,dz]=hardpoints.dock,face=pier.x-pier.half,port=berth[0]+dx,arms=[-14.5,8.5].map(z=>{const g=new T.Group();quay.add(g);g.position.set(face,berth[1],berth[2]+z);put(merge([beam([0,3.6,0],[-7,5.8,0],1.5,1.5,[0,0,1]),beam([-6.6,5.9,0],[-10.4,2.6,0],1.3,1.3,[0,0,1])]),k.pearl,g);put(beam([-10.7,2.9,-1.5],[-10.7,2.9,1.5],1.2,1),k.dark,g);put(beam([-.4,3.6,-1.5],[-.4,3.6,1.5],2,2.4),k.frame,g);put(beam([-10.7,2.36,-1.3],[-10.7,2.36,1.3],.7,.1),k.amber,g);return g})
  const bridge=new T.Group();quay.add(bridge);bridge.position.set(face,berth[1]+dy,berth[2]+dz);put(beam([0,0,0],[-1,0,0],2.1,2.1,[0,1,0]),k.dock,bridge);put(beam([-.94,0,0],[-1,0,0],2.5,2.5,[0,1,0]),k.dark,bridge);fix(turned(about([-1,0,0],[face,berth[1]+dy,berth[2]+dz]),[[1.9,-1],[1.9,.6],[1.5,.6],[1.5,-1]],36),k.pearl)
+ // The harbour concourse on the pier: a glazed vault, lit from within. It stands on its own
+ // because from inside it only the city beyond is drawn.
+ const house=new T.Group(),houseHeap=new Map();root.add(house);bin=houseHeap;{
+   const [hx,hy,hz]=hall.at,half=3.74,low=1.86,crown=.98,z0=hz-3.86,z1=hz+3.86,on=a=>[hx-half*cos(a),hy+low+crown*sin(a)],bays=8
+   fix(beam([hx,hy-.2,z0-.3],[hx,hy-.2,z1+2.1],half*2+.5,.42),k.dock);fix(beam([hx,hy+.5,z1],[hx,hy+.5,z1+1.9],5.2,1.1),k.side)
+   const skin=[];for(let i=0;i<14;i++){const [x0,y0]=on(PI*i/14),[x1,y1]=on(PI*(i+1)/14),m=[(x0+x1)/2,(y0+y1)/2];skin.push(beam([...m,z0],[...m,z1],hypot(x1-x0,y1-y0),.05,unit([y0-y1,x1-x0,0])))}
+   for(const s of [-1,1])skin.push(beam([hx+s*half,hy+low/2,z0],[hx+s*half,hy+low/2,z1],.05,low))
+   for(const z of [z0,z1])for(let i=0;i<8;i++){const x=hx-half+half*2*(i+.5)/8,t=low+crown*sqrt(max(0,1-((x-hx)/half)**2));skin.push(beam([x,hy+t/2,z-.02],[x,hy+t/2,z+.02],half/4*.93,t))}
+   fix(merge(skin),hallGlass)
+   for(let j=0;j<=bays;j++){const z=z0+(z1-z0)*j/bays,rib=[];for(let i=0;i<16;i++){const [x0,y0]=on(PI*i/16),[x1,y1]=on(PI*(i+1)/16);rib.push(beam([x0,y0,z],[x1,y1,z],.16,.16,[0,0,1]))}for(const s of [-1,1])rib.push(beam([hx+s*half,hy,z],[hx+s*half,hy+low,z],.16,.16,[0,0,1]));fix(merge(rib),k.pearl)}
+   for(const s of [-1,1])for(let j=0;j<9;j++)lamp([hx+s*(half+.25),hy+.1,z0+(z1-z0)*j/8],0x9fd4ff,.4)
+ }
  bin=heap
  for(const z of [-22,-14.5,-6,2,8.5,16])for(const y of [3.4,-3.6]){lamp([face-.5,berth[1]+y,berth[2]+z],0xffffff,1.2)}
  // Other people's ships.
@@ -167,6 +181,7 @@ export function metropolis(scene,{lite=false}={}){
  const towers=skyline(root);if(lite)towers.thin(.55)
  for(const [m,list] of heap)put(merge(list),m)
  for(const [m,list] of pierHeap)put(merge(list),m,quay)
+ for(const [m,list] of houseHeap)put(merge(list),m,house)
  // Aircraft and tugs: lights on long loops, each a point that never quite vanishes.
  const flights=Array.from({length:lite?90:240},(_,i)=>{const n=V().randomDirection(),q=frameOf(n.toArray()),rad=90+r()*330,k=i%6===0?640+r()*110:rad;return {q,rad:k,h:(r()-.5)*(k>500?120:sqrt(max(0,410**2-k*k))),v:(i%2?1:-1)*(5+r()*11)/k*2,a:r()*tau,warm:r()<.5}}),fp=new Float32Array(flights.length*3)
  const lights=lamps(lampList),swarm=lamps(flights.map(f=>[0,0,0,f.warm?0xffe0b0:0xa8dcff,1.1]));root.add(lights,swarm);swarm.geometry.setAttribute('position',new T.BufferAttribute(fp,3))
@@ -177,7 +192,7 @@ export function metropolis(scene,{lite=false}={}){
  const field=put(new T.CircleGeometry(gate.bore,72),curtain());field.position.z=gate.z;field.renderOrder=5;const rear=put(new T.CircleGeometry(gate.bore,72),field.material);rear.position.z=-gate.z;rear.renderOrder=5
  let ripple=99
  const inverse=new T.Matrix4(),eye=V(),Q=V(),W=V(),turn=new T.Quaternion()
- return {root,quay,towers,sun:V(...sunward),
+ return {root,quay,hall:house,towers,sun:V(...sunward),
   // `d` is the docking computer's state, or null in open space. `scale` is how large the city is drawn.
   update(s,camera,d,{alert=0,tall=720}={}){
    if(!root.visible)return

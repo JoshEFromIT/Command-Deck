@@ -11,7 +11,8 @@ import {volume,opening,facing} from './rooms.js'
 import {damageArt} from './faults.js'
 import {theatre} from './stage.js'
 import {trouble,following,reachable,vantage,alarm} from './trouble.js'
-import {plan,endpoint,route,approachAngle,floorMap} from './passage.js'
+import {plan,endpoint,route,approachAngle,platform} from './passage.js'
+import {deckMap} from './deckmap.js'
 import {skyState,orbitHeight,motionState,viewDynamics,flySpace,smooth5,ease,zoomed,zoomBy} from './motion.js'
 import {startApproach,advance,atmosphericFX,meetAir,leaveAir,rise,clearance} from './approach.js'
 import {fly,toggle,toll,settled,sea,orbital} from './aero.js'
@@ -25,14 +26,18 @@ import {cityState,closeCity,setSail,passage,breakOff,harbour,distance} from './h
 import {stars,charted,nextHop,linked,planetOf,home as homeSystem,weather,weatherState} from './stars.js'
 import {amenities} from './amenities.js'
 import {T,PI,V} from './art.js'
-import {Ship,clamp,room,entries,sites,systems,decks,places,limit,number} from './ship.js'
+import {Ship,clamp,room,entries,sites,systems,decks,levels,where,places,limit} from './ship.js'
 import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
 import {interior} from './interior.js'
 import {spotOn,strikes,severities} from './structure.js'
 import {battleSpool} from './battle.js'
 import {displays,floorAt} from './displays.js'
-import {rise as terrace,FIRST} from './floors.js'
+import {rise as terrace,FIRST,ASHORE,ashore} from './floors.js'
+import {districts,axes} from './districts.js'
+import {trip as transitTrip,harbourStop} from './transit.js'
+import {carriage,eye as seatInCar} from './carriage.js'
+import {berth as berthAt} from './concord.js'
 import {duties} from './duties.js'
 import {shipAudio,alarms} from './sound.js'
 import {controls} from './controls.js'
@@ -45,7 +50,7 @@ const p={map:true,page:'flight',stand:null,officer:0,ambience:true,alarms:true,o
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
 p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
 if(p.harbour!=='Haven')p.harbour='Concord'
 p.nav.city=cityState();p.sail=null;p.dest='Lyra';p.course=null;p.sky=weatherState();p.visited=new Set([homeSystem])
 try{for(const k of JSON.parse(checkpoint?.getItem('meridian.charts')||'[]'))if(k in stars)p.visited.add(k)}catch{}
@@ -71,7 +76,7 @@ scene.environment=rigs.space
 if(document.fonts)await Promise.all(['22px Michroma','500 22px "Inter Tight"','600 22px "Inter Tight"'].map(f=>document.fonts.load(f))).catch(()=>{})
 const space=universe(scene),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull),warp=warpEffect(scene)
 installGlass(station)
-const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),city=cityView(scene),map=floorMap($('map'))
+const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),city=cityView(scene),map=deckMap($('map'))
 const rescue=rescuePod(scene,inside)
 const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space)
 let vapor
@@ -125,9 +130,33 @@ function stepOut(dt){
 }
 function inLift(){return p.walk&&!p.ground&&!p.out&&p.z>=39.65&&!p.lift&&room(p.x,p.z,p.deck)===9}
 function changeDeck(to){
- if(!inLift()||to<0||to>=decks.length||p.deck===to)return
+ if(!inLift()||to<0||p.deck===to)return
+ if(ashore(p.deck)){embark(to);return}
+ if(to>=decks.length)return
  stopPath();p.lift={from:p.deck,to,time:0,x:p.x,z:p.z,yaw:Math.atan2(Math.sin(p.look),Math.cos(p.look)),pitch:p.tilt}
  input.reset();sound('lift')
+}
+// By transit car through the city, or at once by the transfer pad. `then` is where to walk on to.
+const stopOf=deck=>ashore(deck)?districts[deck-ASHORE]:harbourStop
+function embark(to,then=null){
+ stopPath();stand();const beam=p.transfer==='Transfer pad',from=stopOf(p.deck),goal=stopOf(to),way=beam?null:transitTrip(from,goal)
+ p.lift={tube:true,beam,from:p.deck,to,time:0,way,before:beam?1.25:.5,after:beam?1.25:.6,span:way?.length||0,origin:from.name,goal:goal.name,continueTo:then,look:p.look,at:[p.x,p.levelY,p.z],fade:0}
+ inside.fetch();input.reset();sound(beam?'transfer':'transit')
+}
+// Everything about the trip on one clock: fade out, ride, set down, fade in.
+function carried(dt){
+ const r=p.lift;r.time+=dt;const t=r.time-r.before
+ if(t>=0&&!r.landed){
+   r.landed=true;p.deck=r.to;p.levelY=-6*r.to;p.tilt=0;[p.x,p.z]=ashore(r.to)?[0,41.5]:platform;p.look=0;r.at=[p.x,p.levelY,p.z];r.arrive=ashore(r.to)?0:-PI/2
+   if(r.beam)p.look=r.arrive;inside.prepare(r.to)
+ }
+ r.car=!r.beam&&t>=0&&t<r.span;r.run=clamp((t-.45)/Math.max(.1,r.span-.9),0,1);r.left=r.span-t;r.pose=r.car?r.way.pose(t):null
+ if(!r.beam&&r.landed&&t>=r.span&&!r.out){r.out=true;p.look=r.arrive;p.tilt=0;sound('door')}
+ r.fade=t<0?smooth(r.time/r.before):r.car?r.pose.fade:1-smooth((t-r.span)/r.after)
+ if(t>=r.span+r.after){
+   p.lift=null;s.say(ashore(p.deck)?levels[p.deck]+' · '+districts[p.deck-ASHORE].note:'Arrivals hall · Berth 07',3)
+   if(r.continueTo)beginWalk(r.continueTo)
+ }
 }
 function setThrust(next){
  if(p.walk||p.docked||p.trip||p.menu||next===p.motion.target)return
@@ -199,7 +228,7 @@ function depart(type){
  else travel(type)
 }
 function travel(type){
- const reason=blocked(type)
+ const reason=p.walk&&!p.out&&ashore(p.deck)?'Return to Meridian first · Take the transit':blocked(type)
  if(reason){s.say(reason);return}
  p.nav.charging=false;p.nav.clear=null
  if(entryTrip(type))openLand()
@@ -386,7 +415,7 @@ function act(k){
    if(k.startsWith('deckorder-')){s.command(p.ward,k.slice(10));return}
    if(k.startsWith('jettison-')){s.jettison(k.slice(9));return}
    if(k.startsWith('room-first-')){const d=+k.slice(11);menu('');goRoom(entries.findIndex(e=>e[3]===d),p.ground);return}
-   if(['compartments','log','chart'].includes(k)){if(k==='compartments')p.ward=p.walk?p.deck:p.ward??0;menu(k);return}
+   if(['compartments','log','chart'].includes(k)){if(k==='compartments')p.ward=p.walk&&!ashore(p.deck)?p.deck:p.ward??0;menu(k);return}
    if(k==='structure'){menu('structure');return}
    if(k.startsWith('dest-')){const to=k.slice(5);if(to in stars){to===p.sector?(p.course=null):plotCourse(to);sound('tick')}drawMenu(s,p,true);return}
    if(k==='engage'){menu('');if(p.walk){s.say('Return to the helm on deck 01');return}hyperdrive(true);return}
@@ -395,8 +424,12 @@ function act(k){
    if(k.startsWith('battle-')){menu('');s.engage(k.slice(7));if(p.out||!p.walk)p.page='tactical';return}
    if(k.startsWith('attack-')){menu('');if(p.walk&&k==='attack-duel'){s.say('Return to the helm for the duel');return}startAttack(k.slice(7));return}
    if(k.startsWith('room-')){menu('');goRoom(+k.slice(5),p.ground);return}
+   if(k==='carry'){p.transfer=p.transfer==='Transfer pad'?'Transit car':'Transfer pad';try{checkpoint?.setItem('meridian.transfer',p.transfer)}catch{};drawMenu(s,p,true);return}
+   if(k.startsWith('stop-')){visitStop(+k.slice(5));return}
+   if(k==='transit'){menu('transit');return}
    if(k.startsWith('lift-')){
      let to=+k.slice(5);menu('');stopPath()
+     if(ashore(p.deck)){visitStop(to);return}
      if(to===p.deck){p.look=0;return}
      p.lift={from:p.deck,to,time:0};p.x=0;p.z=41.5;p.look=0;p.tilt=0;sound('lift');return
    }
@@ -418,7 +451,9 @@ function act(k){
    if(k==='skip'||k==='accept')advanceTrip(p.trip.duration)
    return
  }
+ if(p.lift?.tube&&['skip','accept','interact'].includes(k)){hasten();return}
  if(p.lift||p.stand)return
+ if(k==='transit'){menu('transit');return}
  if(k.startsWith('floor-')){changeDeck(+k.slice(6));return}
  if(k==='ascend'||k==='descendDeck'){changeDeck(p.deck+(k==='ascend'?-1:1));return}
  if(k==='diag'){p.diag=!p.diag;return}
@@ -440,7 +475,7 @@ function act(k){
 p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
  if(k==='cancel'){stopPath();return}
  if(k==='interact'||(k==='lock'&&p.walk)){
-   if(inLift()){changeDeck((p.deck+1)%decks.length);return}
+   if(inLift()){if(ashore(p.deck))menu('transit');else changeDeck((p.deck+1)%decks.length);return}
    if(p.route){stopPath();return}
    if(p.near||p.seat)use();else if(!p.ground)s.say('Move closer to a console or seat')
    return
@@ -485,7 +520,7 @@ p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
    if(p.walk&&p.out){flip(false);return}
    if(p.ground){board();return}
    if(!p.walk){if(k==='back')leaveChair();else if(p.missions.active)p.missions.act(p,s,depart,menu);else menu('nav');return}
-   if(inLift()){changeDeck((p.deck+1)%decks.length);return}
+   if(inLift()){if(ashore(p.deck))menu('transit');else changeDeck((p.deck+1)%decks.length);return}
    if(p.near){use();return}
    s.say('Move closer to a station or the bridge chair',1.7);return
  }
@@ -531,7 +566,7 @@ function zoom(factor){
  idle=0;if(p.watch)leaveDamage();zoomBy(p,factor)
 }
 function look(dx,dy){
- if(!(dx||dy)||p.menu||p.lift||p.stand||p.trip?.type==='jump')return
+ if(!(dx||dy)||p.menu||p.lift&&!p.lift.car||p.stand||p.trip?.type==='jump')return
  p.gaze=null;if(p.watch)leaveDamage()
  idle=0
  if(p.out){p.orbit-=dx*p.sens;p.elev=clamp(p.elev+dy*p.sens,p.landed?.045:p.airborne?-.08:-1.3,1.37)}
@@ -568,8 +603,9 @@ function reach(){
  let {lift,dest}=p.route
  p.route=null
  if(lift){
+   if(lift.tube){embark(lift.to,dest);return}
    p.x=0;p.z=41.5;p.look=0;p.tilt=0
-   p.lift={from:p.deck,to:dest.point[3],time:0,continueTo:dest};sound('lift')
+   p.lift={from:p.deck,to:lift.to,time:0,continueTo:dest};sound('lift')
    return
  }
  if(dest.name==='Lift'){p.look=PI;return}
@@ -629,15 +665,17 @@ function use(o=p.near){
    default:duties[action]?.({s,p,o,menu,sound,act,inside})
  }
 }
+const carriages=carriage(scene)
 const ray=new T.Raycaster()
 function pointAt(x,y){
+ if(p.lift?.car){hasten();return}
  if(p.aim&&p.out&&!p.menu&&!p.trip){strikeHull(x,y);return}
  if(p.ground||p.out||p.lift||p.menu||p.trip||p.stand)return
  ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam)
  if(inLift()){
    const tap=ray.intersectObjects(inside.buttons.filter(b=>b.userData.action==='lift'),false)[0]
    if(tap&&tap.distance<5.5){
-     const to=floorAt(tap.uv);if(to>=0)changeDeck(to)
+     const to=floorAt(tap.uv,p);if(to>=0)changeDeck(to)
      return
    }
  }
@@ -709,12 +747,13 @@ function walk(dt,x,y){
    p.stride+=moving*(p.ground?6:3.35)
    p.bob+=((moving>.001?1:0)-p.bob)*(1-Math.exp(-step*10))
  }
- if(!p.ground&&!p.route&&!p.lift&&!p.menu&&prev<39.65&&inLift()){s.say('Touch the lift display to choose a deck',2.4)}
+ if(!p.ground&&!p.route&&!p.lift&&!p.menu&&prev<39.65&&inLift()){s.say(ashore(p.deck)?'Touch the display to choose a stop':'Touch the lift display to choose a deck',2.4)}
 }
 
 
 function ride(dt){
  const ride=p.lift
+ if(ride.tube){carried(dt);return}
  ride.time+=dt
  const length=1.53+Math.abs(ride.to-ride.from)*.32
  const u=clamp((ride.time-.53)/length,0,1)
@@ -724,7 +763,17 @@ function ride(dt){
  p.x=(ride.x||0)*(1-f);p.z=41.5+((ride.z??41.5)-41.5)*(1-f)
  if(u>.5)p.deck=ride.to
  ride.seal=smooth((ride.time-.03)/.44)*(1-smooth((ride.time-length-.55)/.47))
- if(ride.time>length+1.03){p.lift=null;p.levelY=-p.deck*6;sound('ok');s.say('Deck '+number(p.deck)+' · '+decks[p.deck],1.8);if(ride.continueTo)beginWalk(ride.continueTo)}
+ if(ride.time>length+1.03){p.lift=null;p.levelY=-p.deck*6;sound('ok');s.say(where(p.deck),1.8);if(ride.continueTo)beginWalk(ride.continueTo)}
+}
+// Cut a ride short: the car is already pulling in.
+function hasten(){const r=p.lift;if(r?.car)r.time=Math.max(r.time,r.before+r.span-1)}
+// Go to a stop from wherever you are; the walk to the platform is part of the journey.
+function visitStop(to){
+ menu('');if(to===p.deck)return
+ if(!p.docked||!harbour(p)){s.say('Dock at Concord first');return}
+ const dest={point:ashore(to)?[0,37.2,0,to]:[22,33,-PI/2,to],name:''}
+ if(p.instant){visit(ashore(to)?entries.findIndex(e=>e[3]===to):12);return}
+ beginWalk(dest)
 }
 function lighting(exterior){
  const mode=exterior?'exterior':'interior'
@@ -803,6 +852,9 @@ function pin(point,beacon=$('beacon')){
  beacon.style.setProperty('--turn',Math.atan2(-y*innerHeight,x*innerWidth)+'rad')
  return inside
 }
+// A place in the city to look from: which way its ground lies, and the turn that levels it.
+const basis=new T.Matrix4(),vec=a=>V(...a)
+function seen(site,eye){const a=axes(site),q=new T.Quaternion().setFromRotationMatrix(basis.makeBasis(vec(a.x),vec(a.y),vec(a.z)));return {at:site.at,q,back:q.clone().invert(),eye}}
 // What the captain's own body does in a disaster: shaken, thrown to the deck, or adrift.
 function stagger(dt){
  const {trembling:q=0,loft=0,fall}=p,t=s.t,shake=q*q*(p.walk?1:.55)
@@ -858,10 +910,12 @@ function draw(dt){
  if(land){land.sky.visible=!diving;land.spray.snow.visible=diving}
  scene.fog=planet&&density>.001?fog:null
  scene.background=planet?fog.color:deepSpace
- space.sky.visible=density<.999;space.update(s,dt);cinema.update(s,p,dt,wave,density,p.nav)
+ // Ashore, or in a transit car, everything outside turns to the ground you stand on.
+ const car=p.lift?.car?p.lift.pose:null,view=car?seen(car,seatInCar):p.walk&&!outside&&ashore(p.deck)?seen(districts[p.deck-ASHORE].site,[0,deckY,10]):null
+ space.sky.visible=density<.999;space.update(s,dt);if(view)space.sky.quaternion.premultiply(view.back);cinema.update(s,p,dt,wave,density,p.nav)
  space.sky.position.y=planet&&outside?air.h:0
  ship.hull.visible=outside
- ship.hull.position.y=orbitalY
+ ship.hull.position.set(0,orbitalY,0)
  ship.hull.rotation.set(m.pitch+s.heel.x*.5,m.bank*.19,m.bank+s.heel.z,'YXZ')
  if(!planet&&!moored)ship.hull.position.y+=.074*Math.sin(s.t*.73)+.27*wave
  ship.stance(planet?air.gear:0,air.squat)
@@ -872,8 +926,8 @@ function draw(dt){
  ship.update(s,dt,renderer.domElement.height)
  s.port=harbour(p)?'Concord':'Haven';s.home=p.harbour
  haven.update(s,p)
- const wide=city.near>0||city.shown,scale=wide?(ext?2.2:6.5):1;space.sky.scale.setScalar(scale);cam.near=city.near>.02&&ext?.35:.035;cam.far=3400*scale
- inside.root.visible=!outside
+ const wide=city.near>0||city.shown,scale=wide?(ext?2.2:6.5):1;space.sky.scale.setScalar(scale);cam.near=city.near>.02&&ext?.35:view?.09:.035;cam.far=3400*scale
+ inside.root.visible=!outside&&!car;carriages.update(s,p.lift)
  if(!outside)station.update(s,p)
  scars.update(s,p);drama.update(s,p,dt);exposure(dt)
  if(!outside){inside.update(s,p,Math.min(.26,dt));facilities.update(s,p)}
@@ -913,6 +967,8 @@ function draw(dt){
    }
    if(p.sail)city.clear(cam,p)
    cam.rotateZ(jitter-m.bank*.19)
+ }else if(car){
+   const lean=.02*Math.sin(s.t*.7);cam.fov=(cam.aspect<1?80:64)*clamp(m.zoom,.38,1.12);cam.position.set(seatInCar[0],seatInCar[1]+.012*Math.sin(s.t*7.3),seatInCar[2]);cam.rotation.set(p.tilt-.03,p.look,lean,'YXZ')
  }else{
    cam.fov=(p.walk?(cam.aspect<1?84:69):(cam.aspect<1?61:49))*clamp(m.zoom,.38,1.12)+wave*12
    cam.position.set(p.x+.08*lurch,p.ground?footing(p.x,p.z)+p.air.h+.39:deckY+p.rise+cameraY+.078*recoil*Math.sin(s.t*48),p.z+.13*lurch+(p.walk?0:s.kick*.115))
@@ -920,7 +976,7 @@ function draw(dt){
    stagger(dt)
  }
  cam.updateProjectionMatrix();cam.updateMatrixWorld()
- city.update(s,p,cam,{tall:renderer.domElement.height,away:planet})
+ city.update(s,p,cam,{tall:renderer.domElement.height,away:planet,ashore:view,inHall:!car&&!outside&&p.deck===ASHORE});if(view)city.berthed(ship.hull)
  p.near=facilities.select(p,cam,cam.aspect)
  p.person=inside.people.closest(p,cam)
  if(p.person&&p.near?.action!=='helm'&&(!p.near||!p.near.active||Math.abs(p.person.u-.5)<.082)&&!/^(fault-|hull)/.test(p.near?.action||''))p.near=p.person
@@ -939,7 +995,7 @@ function draw(dt){
      shine.intensity+=p.faultSound.level*(p.faultSound.hue===0xff8a3a?34+14*Math.sin(s.t*18)+8*Math.sin(s.t*41):20)
    }
  }
- const id=outside?null:p.lift?9:room(p.x,p.z,p.deck),dim=id===2&&p.dim
+ const id=outside||car?null:p.lift?9:room(p.x,p.z,p.deck),dim=id===2&&p.dim
  if(dim)sun.intensity*=.25
  ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:Math.max(.17*p.dark,(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(1-p.strain*(.45+.35*(Math.sin(s.t*13)*Math.sin(s.t*2.9)>.35)))*(1-.86*p.dark)*(dim?.2:s.alert?.62:1)),tint:p.dark>.6?0xff5a44:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
  if(outside&&planet){
@@ -965,7 +1021,7 @@ function draw(dt){
    }
  }
  planetMarker();cityMarker()
- $('wash').style.opacity=Math.max(jumping?.05*wave+.5*Math.exp(-Math.pow((phase-.5)/.043,2)):0,Math.min(.86,drama.white**2)*(p.calm?.4:1))
+ $('wash').style.opacity=Math.max(jumping?.05*wave+.5*Math.exp(-Math.pow((phase-.5)/.043,2)):0,Math.min(.86,drama.white**2)*(p.calm?.4:1),p.lift?.tube?p.lift.fade**(p.lift.beam?5:1):0)
  $('edge').style.opacity=Math.min(.86,s.hit+(s.alert?.21+.09*Math.sin(s.t*4):0))
  // Static orbital lighting can reuse the depth pass between camera movements.
  const change=p.sector+outside+p.deck+String(p.landed)+String(p.airborne)+String(berth)
@@ -974,7 +1030,7 @@ function draw(dt){
    renderer.shadowMap.needsUpdate=true
    shadowKey=change
  }
- if(p.graphics==='Performance')probe.off()
+ if(p.graphics==='Performance'||car)probe.off()
  else if(!outside)scene.environment=probe.room(volume(id,p.levelY),[p.lift?'lift':id+'/'+p.deck,s.alert,s.blackout>.2||p.dark>.5,dim,p.livery,inside.furnished()].join(),[...inside.people.figures,drama.root])
  else if(planet&&air.h<460)scene.environment=probe.sky(ship.hull.position,[ship.hull])
  else if(ext&&p.sail){if(!probe.map||beat++%9===0)probe.sky(ship.hull.position,[ship.hull]);scene.environment=probe.map}

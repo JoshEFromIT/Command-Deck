@@ -2,7 +2,7 @@
 // city does. harbourmaster.js says where she is in the city's frame, and the city is drawn at
 // the inverse of that.
 import {T,V} from './art.js'
-import {pier,sunward} from './concord.js'
+import {pier,berth,sunward} from './concord.js'
 import {moored,heading} from './docking.js'
 import {course,distance,harbour} from './harbourmaster.js'
 import {hardpoints} from './hullform.js'
@@ -13,14 +13,14 @@ export function cityView(scene){
  const fetch=()=>loading||=import('./metropolis.js').then(m=>{city=m.metropolis(scene,{lite:matchMedia('(pointer:coarse)').matches})})
  return {fetch,sun,get near(){return near},get shown(){return !!city?.root.visible},get city(){return city},
   // `ashore` is a place in the city to look from: {at,q} in its own frame, scaled for people.
-  update(s,p,cam,{tall,ashore=null,away=false}={}){
+  update(s,p,cam,{tall,ashore=null,inHall=false,away=false}={}){
    if(!p.docked&&!p.trip?.sail)p.sail=null
    const here=harbour(p)&&!away;if(p.docked&&here&&!p.sail)p.sail=moored()
    near=0;if(here&&!loading)fetch()
    if(!city)return
    city.root.visible=here;if(!here)return
    const d=p.sail,m=p.out?1:6
-   if(ashore){city.root.quaternion.copy(ashore.q).invert();city.root.scale.setScalar(6);city.root.position.set(...ashore.at).multiplyScalar(-6).applyQuaternion(city.root.quaternion).add(at.set(...ashore.eye));near=1}
+   if(ashore){city.root.quaternion.copy(ashore.back);city.root.scale.setScalar(6);city.root.position.set(...ashore.at).multiplyScalar(-6).applyQuaternion(ashore.back).add(at.set(...ashore.eye));near=1}
    else{
      const pos=d?[d.x,d.y,d.z]:[0,0,distance(p.nav.city.range)],far=Math.hypot(...pos),k=m*Math.min(1,1500/far)
      city.root.quaternion.copy(nod.setFromAxisAngle(X,s.angle)).multiply(turn.setFromAxisAngle(Y,s.bearing-course))
@@ -29,9 +29,12 @@ export function cityView(scene){
      near=smooth((3200-far)/1900);tall*=k/m
    }
    sun.set(...sunward).applyQuaternion(city.root.quaternion);city.lit(sun,!p.out)
-   city.quay.visible=!(p.docked&&p.walk&&!p.out&&p.deck===0&&p.x>16)
+   city.quay.visible=!!ashore||!(p.docked&&p.walk&&!p.out&&p.deck===0&&p.x>16)
+   city.hall.visible=!inHall
    city.update(s,cam,d,{alert:s.alert&&d?.6:0,tall})
   },
+  // The ship herself, as people ashore see her: at her berth, at their own scale.
+  berthed(hull){const r=city?.root;hull.visible=!!r?.visible;if(!r)return;hull.position.set(...berth).multiplyScalar(6).applyQuaternion(r.quaternion).add(r.position);hull.quaternion.copy(r.quaternion);hull.scale.setScalar(6);hull.updateMatrixWorld(true)},
   // Keeps the outside camera out of the pier she is lying against.
   clear(cam,p){const d=p.sail;if(!d||!city)return;const x=d.x+cam.position.x,y=d.y+cam.position.y,z=d.z+cam.position.z;if(Math.abs(heading(d))<.4&&Math.abs(x-pier.x)<pier.half+2.4&&z>pier.from-4&&z<pier.to+4&&y<pier.y+9&&y>pier.y-8)cam.position.y=pier.y+9-d.y}
  }

@@ -1,6 +1,7 @@
 // The ship's instruments. Each is a pure drawing of live state on a 768 x 384 canvas.
 import {tone,display,pad} from './holo.js'
-import {systems,decks,number} from './ship.js'
+import {systems,decks,levels,number} from './ship.js'
+import {ashore,ASHORE} from './floors.js'
 import {altitude,speedLabel} from './aero.js'
 import {kilometres} from './helm.js'
 const {pale,ice,blue,dim,amber,red,faint,edge}=tone,PI=Math.PI,deg=180/PI
@@ -160,19 +161,22 @@ function habitat({text,rect,bar,dial},s,p){
    const y=94+i*60;text(name,276,y,25,dim);text(v,740,y,28,c,'right',{weight:600});rect(276,y+28,464,1.5,faint)
  })
 }
-const liftRows=Math.ceil(decks.length/2),liftStep=300/liftRows
+// What the panel offers: decks aboard, or the stops of the transit in the city and the way back.
+const aboardStops=decks.map((name,i)=>({to:i,code:number(i),name})),cityStops=[...levels.slice(ASHORE).map((name,i)=>({to:ASHORE+i,code:'CDEFGH'[i],name})),{to:0,code:'07',name:'Meridian'}]
+const stopsAt=p=>ashore(p.deck)?cityStops:aboardStops
+const grid=n=>{const rows=Math.ceil(n/2);return {rows,step:300/rows}}
 // The deck a touch on the lift panel lands on, or -1.
-export function floorAt(uv){
- const x=uv.x*768,y=(1-uv.y)*384-72,row=Math.floor(y/liftStep),i=row+(x>384?liftRows:0)
- return y>=0&&row<liftRows&&y%liftStep<liftStep-6&&i<decks.length?i:-1
+export function floorAt(uv,p){
+ const list=stopsAt(p),{rows,step}=grid(list.length),x=uv.x*768,y=(1-uv.y)*384-72,row=Math.floor(y/step),i=row+(x>384?rows:0)
+ return y>=0&&row<rows&&y%step<step-6&&i<list.length?list[i].to:-1
 }
 function elevator({text,title,rect,frame,dot},s,p){
- const rows=liftRows,h=liftStep
- decks.forEach((label,i)=>{
-   const on=p.lift?p.lift.to===i:p.deck===i,x=i<rows?22:391,y=72+i%rows*h
+ const list=stopsAt(p),{rows,step:h}=grid(list.length)
+ list.forEach(({to,code,name},i)=>{
+   const on=p.lift?p.lift.to===to:p.deck===to,x=i<rows?22:391,y=72+i%rows*h
    frame(x,y,355,h-6,{cut:10,fill:on?'rgba(74,160,255,.34)':'rgba(8,34,62,.4)'})
-   title(number(i),x+18,y+h/2-3,20,on?pale:ice);text(label,x+78,y+h/2-3,24,on?pale:dim)
-   if(p.lift?.to===i)dot(x+330,y+h/2-3,5+2*Math.sin(s.t*9),amber)
+   title(code,x+18,y+h/2-3,20,on?pale:ice);text(name,x+78,y+h/2-3,24,on?pale:dim)
+   if(p.lift?.to===to)dot(x+330,y+h/2-3,5+2*Math.sin(s.t*9),amber)
  })
 }
 export function displays(){
@@ -182,7 +186,7 @@ export function displays(){
    engine:instrument('Drive',s=>s.derate?['Limited',red]:s.heat>=85?['Overheating',red]:[s.speedNow>.5?'Online':'Standby',ice],engine),
    tactical:instrument('Tactical',s=>s.enemy>0?[s.locked?'Target locked':'Tracking',s.locked?amber:red]:s.incoming?['Brace',red]:[s.boost?'Shield boost':'Clear',s.boost?amber:ice],tactical),
    habitat:instrument('Environment',s=>s.critical?['Check air',red]:['Normal',ice],habitat),
-   lift:instrument('Lift',(s,p)=>[p.lift?'Moving':'Choose a deck',p.lift?amber:ice],elevator)
+   lift:instrument('Lift',(s,p)=>[p.lift?'Moving':ashore(p.deck)?'Choose a stop':'Choose a deck',p.lift?amber:ice],elevator)
  }
  const damage=panels.damage=section()
  const screens=Object.fromEntries(Object.entries(panels).map(([k,v])=>[k,v.material]))

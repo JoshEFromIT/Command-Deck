@@ -23,6 +23,10 @@ T.ShaderChunk.envmap_physical_pars_fragment=T.ShaderChunk.envmap_physical_pars_f
 
 export function probes(renderer,scene){
  const source=new T.PMREMGenerator(renderer)
+ // A lamp mirrored in polish can outshine a half float. Blurring would spread that one undefined
+ // texel over the whole map, and the next room is lit by this one, so it is caught on the way in.
+ source.compileCubemapShader();const reader=source._cubemapMaterial,plain='gl_FragColor = textureCube( envMap, vec3( flipEnvMap * vOutputDirection.x, vOutputDirection.yz ) );'
+ if(reader.fragmentShader.includes(plain)){reader.fragmentShader=reader.fragmentShader.replace(plain,plain+'\nvec3 c=gl_FragColor.rgb;gl_FragColor=vec4(c.r+c.g+c.b<4e3&&c.r+c.g+c.b>=0.?min(c,vec3(40.)):vec3(1.),1.);');reader.needsUpdate=true}
  const film=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:false}),eye=new T.CubeCamera(.12,1200,film)
  // Two developed maps: the one on show, and the next one.
  const maps=[null,null];let turn=0,key='',face=0

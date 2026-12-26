@@ -4,6 +4,10 @@ import {tone,display,pad} from './holo.js'
 import {drawPlan} from './hullplan.js'
 import {decks,number} from './ship.js'
 import {sections} from './structure.js'
+import {stars,charted,linked,plot} from './stars.js'
+import {hoops,discs,hoop,core,gate,R,frameOf,add,berth} from './concord.js'
+import {districts} from './districts.js'
+import {ASHORE} from './floors.js'
 const {pale,ice,blue,dim,amber,red,faint,edge}=tone,PI=Math.PI,tau=PI*2,{sin,cos,min,max,floor,round}=Math
 const grade=(v,warn=70,bad=35)=>v<bad?red:v<warn?amber:ice
 export const clock=h=>pad(floor(h),2)+':'+pad(floor(h%1*60),2)
@@ -64,6 +68,32 @@ function show({a,text},s,p,w,h){
 function seeds({text,rect,bar},s,p,w){
  [['Leaf greens',.92],['Beans',.71],['Rice',.48],['Strawberries',.83]].forEach(([n,v],i)=>{const g=min(1,(v+s.hab.harvest*.09+s.t*.0007)%1.01),y=112+i*68;text(n,40,y,25,pale);text(g>.9?'Ready':round(g*100)+'%',w-40,y,25,g>.9?ice:dim,'right');bar(40,y+22,w-80,g,g>.9?ice:blue)})
 }
+// Who else calls at Concord: berth, ship, trade, where bound, hour of arrival, hours alongside.
+const callers=[['Berth 02','Aurelia','Liner','Halcyon',7.2,6],['Berth 03','Long Patience','Carrier','Lyra',9.4,9],['Berth 05','Corvid','Courier','Harrow',10.8,2.5],['Berth 09','Saint Elmo','Survey','Morrow',13.1,5],['Berth 11','Halfpenny','Freighter','Cinder',15.6,8],['Berth 12','Meadowlark','Liner','Lyra',18.2,7]]
+function berths({text,rect,dot},s,p,w){
+ const cols=[40,210,470,640,w-40],y0=112,row=(y,cells,c,here)=>{if(here)rect(26,y-27,w-52,54,'rgba(242,186,101,.14)');dot(cols[0]+8,y,6,c);text(cells[0],cols[0]+28,y,25,dim);text(cells[1],cols[1],y,27,pale);text(cells[2],cols[2],y,24,dim);text(cells[3],cols[3],y,24,dim);text(cells[4],cols[4],y,25,c,'right')}
+ const whole=round(s.frame.integrity);row(y0,['Berth 07','Meridian','Command ship',p.course||p.dest||'—',s.frame.shed&&Object.values(s.frame.shed).some(Boolean)?'Needs the yard':'Alongside · '+whole+'%'],amber,true)
+ callers.forEach(([b,name,kind,to,at,stay],i)=>{const age=(s.hab.hour-at+24)%24,due=24-age,[word,c]=due<1?['Arriving '+clock(at),amber]:age<stay-.5?['Alongside',ice]:age<stay?['Boarding · '+to,amber]:['Due '+clock(at),dim];row(y0+58*(i+1),[b,name,kind,to,word],c)})
+}
+// The city turning in space, with the ship at her berth and the reader's own place marked.
+function plan3({a,text,line,dot,arc},s,p,w,h){
+ const t=.5+s.t*.09,cx=w*.36,cy=h*.55,k=h*.4/R,C=cos(t),S=sin(t),tilt=.38,see=([x,y,z])=>{const X=x*C+z*S,Z=z*C-x*S;return [cx+X*k,cy-(y*cos(tilt)-Z*sin(tilt))*k,Z*cos(tilt)+y*sin(tilt)]}
+ const loop=(at,u,v,r,c,lw,n=48)=>{for(const back of [true,false]){a.globalAlpha=back?.3:1;a.strokeStyle=c;a.lineWidth=lw;a.beginPath();let on=false;for(let i=0;i<=n;i++){const q=see(add(add(at,u,r*cos(i/n*tau)),v,r*sin(i/n*tau)));if(q[2]<0===back){on?a.lineTo(q[0],q[1]):a.moveTo(q[0],q[1]);on=true}else on=false}a.stroke()}a.globalAlpha=1}
+ arc(cx,cy,R*k,edge,2);for(const o of hoops)for(const e of [-1,1])loop(o.axis.map(v=>v*hoop.half*e),o.a,o.b,hoop.r,blue,2.4,72);for(const d of discs){const f=frameOf(d.up);loop(d.at,f.right,f.fwd,d.r,ice,2.2,30)}loop([0,0,gate.z],[1,0,0],[0,1,0],gate.outer,pale,3,30);{const q=see([0,0,0]);arc(q[0],q[1],core.r*k,ice,2)}
+ districts.forEach((d,i)=>{const here=p.deck===ASHORE+i,q=see(d.site.at),y=134+i*64,x=w*.71;dot(q[0],q[1],here?9+2*sin(s.t*5):6,here?amber:ice);line([[q[0],q[1]],[x-26,y]],here?'rgba(242,186,101,.5)':faint,1.6);text(d.name,x,y,26,here?amber:pale);text(here?'You are here':d.note.split(',')[0].split(' and ')[0],x,y+26,19,dim)})
+ const q=see(berth);dot(q[0],q[1],7,red);text('Meridian',q[0]+16,q[1]-14,20,pale)
+}
+// The charted systems with their hazards, and the course from here.
+function systems({text,line,dot,arc},s,p,w,h){
+ const at=k=>[w*.5+(stars[k].at[0]-.5)*w*.0262,h*.55+(stars[k].at[1]+2)*h*.041],go=p.dest&&p.dest!==p.sector?[p.sector,...plot(p.sector,p.course||p.dest)]:[]
+ charted.forEach((m,i)=>charted.slice(i+1).forEach(n=>{if(linked(m,n))line([at(m),at(n)],faint,2)}));for(let i=1;i<go.length;i++)line([at(go[i-1]),at(go[i])],amber,3.5)
+ for(const k of charted){const [x,y]=at(k),here=k===p.sector,c=stars[k].hazard?'#ff9a6a':ice;dot(x,y,here?11:8,here?amber:c);if(here)arc(x,y,22+3*sin(s.t*4),amber,2.5);text(k,x,y-36,25,pale,'center',{weight:650});text(stars[k].hazard?{flare:'Flares',veil:'Nebula',raiders:'Raiders'}[stars[k].hazard]:stars[k].port?'Port':'Open',x,y+34,19,stars[k].hazard?c:dim,'center')}
+}
+function forecast({text,rect,bar,line},s,p,w){
+ const w0=p.sky||{},odd=charted.filter(k=>stars[k].hazard);odd.forEach((k,i)=>{const y=126+i*112,here=k===p.sector,kind=stars[k].hazard,v=here?kind==='flare'?max(w0.flare||0,w0.due<8?.6:.2):kind==='veil'?1:w0.lurk<30?.8:.4:.35+.3*sin(s.hab.hour*.6+i*2.1)**2
+  rect(40,y-46,w-80,1.5,faint);text(k,40,y-14,29,pale,'left',{weight:650});text({flare:'Stellar flares',veil:'Shield-draining nebula',raiders:'Raider activity'}[kind],40,y+18,21,dim);text(v>.75?'High':v>.45?'Moderate':'Low',w-40,y-14,26,v>.75?red:v>.45?amber:ice,'right');bar(w-300,y+12,260,v,v>.75?red:v>.45?amber:ice)})
+ const y=126+odd.length*112;rect(40,y-46,w-80,1.5,faint);text('Vesper · Solar wind',40,y-14,22,dim);const pts=[];for(let i=0;i<90;i++)pts.push([w-420+i*4.2,y-8-14*sin(i*.21+s.t*.6)*sin(i*.047+s.t*.13)]);line(pts,ice,2.4)
+}
 export function boards(){
  const list={
    status:board(1024,540,'Ship status',s=>alert(s,s.hab.list.some(d=>d.vent)?'Deck open to space':'All decks',s.hab.list.some(d=>d.vent)?red:ice),status),
@@ -72,6 +102,10 @@ export function boards(){
    reactor:board(860,420,'Reactor',s=>s.ejected?['No core',red]:s.core?['Losing containment',red]:s.heat>84?['Hot',red]:['Stable',ice],reactor),
    cargo:board(640,400,'Stores',()=>['',ice],cargo),
    notices:board(560,860,'Meridian',s=>[s.alert?'Red alert':'Deck 08',s.alert?red:ice],notices),
+   berths:board(1100,600,'Harbour traffic',s=>[clock(s.hab.hour),ice],berths),
+   city:board(1024,640,'Concord',()=>['41 million aboard',ice],plan3),
+   systems:board(1000,600,'Charted systems',(s,p)=>[p.sector,amber],systems),
+   forecast:board(860,520,'Star weather',()=>['Next seven days',ice],forecast),
    seeds:board(560,400,'Seedlings',()=>['',ice],seeds)
  }
  const d=display(1024,460);list.show={material:d.material,canvas:d.canvas,update:(s,p)=>d.draw(show,s,p,1024,460)}

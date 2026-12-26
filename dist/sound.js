@@ -121,7 +121,8 @@ export function shipAudio(p){
  }
  // Recorded footsteps, one take per half second of the strip and never the same twice running.
  // How each deck sounds: engine rumble through the plates, and echo off the walls.
-const acoustics=[[.24,.116],[.106,.067],[.42,.19],[.134,.21],[.32,.32],[.23,.114],[.13,.12],[.07,.26],[.05,.14],[.05,.05],[.09,.1],[.07,.24],[.26,.36],[.46,.38]]
+const acoustics=[[.24,.116],[.106,.067],[.42,.19],[.134,.21],[.32,.32],[.23,.114],[.13,.12],[.07,.26],[.05,.14],[.05,.05],[.09,.1],[.07,.24],[.26,.36],[.46,.38],
+ [.03,.34],[.03,.2],[.09,.4],[.02,.27],[.02,.36],[.01,.04]]
 const soft=new Set([1,8,9])
 const underfoot=p=>soft.has(p.deck)?'carpet':p.deck>5||[2,4,5].includes(p.deck)||Math.abs(p.x)>1.5?'deck':'carpet'
 const takes={carpet:5,deck:6,ground:5}
