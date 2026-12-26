@@ -29,7 +29,7 @@ import {interior} from './interior.js'
 import {spotOn,strikes,severities} from './structure.js'
 import {battleSpool} from './battle.js'
 import {displays,floorAt} from './displays.js'
-import {shipAudio} from './sound.js'
+import {shipAudio,alarms} from './sound.js'
 import {controls} from './controls.js'
 import {hud,drawMenu,moveChoice,choice,highlight} from './ui.js'
 
@@ -40,7 +40,8 @@ const p={map:true,page:'flight',stand:null,officer:0,ambience:true,alarms:true,o
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
 p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');if(m)p.calm=m==='gentle'}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm')}catch{}
+if(!(p.alarm in alarms))p.alarm='Deep horn'
 p.missions=new Missions(checkpoint)
 let savedLevel;try{savedLevel=checkpoint?.getItem('meridian.damage')}catch{}
 const audio=shipAudio(p),{sound,unlock}=audio
@@ -277,6 +278,7 @@ function act(k){
    }
    if(k==='severity'){const all=Object.keys(severities);s.grade(all[(all.indexOf(s.level)+1)%all.length]);try{checkpoint?.setItem('meridian.damage',s.level)}catch{};drawMenu(s,p,true);return}
    if(k==='calm'){p.calm=!p.calm;try{checkpoint?.setItem('meridian.motion',p.calm?'gentle':'full')}catch{};drawMenu(s,p,true);return}
+   if(k==='alarm'){const all=Object.keys(alarms);p.alarm=all[(all.indexOf(p.alarm)+1)%all.length];try{checkpoint?.setItem('meridian.alarm',p.alarm)}catch{};unlock();audio.audition();drawMenu(s,p,true);return}
    if(k==='follow'){p.follow=!p.follow;try{checkpoint?.setItem('meridian.follow',p.follow?'on':'off')}catch{};drawMenu(s,p,true);return}
    if(k==='livery'){p.livery=wear(next(p.livery));try{checkpoint?.setItem('meridian.livery',p.livery)}catch{};shadowKey=null;probe.off();drawMenu(s,p,true);return}
    if(k==='volume'){p.volume=p.volume>.98?.2:p.volume+.2;audio.volume();drawMenu(s,p,true);return}

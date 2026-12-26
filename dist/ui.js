@@ -359,7 +359,7 @@ export function drawMenu(s,p,keep=false){
    title='Command paused · v6'
    html=row('close','Resume','','primary')+(!p.trip&&!p.lift&&!p.walk?row('nav','Flight control',p.landed?'Launch':p.docked?'Undock':'Fly, land or dock'):'')+row('missions','Relief routes','Missions')+row('crew','Duty officers','8')+
    row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+severity()+row('calm','Motion effects',p.calm?'Gentle · Less shake, no slow motion':'Full')+row('follow','Follow damage',p.follow?'On · Camera goes to new damage':'Off')+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
-   col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('restart','New voyage','Start over')
+   col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('alarm','Alarm sound',p.alarm+' · Tap to change and hear it')+row('restart','New voyage','Start over')
  }
  text('#caption',title);text('#category','MERIDIAN  /  '+(['systems','trial','structure'].includes(menu)?'DAMAGE CONTROL':menu==='debrief'?'AFTER ACTION':'COMMAND'))
  text('#hint',hint)

@@ -1,10 +1,12 @@
 // A small on-site Foley bank is blended with procedural cues. The simulation
 // remains responsive while samples decode, even if audio is suspended.
+// The general alarm comes in several voices, each with the seconds from one call to the next.
+export const alarms={'Deep horn':['alarm-horn',6],'Rising sweep':['alarm-sweep',6],'Two-tone':['alarm-tones',5.4],'Gong':['alarm-gong',5.6],'Klaxon':['klaxon',7.2]}
 const disasters=['blast','crash','groan','glass','powerdown','firefront']
 export function shipAudio(p){
  let ac,bus,buffer,bed=[],nextAlarm=0,nextStep=0,nextPing=0,nextDoor=0,low=false,muted=false
  let lastDoor='',nextArc=0,nextGroan=0,nextChirp=0,heel=1,rumble=null,echo=null,reactor=null
- const samples={}
+ const samples={},voices=Object.values(alarms).map(a=>a[0])
  let stepIndex=0,doorPan=0,lastCrowd=0,volley=0
 
  function sample(key,gain=1,rate=1,pan=0,loop=false,start=0,end=0){
@@ -15,7 +17,7 @@ export function shipAudio(p){
    const filter=ac.createBiquadFilter()
    filter.type='lowpass';filter.Q.value=.45
    const distant=['discharge','detonation'].includes(key)&&!p.out
-   filter.frequency.value=distant?(p.walk?1090:2480):p.out&&key==='klaxon'?1580:15500
+   filter.frequency.value=distant?(p.walk?1090:2480):p.out&&voices.includes(key)?1580:15500
    src.connect(filter);filter.connect(level)
    if(ac.createStereoPanner){
      const lr=ac.createStereoPanner()
@@ -31,7 +33,7 @@ export function shipAudio(p){
    return {src,level}
  }
  function loadBank(){
-   for(let key of ['door','reactor','engine','klaxon','hull','discharge','lock','slide','steps-carpet','steps-deck','steps-ground','entry','detonation','arc',...disasters]){
+   for(let key of ['door','reactor','engine',...voices,'hull','discharge','lock','slide','steps-carpet','steps-deck','steps-ground','entry','detonation','arc',...disasters]){
      fetch(key==='reactor'?'./assets/engine.mp3':key==='door'?'./assets/door.mp3':'./sound/'+key+'.mp3').then(r=>{if(!r.ok)throw Error('Sample unavailable');return r.arrayBuffer()})
        .then(b=>ac.decodeAudioData(b)).then(b=>{
          if(key==='engine'||key==='reactor'){
@@ -52,6 +54,14 @@ export function shipAudio(p){
    }
  }
  function slide(param,v,sec=.085){param.setTargetAtTime(v,ac.currentTime,sec)}
+ const voice=()=>alarms[p.alarm]||alarms['Deep horn'],call=(gain,rate)=>sample(voice()[0],gain,rate)
+ // Hear the chosen alarm once from the settings menu, where everything else is paused.
+ let trying=null
+ function audition(){
+   if(!ac)return
+   trying?.src.stop();clearTimeout(trying?.timer);bus.gain.cancelScheduledValues(ac.currentTime);slide(bus.gain,p.sound?p.volume:0,.02)
+   const heard=trying=call(.56);if(heard)heard.timer=setTimeout(volume,heard.src.buffer.duration*1000)
+ }
  function volume(){
    if(!bus)return
    slide(bus.gain,p.sound&&!muted?p.volume:0,.037)
@@ -147,17 +157,17 @@ export function shipAudio(p){
       for(let i=0;i<4;i++)tone(420+i*154,511+i*113,.224,.055,'sine',i*.24)
       break
     case 'alarm':
-      // Three blasts, then a gap so orders can be heard.
-      if(sample('klaxon',p.out?.4:.56)){nextAlarm=now+7.2;break}
-      for(let j=0;j<3;j++){tone(52,180,.94,.14,'sawtooth',j*1.36,.08);tone(104,360,.92,.06,'square',j*1.36,.08)}
+      // A few calls, then a gap so orders can be heard.
+      if(call(p.out?.4:.56)){nextAlarm=now+voice()[1];break}
+      for(let j=0;j<2;j++){tone(68,73,1.2,.16,'sawtooth',j*1.8,.12);tone(102,110,1.2,.1,'sawtooth',j*1.8,.12)}
       nextAlarm=now+6;break
     case 'oxygen':
       for(let i=0;i<3;i++)tone(900,862,.173,.107,'sine',.23*i,.022)
       noise(1200,2850,1.15,.054,.04,'bandpass')
       nextAlarm=now+3.3;break
     case 'hull':
-      // The hull is going: the same horn, lower and with less rest between.
-      if(sample('klaxon',p.out?.42:.6,.82)){nextAlarm=now+6.2;break}
+      // The hull is going: the same alarm, lower and with less rest between.
+      if(call(p.out?.42:.6,.86)){nextAlarm=now+voice()[1]*.86;break}
       tone(230,127,.64,.18,'triangle',0,.065);tone(210,109,.77,.125,'triangle',.46,.061)
       nextAlarm=now+3.4;break
     case 'warn':
@@ -271,5 +281,5 @@ export function shipAudio(p){
  }
  // A sound from a disaster: recorded, at its own strength, with a little variety.
  function cue(name,gain=1,pan=0){if(!disasters.includes(name)){sound(name,pan);return}if(p.sound&&!muted)sample(name,.8*gain,.94+Math.random()*.12,pan)}
- return {sound,cue,create,unlock,update,volume,pause(on){muted=on;volume()}}
+ return {sound,cue,audition,create,unlock,update,volume,pause(on){muted=on;volume()}}
 }
