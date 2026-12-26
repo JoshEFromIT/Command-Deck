@@ -340,6 +340,7 @@ function act(k){
  if(!k)return
  if(s.battle&&!p.menu&&swaps[k])k=swaps[k]
  if(!['fire','up','down','plus','minus'].includes(k))sound('tick')
+ if(k.startsWith('stop-')){visitStop(+k.slice(5));return}
  if(k==='audio'){p.sound=!p.sound;unlock();audio.volume();sound('ok');if(p.menu)drawMenu(s,p,true);return}
  if(p.menu){
    if(k==='up'||k==='down'){moveChoice(p,k==='up'?-1:1);return}
@@ -425,7 +426,6 @@ function act(k){
    if(k.startsWith('attack-')){menu('');if(p.walk&&k==='attack-duel'){s.say('Return to the helm for the duel');return}startAttack(k.slice(7));return}
    if(k.startsWith('room-')){menu('');goRoom(+k.slice(5),p.ground);return}
    if(k==='carry'){p.transfer=p.transfer==='Transfer pad'?'Transit car':'Transfer pad';try{checkpoint?.setItem('meridian.transfer',p.transfer)}catch{};drawMenu(s,p,true);return}
-   if(k.startsWith('stop-')){visitStop(+k.slice(5));return}
    if(k==='transit'){menu('transit');return}
    if(k.startsWith('lift-')){
      let to=+k.slice(5);menu('');stopPath()
