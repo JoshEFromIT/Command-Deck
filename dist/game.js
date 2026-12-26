@@ -7,9 +7,12 @@ import {lens} from './lens.js'
 import {reflections} from './rigs.js'
 import {damageArt} from './faults.js'
 import {plan,endpoint,route,approachAngle,floorMap} from './passage.js'
-import {skyState,orbitHeight,cruise,motionState,viewDynamics,flySpace,smooth5,ease} from './motion.js'
-import {startApproach,advance,atmosphericFX,meetAir,leaveAir,clearance} from './approach.js'
-import {navState,closeRange,steerTo,spool,sight,kilometres,thermalLoad} from './helm.js'
+import {skyState,orbitHeight,motionState,viewDynamics,flySpace,smooth5,ease,zoomed,zoomBy} from './motion.js'
+import {startApproach,advance,atmosphericFX,meetAir,leaveAir,rise,clearance} from './approach.js'
+import {fly,toggle,toll,settled,sea,orbital} from './aero.js'
+import {ground} from './world.js'
+import {folding} from './hud.js'
+import {navState,closeRange,steerTo,spool,sight,kilometres} from './helm.js'
 import {dockingState,portTrip,entryTrip,harbor,smooth} from './harbor.js'
 import {amenities} from './amenities.js'
 import {T,PI,V} from './art.js'
@@ -74,7 +77,8 @@ function resize(){
  cam.updateProjectionMatrix()
 }
 resize();addEventListener('resize',resize)
-function flip(show){p.out=show;idle=0}
+const tucked=folding(document.body,checkpoint)
+function flip(show){if(p.out!==show)p.zoom=p.motion.zoom=1;p.out=show;idle=0}
 function leaveChair(){
  if(p.walk||p.airborne||p.trip)return
  stopPath();flip(false);p.walk=true
@@ -98,7 +102,7 @@ function changeDeck(to){
  input.reset();sound('lift')
 }
 function setThrust(next){
- if(p.walk||p.landed||p.docked||p.trip||p.menu||next===p.motion.target)return
+ if(p.walk||p.docked||p.trip||p.menu||next===p.motion.target)return
  p.missions.assist=false;p.motion.target=next;sound('shift')
  if(next===0||next===100)sound('thrust')
 }
@@ -169,8 +173,8 @@ function travel(type){
  if(type==='jump')s.speed=p.motion.target=0
 }
 function manual(){
- if(!p.trip||!['land','launch','return','cruise'].includes(p.trip.type)||p.air.h>322||p.air.h<28)return
- p.trip=null;p.landed=false;p.air.entry=false;p.motion.target=60;s.speed=52;s.say('Pilot control · Turn and climb with left stick')
+ if(!p.trip||!['land','launch','return','cruise'].includes(p.trip.type)||p.air.h>820||p.air.h<20)return
+ p.trip=null;p.landed=false;p.motion.target=40;s.speed=36;p.air.manual={};s.say('Pilot control · Push to dive, pull to climb')
 }
 function advanceTrip(dt){
  const t=p.trip,type=t.type,before=p.sector
@@ -287,8 +291,7 @@ function act(k){
  if(k==='nav'){menu('nav');return}
  if(k==='dock'){travel(p.docked?'undock':'dock');return}
  if(k==='cruise'){
-   if(p.airborne){p.air.entry=!p.air.entry;s.say(p.air.entry?'Glide to valley':'Hold current altitude',2)}
-   else travel('cruise')
+   if(!p.airborne)travel('cruise')
    return
  }
  if(k==='climb'){travel('climb');return}
@@ -319,10 +322,19 @@ p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
  if(k==='jump'){hyperdrive();return}
  if(k==='descend'){travel('land');return}
  if(k==='ground'){board();return}
+ if(k.startsWith('fold')){const n=tucked.toggle(k.slice(5));sound('ok');if(!k.slice(5)&&n)s.say('Clear view · Press the frame or I to bring the panels back',2.6);return}
+ if(k==='nearer'||k==='farther'){zoom(k==='nearer'?.8:1.25);return}
+ if(k==='gear'||p.airborne&&k==='lock'){
+   if(!p.airborne)s.say(p.landed?'Gear is holding the ship':'Fly at '+p.planet+' to enter its air',2)
+   else{const down=toggle(p.air,'gear');sound('lift');s.say(down?'Landing gear down':'Landing gear up',1.8)}
+   return
+ }
+ if(k==='heatshield'||p.airborne&&k==='boost'){
+   if(p.airborne){const out=toggle(p.air,'shield');sound(out?'ok':'shift');s.say(out?'Heat shield out':'Heat shield stowed',1.8)}
+   return
+ }
  if(k==='boost'||k==='auto'){s[k]=!s[k];s.say((k==='auto'?'Auto fire':'Shield boost')+(s[k]?' on':' off'));return}
- if(p.airborne&&['back','fire','lock','aim','accept'].includes(k)){
-    if(k==='accept')menu('nav')
-    if(k==='lock'){p.air.entry=!p.air.entry;s.say(p.air.entry?'Glide to valley':'Hold current altitude',2)}
+ if(p.airborne&&['back','fire','aim','accept'].includes(k)){
     return
  }
  if(k==='back'||k==='accept'){
@@ -345,6 +357,11 @@ p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
  if(k==='fire')s.fire()
  if(k==='torpedo')s.launchTorpedo()
 }
+// Pinch, wheel or +/-: outside it moves the camera, inside it narrows the view.
+function zoom(factor){
+ if(p.menu||p.lift||p.trip?.type==='jump')return
+ idle=0;zoomBy(p,factor)
+}
 function look(dx,dy){
  if(!(dx||dy)||p.menu||p.lift||p.stand||p.trip?.type==='jump')return
  p.gaze=null
@@ -354,7 +371,7 @@ function look(dx,dy){
 }
 $('map').addEventListener('click',()=>act('deck'))
 const input=controls({
-  unlock,action:act,tap:pointAt,thrust:setThrust,look,hyper:hyperdrive,inMenu:()=>!!p.menu,
+  unlock,action:act,tap:pointAt,thrust:setThrust,look,zoom,hyper:hyperdrive,inMenu:()=>!!p.menu,
   pad(v){p.pad=v;if(p.menu)highlight(p)},
   pause(){if(!p.menu&&last)menu('pause')}
 })
@@ -476,12 +493,17 @@ function pointAt(x,y){
  if(!point||point.distanceTo(cam.position)>17)return
  if(inside.canMove(point.x,point.z,p.deck,p.docked))beginWalk({point:[point.x,point.z,null,p.deck],name:''})
 }
+// Height of the ground beside the ship, measured from its landing feet.
+function footing(x,z){
+ const {x:X,z:Z,yaw,h}=p.air,c=Math.cos(yaw),a=Math.sin(yaw)
+ return ground(X+x*c+z*a,Z-x*a+z*c)-h
+}
 function walk(dt,x,y){
  if(p.out)return
  const hasInput=Math.hypot(x,y)>.05
  if(hasInput){if(p.route)stopPath();stand();p.gaze=null}
  if(p.seat)return
- const can=(x,z)=>p.ground?Math.hypot(x,z)<19.8&&!(Math.abs(x)<5.5&&Math.abs(z)<9):inside.canMove(x,z,p.deck,p.docked,true)
+ const can=(x,z)=>p.ground?Math.hypot(x,z)<(p.onPad?19.8:34)&&!(Math.abs(x)<5.5&&Math.abs(z)<9)&&footing(x,z)>sea-p.air.h:inside.canMove(x,z,p.deck,p.docked,true)
  const prev=p.z
  let ticks=Math.ceil(dt/.04)
  let step=ticks?dt/ticks:0
@@ -535,7 +557,7 @@ function lighting(exterior){
    const r=exterior?22:13
    Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:.1,far:142});sun.shadow.camera.updateProjectionMatrix()
  }
- scene.environment=!exterior?rigs.cabin:p.landed||p.airborne&&p.air.h<200?rigs.day:rigs.space
+ scene.environment=!exterior?rigs.cabin:p.landed||p.airborne&&p.air.h<430?rigs.day:rigs.space
  if(exterior){
    sun.target.position.set(0,ship.hull.position.y,0)
    sun.position.copy(sun.target.position).add(V(-14,25,-29))
@@ -557,22 +579,40 @@ function lighting(exterior){
 // Bracket on the planet, or an arrow at the edge of the view, with the turn that lines it up.
 const deepSpace=new T.Color(0x01030a),beacon=$('beacon')
 function planetMarker(){
+ const site=!p.walk&&!p.trip&&!p.menu?p.missions.target(p):null
+ if(site){surfaceMarker(site);return}
  const free=!p.walk&&!p.trip&&!p.landed&&!p.docked&&!p.airborne&&!s.running&&!p.menu&&!p.missions.tracking(p,s)
  beacon.hidden=!free
  if(!free)return
- const at=space.world.getWorldPosition(V()).project(cam),behind=at.z>1
+ const inside=pin(space.world.getWorldPosition(V()))
+ beacon.classList.toggle('lined',p.nav.aligned>.93)
+ const [u,v]=sight(p.nav.dir,s.bearing,s.angle)
+ const cue=p.nav.aligned>.93?(s.speedNow>4?'CLOSING':'ON COURSE · THRUST'):Math.abs(u)>Math.abs(v)||p.nav.aligned<0?(u<0?'◂ TURN PORT':'TURN STARBOARD ▸'):v>0?'NOSE UP ▴':'NOSE DOWN ▾'
+ beacon.children[1].textContent=p.planet+'  '+kilometres(p.nav.range).toLocaleString('en-US')+' km'
+ beacon.children[2].textContent=cue
+}
+// A named place on the ground, with its bearing off the bow.
+function surfaceMarker({x,z,h,name}){
+ const a=p.air,dx=x-a.x,dz=z-a.z,c=Math.cos(a.yaw),k=Math.sin(a.yaw),range=Math.hypot(dx,dz)
+ const side=dx*c-dz*k,ahead=dx*k+dz*c,turn=Math.atan2(side,-ahead)
+ beacon.hidden=false
+ pin(V(side,p.out?h:h-a.h,ahead+(p.out?0:26)))
+ beacon.classList.toggle('lined',Math.abs(turn)<.12)
+ beacon.children[1].textContent=name+'  '+(range*6>9500?(range*.006).toFixed(1)+' km':Math.round(range*6)+' m')
+ beacon.children[2].textContent=range<60?(a.h>h+20?'DESCEND ▾':'IN POSITION'):Math.abs(turn)<.12?'ON COURSE':turn<0?'◂ TURN PORT':'TURN STARBOARD ▸'
+}
+// Places the marker over a point, or at the edge of the view on the side to turn toward.
+function pin(point){
+ const at=point.project(cam),behind=at.z>1
  let x=behind?-at.x:at.x,y=behind?-at.y:at.y
  // Keep clear of the throttle, the gauges and, on the bridge, the console glass.
  const wide=.7,low=p.out?.42:.08,tall=y<0?low:.62
  const inside=!behind&&Math.abs(x)<wide&&Math.abs(y)<tall
  if(!inside){const k=Math.max(Math.abs(x)/wide,Math.abs(y)/tall)||1;x/=k;y/=k}
  beacon.style.left=(1+x)*50+'%';beacon.style.top=(1-y)*50+'%'
- beacon.classList.toggle('edge',!inside);beacon.classList.toggle('lined',p.nav.aligned>.93)
+ beacon.classList.toggle('edge',!inside)
  beacon.style.setProperty('--turn',Math.atan2(-y*innerHeight,x*innerWidth)+'rad')
- const [u,v]=sight(p.nav.dir,s.bearing,s.angle)
- const cue=p.nav.aligned>.93?(s.speedNow>4?'CLOSING':'ON COURSE · THRUST'):Math.abs(u)>Math.abs(v)||p.nav.aligned<0?(u<0?'◂ TURN PORT':'TURN STARBOARD ▸'):v>0?'NOSE UP ▴':'NOSE DOWN ▾'
- beacon.children[1].textContent=p.planet+'  '+kilometres(p.nav.range).toLocaleString('en-US')+' km'
- beacon.children[2].textContent=cue
+ return inside
 }
 function draw(dt){
  const outside=p.out||p.ground,ext=p.out
@@ -580,7 +620,9 @@ function draw(dt){
  const jumping=p.trip?.type==='jump'
  const m=p.motion,wave=viewDynamics(p,s,dt)
  const recoil=s.hit*s.energy
- const rumble=(p.airborne?Math.exp(-(((p.air.h-122)/25)**2))*.0024+Math.min(1.4,p.air.heat)*.0034:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)
+ // Thickness of the cloud the ship is passing through.
+ const cloud=p.airborne?Math.exp(-(((p.air.h-215)/24)**2))+.6*Math.exp(-(((p.air.h-325)/24)**2)):0
+ const rumble=(p.airborne?(cloud*.8+Math.min(1.4,p.air.heat)*1.4+p.air.stall*1.3+Math.min(3,p.air.g)*.22)*.0025:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)
  const jitter=recoil*.043*Math.sin(s.t*50)+rumble*Math.sin(s.t*32)
  const lurch=recoil*Math.sin(s.t*36)
  const air=p.air,planet=p.airborne||p.landed
@@ -589,22 +631,27 @@ function draw(dt){
  const walking=p.walk&&!outside
  const cameraY=p.seat?1.26:1.69+(p.stand?.rise||0)+(p.walk?.04:0)+(walking?.022*Math.sin(p.stride)*p.bob:0)
  const deckY=p.levelY
- const density=planet?smooth5((285-air.h)/100):0
+ const density=planet?smooth5((640-air.h)/170):0
  if(land){
-   land.land.visible=planet&&air.h<285;land.fade(smooth5((235-air.h)/95),s.t)
-   land.under.visible=air.h<.65
+   land.land.visible=planet&&air.h<640;land.fade(smooth5((560-air.h)/150),s.t,fog)
+   land.under.visible=air.h<.65&&air.h>-.5&&Math.hypot(air.x,air.z)<16
+   land.spray.u.age.value+=dt;land.spray.w.time.value=s.t;land.spray.w.from.value.set(air.x,air.h,air.z)
    land.land.rotation.y=-air.yaw
    const c=Math.cos(air.yaw),a=Math.sin(air.yaw)
    land.land.position.set(-air.x*c+air.z*a,outside?0:deckY-6-air.h,-air.x*a-air.z*c+(outside?0:26))
    const u=land.sky.material.uniforms
-   u.air.value=smooth((238-air.h)/171)
+   u.air.value=smooth((600-air.h)/420)
    u.fade.value=density
    land.moon.material.opacity=.58*density
    vapor.update(p,s,dt)
  }
- fog.density=.0039+.0025*smooth(air.h/160)+.019*Math.exp(-Math.pow((air.h-119)/13,2))
- fog.color.set(0xecd3c1).lerp(new T.Color(0xb4d0ea),smooth(air.h/117)).lerp(new T.Color(0x071628),smooth((air.h-139)/113))
- fog.density*=density
+ // Haze: thin and blue up high, pale at the horizon, thick inside cloud, and teal under water.
+ const eye=planet?cam.position.y-(outside?0:deckY-6-air.h):9
+ const diving=planet&&eye<sea&&ground(air.x,air.z)<sea
+ fog.density=(.00085+.013*cloud)*density
+ fog.color.set(0xc6d7e4).lerp(new T.Color(0x9fc0df),smooth((air.h-60)/240)).lerp(new T.Color(0x0b2140),smooth((air.h-330)/240))
+ if(diving){const deep=clamp((sea-eye)/95,0,1);fog.color.set(0x14606f).lerp(new T.Color(0x03141f),deep**.6);fog.density=.0105+.004*deep}
+ if(land){land.sky.visible=!diving;land.spray.snow.visible=diving}
  scene.fog=planet&&density>.001?fog:null
  scene.background=planet?fog.color:deepSpace
  space.sky.visible=density<.999;space.update(s,dt);cinema.update(s,p,dt,wave,density,p.nav)
@@ -613,8 +660,8 @@ function draw(dt){
  ship.hull.position.y=orbitalY
  ship.hull.rotation.set(m.pitch,m.bank*.19,m.bank,'YXZ')
  if(!planet&&!berth)ship.hull.position.y+=.074*Math.sin(s.t*.73)+.27*wave
- ship.gear.visible=planet&&air.h<14
- ship.gear.scale.y=clamp((14-air.h)/11,.04,1)
+ ship.stance(planet?air.gear:0,air.squat)
+ if(planet)ship.hull.position.y+=air.squat+(air.sub>0?.22*Math.sin(s.t*.9)*air.sub*(air.sub<1?1:.3):0)
  // The hull stretches along its axis as the field forms and recovers as it collapses.
  const snap=jumping?Math.exp(-(((phase-.1)/.05)**2))+.6*Math.exp(-(((phase-.88)/.045)**2)):0
  ship.hull.scale.set(1-.12*snap,1-.12*snap,1+1.5*snap+.05*p.nav.spool**4)
@@ -625,17 +672,23 @@ function draw(dt){
  scars.update(s,p)
  if(!outside){inside.update(s,p,Math.min(.26,dt));facilities.update(s,p)}
  if(ext){
-   cam.fov=38+m.angle+wave*23
-   const d=Math.max(37,55/cam.aspect,31*Math.abs(Math.sin(m.el))+22)*m.distance
+   // A longer lens as the view backs away flattens perspective, which reads as size.
+   const wide=clamp((1-m.zoom)/.9,0,1),far=clamp((m.zoom-1)/3,0,1)
+   cam.fov=38+m.angle+wave*23+wide*13-far*8
    const heading=m.az-m.bank*.22,tilt=m.el-m.pitch*.36
-   let minHeight=planet?-orbitalY+2.5:-100
-   if(planet&&land&&air.h<112){
+   const d=zoomed(Math.max(37,55/cam.aspect,31*Math.abs(Math.sin(m.el))+22)*m.distance,m.zoom,heading,tilt)
+   let minHeight=planet&&Math.hypot(air.x,air.z)<30?-orbitalY+2.5:-300
+   if(planet&&land&&air.h<330){
      const ax=air.x+Math.sin(heading+air.yaw)*d*Math.cos(tilt),az=air.z+Math.cos(heading+air.yaw)*d*Math.cos(tilt)
-     minHeight=Math.max(minHeight,land.elevation(ax,az)+6-orbitalY)
+     // Stay out of the ground, and on the same side of the water as the ship.
+     minHeight=Math.max(minHeight,Math.max(land.elevation(ax,az)+3.5,air.sub<1?sea+1.6:-1e9)-orbitalY)
    }
-   const h=Math.max(minHeight,d*Math.sin(tilt))
+   let h=Math.max(minHeight,d*Math.sin(tilt))
+   if(planet&&air.sub>=1)h=Math.min(h,Math.max(2,sea-2-orbitalY))
    cam.position.set(Math.sin(heading)*d*Math.cos(tilt),orbitalY+h,Math.cos(heading)*d*Math.cos(tilt))
-   cam.lookAt(0,orbitalY+m.frame+3.14*m.focus+.94*wave,0)
+   // Up close, sight along the hull instead of at its centre, so it recedes into depth.
+   const along=wide*wide*6.5
+   cam.lookAt(-Math.cos(heading)*along*.35,orbitalY+(m.frame+3.14*m.focus)*(1-wide)+.94*wave,-along*Math.abs(Math.sin(heading)))
    if(berth){
       const {stage,close}=dockingState(p)
       const focus=V(13+6*(1-close),0,-5-21*(1-close))
@@ -645,8 +698,8 @@ function draw(dt){
    }
    cam.rotateZ(jitter-m.bank*.19)
  }else{
-   cam.fov=(p.walk?(cam.aspect<1?84:69):(cam.aspect<1?61:49))+wave*12
-   cam.position.set(p.x+.08*lurch,p.ground?.39:deckY+cameraY+.078*recoil*Math.sin(s.t*48),p.z+.13*lurch+(p.walk?0:s.kick*.115))
+   cam.fov=(p.walk?(cam.aspect<1?84:69):(cam.aspect<1?61:49))*clamp(m.zoom,.38,1.12)+wave*12
+   cam.position.set(p.x+.08*lurch,p.ground?footing(p.x,p.z)+p.air.h+.39:deckY+cameraY+.078*recoil*Math.sin(s.t*48),p.z+.13*lurch+(p.walk?0:s.kick*.115))
    cam.rotation.set(p.tilt+(p.walk?0:m.pitch*.79-.018)-(p.airborne?.062:0),p.look,jitter-(p.walk?0:m.bank*.57)+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
  }
  cam.updateProjectionMatrix();cam.updateMatrixWorld()
@@ -665,7 +718,12 @@ function draw(dt){
    }
  }
  if(!outside&&p.deck===1&&p.dim&&room(p.x,p.z,p.deck)===2){ambient.intensity=.42;bounce.intensity=.15;sun.intensity=.29;ambient.color.set(0xd8a177)}
- if(outside&&planet){ambient.intensity=.98+density*.52;sun.intensity=2.35-density*.64;sun.color.set(0xffeedc)}else sun.color.set(0xfff2d8)
+ if(outside&&planet){
+   ambient.intensity=.7+density*.45;sun.intensity=2.5;sun.color.set(0xfff1df)
+   ambient.color.set(0xcfe2f5);ambient.groundColor.set(0x77715f)
+   // Sunlight fades and turns blue-green with depth.
+   if(diving){const light=Math.exp(-Math.max(0,sea-eye)/38);sun.intensity=.25+1.9*light;ambient.intensity=.32+.7*light;sun.color.set(0x9fe3e0);ambient.color.set(0x6fc3cf);ambient.groundColor.set(0x12333c)}
+ }else sun.color.set(0xfff2d8)
  // Stars begin to draw out while the drive spools.
  warp.update(phase,Math.max(wave,.2*p.nav.spool**3),!ext,p.graphics)
  fx.fx.visible=!planet&&!berth&&(!p.walk||ext||p.deck===0&&p.z<31)
@@ -696,6 +754,28 @@ function draw(dt){
  camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.5})
  hud(s,p);updateGlass(s,p)
 }
+// One step of flight through air or water, and what the ship and crew notice of it.
+const surroundings={ground,get drive(){return s.hp.drive/100},assist:true}
+function atmosphere(stick,dt){
+ const a=p.air,before=a.h
+ for(const {kind,power,damage=0} of fly(a,stick,surroundings,dt)){
+   if(kind==='splash'||kind==='surface'){land.spray.burst(power);sound(power>.7?'boom':'wind')}
+   if(kind==='touch'){land.spray.burst(.35+power*.4,true);sound('couple')}
+   if(kind==='crash'){land.spray.burst(1.3,true);sound('boom');s.say('Hard landing · Damage control to all decks',4)}
+   if(damage>1){s.jolt(damage,kind);if(kind!=='crash')s.say(kind==='splash'?'Hard water entry':a.gear<.6?'Belly landing':'Heavy touchdown',2.4)}
+   s.hit=Math.max(s.hit,Math.min(1,power*.5))
+ }
+ toll(a,s,dt)
+ // High cloud hides the stars, so the sky can turn to where a climb will need it.
+ if(a.h<450)Object.assign(s,clearance(p.nav))
+ if(before>=620&&a.h<620)sound('entry')
+ for(const deck of [330,215])if((before-deck)*(a.h-deck)<0)sound('wind')
+ if(settled(a)&&p.motion.target===0){
+   p.airborne=false;p.landed=true;p.onPad=Math.hypot(a.x,a.z)<21
+   s.say(p.onPad?'Touchdown · Pad 07':'Touchdown · Thrust to lift off',4);sound('ok')
+ }
+ if(a.escape){leaveAir(p);s.say('Clear of the atmosphere · '+p.sector);sound('ok')}
+}
 let last=0,consoleFrame=0
 function frame(ms){
  let dt=last?clamp((ms-last)/1000,0,.65):0;last=ms
@@ -721,20 +801,14 @@ function frame(ms){
  else if(!p.menu){
    // Mass takes time to move. Guidance keeps its crisper response for precise stops, and
    // the burn holds the drives above their rating for as long as the core stays cool.
+   if(p.landed&&!p.walk&&p.motion.target>0){rise(p);openLand();sound('thrust');s.say('Lift off · Pull back to climb',3)}
    p.burn=!!(ctrl.burn||ctrl.aim&&!s.running)&&!p.walk&&!p.landed&&!p.docked&&s.heat<85
    const goal=p.burn?130:p.motion.target
    s.speed=ease(s.speed,goal,p.missions.guided||s.running?2.24:p.burn?1.5:goal>s.speed?.95:1.45,dt)
    if(Math.abs(p.motion.target-s.speed)<.05)s.speed=p.motion.target
    if(p.walk)walk(Math.min(.28,dt),ctrl.x||0,ctrl.y||0)
    else if(p.airborne){
-     let before=p.air.h
-     cruise(p,s,{...ctrl,y:pitch},dt,land.elevation)
-     thermalLoad(p.air,s,dt)
-     // High cloud hides the stars, so the sky can turn to where a climb will need it.
-     if(p.air.h<180)Object.assign(s,clearance(p.nav))
-     if(before>=216&&p.air.h<216)sound('entry')
-     if(before>=114&&p.air.h<114)sound('wind')
-     if(p.air.escape){leaveAir(p);s.say('Clear of the atmosphere · '+p.sector);sound('ok')}
+     atmosphere({x:ctrl.x||0,y:pitch,thrust:s.speedNow/100,sens:p.sens},dt)
    }
    else if(!p.landed&&!p.docked){
      if(p.nav.clear&&(Math.abs(ctrl.x||0)+Math.abs(pitch)>.1||steerTo(s,p.nav.clear,dt)<.03))p.nav.clear=null
@@ -742,7 +816,7 @@ function frame(ms){
      const held=s.running||p.nav.charging||p.missions.tracking(p,s)||p.missions.working
      if(closeRange(p.nav,s,dt,held)){
        openLand();meetAir(p);sound('entry')
-       s.say('Atmospheric interface · Hold a shallow descent',4)
+       s.say('Atmospheric interface · Keep the glide shallow',4)
      }
      if(spool(p.nav,dt,!blocked('jump')))travel('jump')
      if(ctrl.aim&&s.enemy)s.locked=true

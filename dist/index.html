@@ -15,11 +15,11 @@
     <path d="M2 29H15M41 29H54M28 37V52" stroke="#fbac55" stroke-width="2"/>
   </svg>
   <div><b>MERIDIAN <em id="version">V6</em></b><small id="where">ESV–07 &nbsp; / &nbsp; HEAVY CRUISER</small></div></div>
-  <div class="tools"><button id="missions" data-act="missions">Missions</button><button id="attack" data-act="drill"></button><button id="sound" aria-label="Sound" data-act="audio"></button><button id="pause" data-act="pause" aria-label="Pause"></button></div>
+  <div class="tools"><button id="clean" class="fold" data-act="fold" data-fold="all" data-title="interface"></button><button id="missions" data-act="missions">Missions</button><button id="attack" data-act="drill"></button><button id="sound" aria-label="Sound" data-act="audio"></button><button id="pause" data-act="pause" aria-label="Pause"></button></div>
 </header>
 <div id="gauges"></div>
 <canvas id="map" width="270" height="270" hidden></canvas>
-<div id="instruments" hidden><small></small><b></b><span></span><progress value="0" max="1"></progress><label id="heat" hidden>HULL TEMP<i></i></label></div>
+<div id="instruments" hidden><button class="fold" data-act="fold-readings" data-fold="readings" data-title="readings"></button><small></small><b></b><span></span><progress value="0" max="1"></progress><label id="heat" hidden><span>HULL TEMP</span><b></b><i></i></label></div>
 <button id="use" data-act="interact" hidden></button>
 <div id="voyage" hidden></div>
 <button id="leg" data-act="next-leg" hidden><small></small><strong></strong><span></span><i></i></button>
@@ -33,6 +33,7 @@
 <div id="event" role="status"></div>
 <div id="stick"><i></i></div>
 <div id="throttle" aria-label="Propulsion">
+  <button class="fold" data-act="fold-thrust" data-fold="thrust" data-title="thrust lever"></button>
   <button id="hyper" data-act="jump" aria-label="Hyperdrive"><i></i><b>HYPER</b><small>J</small></button>
   <div class="nameplate">THRUST</div><output id="power" for="gate">0%</output>
   <div id="gate" role="slider" tabindex="0" aria-label="Thrust setting" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="thrustHelp">
@@ -41,7 +42,7 @@
   <span class="sr" id="thrustHelp">Drag the lever or select a notch. Use arrow keys to change thrust by ten percent.</span>
   <div class="pair"><button id="idle" data-act="idle">IDLE</button><button id="burn" data-act="burn" aria-label="Hold for burn">BURN</button></div>
 </div>
-<div id="rack"><nav aria-label="Ship controls" id="bar"></nav><div id="flight"></div></div>
+<div id="rack"><button class="fold" data-act="fold-rack" data-fold="rack" data-title="controls"></button><nav aria-label="Ship controls" id="bar"></nav><div id="flight"></div></div>
 </main>
 <section id="overlay" hidden><article role="dialog" aria-modal="true" aria-labelledby="caption">
 <div class="heading"><div><small id="category"></small><h1 id="caption"></h1></div><button id="close" data-act="close" aria-label="Close">×</button></div>

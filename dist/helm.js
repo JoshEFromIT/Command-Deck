@@ -1,8 +1,7 @@
 // Flight model for the leg between open space and the air. Pure functions over plain state:
 // no renderer, no DOM, so the same code runs in the tests and in the game.
 //
-//   space --(range closes to 0)--> atmospheric interface --(cruise)--> valley
-//   valley --(climb past the interface)--> space, range opening again
+//   space --(range closes to 0)--> atmospheric interface --(aero.js)--> ground, sea or orbit
 import {clamp} from './ship.js'
 
 const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x))
@@ -41,32 +40,6 @@ export function closeRange(nav,s,dt,held=false){
   nav.range=clamp(nav.range+nav.rate*dt,0,parking)
   if(nav.range===parking&&nav.rate>0)nav.rate=0
   return nav.range===0
-}
-
-// ---- Atmosphere. `h` is the height used by the scene, 354 at the interface.
-export const top=354
-// Exponential atmosphere, 1 at the valley floor.
-export const density=h=>Math.exp(-Math.max(0,h)/58)
-// Entry begins far above cruising speed. Drag scales with density, so the excess bleeds off
-// deeper down: little happens at first, then the deceleration builds and passes.
-export const entrySpeed=58
-export function airspeed(a,commanded,dt){
-  if(a.v==null)a.v=commanded
-  const rho=density(a.h),before=a.v
-  a.v=ease(a.v,commanded,.02+4.6*rho,dt)
-  a.g=dt?ease(a.g||0,(before-a.v)/dt/9.8,6,dt):a.g||0
-  // Convective heating follows the square root of density times speed cubed.
-  const flux=Math.sqrt(rho)*(a.v/entrySpeed)**3*(1+Math.max(0,-a.vh-28)*.05)
-  a.heat=ease(a.heat||0,flux*7.4,1.5,dt)
-  return a.v
-}
-// Heat beyond the hull's rating is carried by the shields first, then by the hull.
-export function thermalLoad(a,s,dt){
-  const over=Math.max(0,(a.heat||0)-1)
-  if(!over)return false
-  if(s.shield>0)s.shield=Math.max(0,s.shield-over*26*dt)
-  else s.hp.hull=Math.max(12,s.hp.hull-over*7*dt)
-  return true
 }
 
 // ---- Hyperdrive spool. Latched by one command and cancelled by another, so it works the

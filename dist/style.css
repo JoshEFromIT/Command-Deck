@@ -437,3 +437,29 @@ article.ops{background:#12191f}
 #heat i{display:block;height:5px;margin-top:4px;background:linear-gradient(90deg,#ffd49a,#ff7a3c) 0/var(--v,0%) no-repeat,#1b2731;border-right:2px solid #ff5a36}
 #heat.over{color:#ff8a66}
 @media(max-height:620px){#hyper{min-height:30px;margin-bottom:4px}#hyper b{font-size:12px}#hyper small{font-size:9px}#idle,#burn{min-height:26px;font-size:11px}}
+#heat{display:grid;grid-template-columns:1fr auto;gap:0 8px}#heat i{grid-column:1/-1}#heat b{font:inherit;color:#9fe0ff}
+
+/* ---- Panels that tuck away */
+.fold{pointer-events:auto;min-height:0;min-width:0;padding:0;background:none;border:0;color:var(--led);display:grid;place-items:center}
+.fold:before{content:'';width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+.fold[aria-expanded=false]:before{transform:translateY(2px) rotate(225deg)}
+.fold:after{content:'';position:absolute;inset:-9px}
+#clean{position:relative;width:45px;height:45px;background:#26333f;border:1px solid #5d92a6}
+#clean:before,#clean[aria-expanded=false]:before{width:17px;height:13px;border-width:2px;border-radius:2px;transform:none;background:linear-gradient(currentColor 0 0) 0 100%/100% 4px no-repeat}
+#clean[aria-expanded=false]:before{background:none}
+#rack>.fold{position:absolute;left:50%;bottom:calc(100% + 1px);width:58px;height:16px;margin-left:-29px}
+.fold-rack #rack>:not(.fold){display:none!important}.fold-rack #rack>.fold{bottom:0;height:26px;background:var(--coal);border:1px solid #45647d;border-radius:6px;width:74px;margin-left:-37px}
+.fold-rack #event{bottom:calc(var(--bt) + 42px)}.fold-rack #use{bottom:calc(var(--bt) + 36px)}.fold-rack #use:not([hidden])~#event{bottom:calc(var(--bt) + 92px)}
+#throttle>.fold{position:absolute;right:0;bottom:calc(100% + 3px);width:100%;height:17px}
+.fold-thrust #throttle{width:54px;height:clamp(150px,27vh,210px);padding:5px 4px;bottom:var(--bt)}
+.fold-thrust #hyper,.fold-thrust .nameplate,.fold-thrust .pair,.fold-thrust #detents{display:none}
+.fold-thrust #power{font-size:15px;margin:0}.fold-thrust #travel{inset:15px 0}.fold-thrust #handle{width:36px;height:20px;right:5px}.fold-thrust #rail{right:16px}
+#gauges>.fold,#instruments>.fold{position:absolute;right:5px;top:6px;width:20px;height:16px;z-index:1}
+#gauges>.fold{right:-24px;top:0}
+.fold-readings #gauges{width:auto;gap:7px}.fold-readings #gauges label,.fold-readings #gauges .track{display:none}
+.fold-readings #gauges .meter>div{display:none}.fold-readings #gauges .meter:not(.low){opacity:.75}
+.fold-readings #instruments{width:auto;padding:7px 30px 7px 10px;grid-template-columns:auto auto}.fold-readings #instruments>:not(b,.fold){display:none}
+.fold-readings #instruments>.fold{top:9px}
+.fold-all #compass,.fold-all #map,.fold-all .identity small,.fold-all #missions,.fold-all #attack{display:none!important}
+.fold-all .identity{opacity:.55}
+@media(max-width:680px){#clean{width:36px;height:36px}#gauges>.fold{right:-20px}}

@@ -112,7 +112,20 @@ function atmosphere(hull){
  }
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ix);mesh(group1,geo,mat)
+ // Heat shield: a hexagonal field ahead of the bow that glows hotter as it takes the load.
+ const shell={out:{value:0},heat:u.heat,time:u.time}
+ const front=mesh(hull,new T.SphereGeometry(1,48,24,0,tau,0,PI*.42),new T.ShaderMaterial({...glow,uniforms:shell,
+   vertexShader:`varying vec2 st;varying vec3 n,e,at;void main(){st=uv;at=position;vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;e=-p.xyz;gl_Position=projectionMatrix*p;}`,
+   fragmentShader:`varying vec2 st;varying vec3 n,e,at;uniform float out0,heat,time;
+   float hex(vec2 p){p=abs(p);return max(dot(p,vec2(.5,.866)),p.x);}
+   void main(){vec2 g=at.xz*17.,s=vec2(1.,1.732),a=mod(g,s)-s*.5,b=mod(g-s*.5,s)-s*.5;float d=min(hex(a),hex(b)),line=smoothstep(.4,.48,d);
+    float rim=pow(1.-abs(dot(normalize(n),normalize(e))),2.),edge=smoothstep(.98,.6,length(at.xz));
+    vec3 cool=vec3(.2,.6,1.),hot=mix(vec3(1.,.34,.08),vec3(1.,.86,.6),smoothstep(.5,1.4,heat));
+    vec3 c=mix(cool,hot,smoothstep(.08,.6,heat));float flow=.75+.25*sin(at.y*30.-time*26.+at.x*9.);
+    gl_FragColor=vec4(c*(1.+heat),out0*edge*(line*.34+rim*.4+.05+heat*.34*flow));${screenColor}}`.replaceAll('out0','spread')}),0,.2,-4)
+ front.material.uniforms.spread=shell.out;front.rotation.x=-PI/2;front.scale.set(10.5,11.5,5.2);front.userData.keep=true
  return (s,p)=>{
+   shell.out.value=p.airborne?p.air.shield*(p.air.guard>0||p.trip?1:.1):0;front.visible=shell.out.value>.01
    const v=p.airborne?Math.min(1.25,p.air.heat*1.45):0
    group1.visible=v>.006
    u.heat.value=v;u.time.value=s.t
@@ -130,7 +143,7 @@ export function filmicFX(scene,ship,space){
  return {update(s,p,dt,wave,density,nav){
    exhaust(s,p,wave);heat(s,p)
    const a=p.air,h=a.h
-   const high=p.airborne?smooth5((orbitHeight-h)/114):p.landed?1:0
+   const high=p.airborne?smooth5((orbitHeight-h)/330):p.landed?1:0
    const orient=space.sky.quaternion.clone().invert()
    const real=space.world.position
    base.copy(arc)
@@ -138,7 +151,7 @@ export function filmicFX(scene,ship,space){
    const start=base.clone().normalize().applyQuaternion(space.sky.quaternion)
    // Let the spherical limb slip beneath the bow during the descent. The
    // curved high atmosphere and the valley share a common sun direction.
-   const down=smooth5((orbitHeight-h)/132)
+   const down=smooth5((orbitHeight-h)/400)
    dir.set(.025,-.26-down*.73,-1+down*.73).normalize()
    q.setFromUnitVectors(start,dir)
    // Range in space and height in the air drive one distance, so the limb never jumps.

@@ -27,7 +27,25 @@ export function rescuePod(scene,inside){
    box(crate,sos,0,0,.596,.16,.038,.018);box(crate,sos,0,0,.597,.038,.16,.018)
    bake(crate);crates.push(crate)
  }
+ // Wren: a small lifting-body shuttle, scorched and trailing smoke.
+ const wren=group(scene),body=group(wren)
+ {
+   const nose=new T.Mesh(new T.CapsuleGeometry(1.25,4.6,10,24),ivory);nose.rotation.x=PI/2;nose.scale.set(1.25,1,.78);body.add(nose)
+   box(body,ink,0,-.72,.3,2.5,.5,5.6);box(body,ink,0,.62,-2.5,1.5,.32,1.1,-.35)
+   for(const e of [-1,1]){box(body,ivory,e*2.6,-.35,1.4,3.6,.16,2.2,0,e*-.32,e*.08);box(body,trim,e*4.3,.3,2.3,.14,1.5,1.3,0,0,e*-.2);cyl(body,silver,e*.8,.15,3.4,.44,.56,1.1,20,PI/2);cyl(body,ink,e*.8,.15,3.97,.4,.4,.06,20,PI/2)}
+   box(body,silver,0,1.25,2.5,.16,1.4,1.5,-.3);bake(body)
+ }
+ const tail=[0,1,2,3,4].map(i=>halo(wren,0,.3,6+i*4.4,4+i*2.4,4+i*2.4,0x9aa3ab,.3-i*.045));wren.visible=false
  return (p,s)=>{
+   const craft=p.missions.craft;wren.visible=!!craft&&p.airborne
+   if(wren.visible){
+     // Same frame as the ground: the ship stays at the origin and the world turns around it.
+     const c=Math.cos(p.air.yaw),a=Math.sin(p.air.yaw),x=craft.x-p.air.x,z=craft.z-p.air.z,base=p.out?p.air.h+4.71:0
+     wren.position.set(x*c-z*a,base+craft.h-p.air.h,x*a+z*c+(p.out?0:26))
+     if(p.missions.working)wren.position.lerp(V(0,base-3.2,p.out?1:20),p.missions.ratio**2)
+     wren.rotation.set(-.1,craft.yaw-p.air.yaw,craft.roll,'YXZ')
+     tail.forEach((o,i)=>o.position.x=Math.sin(s.t*1.7+i)*.3*i)
+   }
    const m=p.missions
    crates.forEach((o,i)=>o.visible=i<m.cargo.cargo)
    beam.visible=false;g.visible=!!m.tracking(p,s)

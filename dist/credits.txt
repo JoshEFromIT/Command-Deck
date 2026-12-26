@@ -18,6 +18,15 @@ CGI Moon Kit by Ernie Wright, NASA Scientific Visualization Studio
 https://svs.gsfc.nasa.gov/4720/
 Lunar imagery from NASA, GSFC and Arizona State University, adapted for the game.
 
+CREW
+
+Microsoft Rocketbox Avatar Library, MIT license
+Copyright (c) 2020 Microsoft
+https://github.com/microsoft/Microsoft-Rocketbox
+Eight avatars and their motion-captured animations. Clothing was recolored as ship's
+uniforms, textures were resized and the models were converted to glTF.
+See assets/crew/LICENSE.txt for the license.
+
 INTERIOR EQUIPMENT AND SURFACES
 
 Poly Haven, CC0

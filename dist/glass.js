@@ -25,7 +25,7 @@ let previous=''
 export function updateGlass(s,p){
  const seated=!p.out&&!p.walk&&!p.trip
  const map=p.walk&&!p.ground&&!p.out&&p.map
- const signature=[seated,p.page,p.diag,p.landed,s.boost,s.auto,s.locked,map,p.airborne,p.docked,p.air.entry].join()
+ const signature=[seated,p.page,p.diag,p.landed,s.boost,s.auto,s.locked,map,p.airborne,p.docked,p.air.gearDown,p.air.shieldUp].join()
  if(previous===signature)return
  previous=signature
  document.body.classList.toggle('pilot',seated)
@@ -41,6 +41,6 @@ export function updateGlass(s,p){
  engine.hidden=!!p.diag;diagnostics.hidden=!p.diag
  const toggle=['diag',p.diag?'Drive':'Trends']
  row('engine',p.landed||p.docked?[toggle]:[['minus','− 10'],toggle,['plus','+ 10']])
- row('flight',p.docked?[['service','Service'],['dock','Undock']]:p.airborne?[['cruise',p.air.entry?'Level':'Glide'],['land','Land'],['climb','Orbit']]:p.landed?[['ground','Explore'],['land','Launch']]:[['nav','Nav'],['jump','Jump'],['land','Land']])
+ row('flight',p.docked?[['service','Service'],['dock','Undock']]:p.airborne?[['gear',p.air.gearDown?'Gear up':'Gear down'],['heatshield',p.air.shieldUp?'Stow shield':'Heat shield'],['land','Autoland']]:p.landed?[['ground','Explore']]:[['nav','Nav'],['jump','Jump'],['cruise','Descend']])
  row('tactical',p.landed||p.docked||p.airborne?[['systems','Systems']]:[['lock',s.locked?'Locked':'Lock'],['boost',s.boost?'Boost on':'Boost'],['auto',s.auto?'Auto on':'Auto']])
 }

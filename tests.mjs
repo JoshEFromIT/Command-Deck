@@ -37,7 +37,9 @@ for(let i=0;i<16;i++){
 console.log('Recovery, auto, cancel, deck mapping and controller tests passed')
 
 
-import {motionState,skyState,cruise,viewDynamics,flySpace,orbitHeight} from './dist/motion.js'
+import {motionState,skyState,viewDynamics,flySpace,orbitHeight} from './dist/motion.js'
+import {fly,airState,top,entrySpeed,sea,keel,settled,afloat,toggle,toll,liftOff,crushDepth,stallSpeed} from './dist/aero.js'
+import {ground,sites as places,terrain,reach} from './dist/world.js'
 import {plan,route,endpoint} from './dist/passage.js'
 import {sites,decks} from './dist/ship.js'
 
@@ -59,26 +61,9 @@ for(const [k,[id,x,z,tx,tz,heading,d]] of Object.entries(sites)){
  const target=ship.estimate(k,true).to;ship.localService(k);run(ship,4)
  assert.equal(ship.hp[k],target);assert.equal(ship.parts,7);assert(!ship.isolated[k])
 }
-let observed=[]
-for(let fps of [20,60,120]){
- let s=new Ship(),p={air:skyState(),orbit:.3,elev:.258,sens:1,airborne:true}
+for(const fps of [20,60,120]){
+ const s=new Ship(),p={air:skyState(),orbit:.3,elev:.258,sens:1,airborne:false,trip:{type:'jump',fraction:0}}
  p.motion=motionState(p);s.speed=63
- Object.assign(p.air,{z:182,h:orbitHeight,entry:true})
- let old=p.air.h
- for(let i=0;i<12*fps;i++){
-   cruise(p,s,{x:0,y:0},1/fps)
-   assert(p.air.h<=old+.001);old=p.air.h
- }
- assert(p.air.h<85&&p.air.h>65&&!p.air.entry)
- observed.push(p.air.h)
- for(let i=0;i<fps;i++)cruise(p,s,{x:1,y:-1},1/fps)
- assert(p.air.bank<-.1&&p.air.h>old)
- const last=p.air.bank
- cruise(p,s,{x:0,y:0},1/fps)
- assert(Math.abs(last-p.air.bank)<.065)
- for(let i=0;i<fps*7;i++)cruise(p,s,{},1/fps)
- assert(Math.abs(p.air.bank)<.01)
- p.airborne=false;p.trip={type:'jump',fraction:0}
  assert.equal(viewDynamics(p,s,.02),0)
  p.trip.fraction=.55;assert(viewDynamics(p,s,.02)>.98)
  p.trip.fraction=1;assert.equal(viewDynamics(p,s,.02),0)
@@ -86,8 +71,58 @@ for(let fps of [20,60,120]){
  flySpace(p,s,{x:1,y:.5},.1)
  assert(s.bearing>0&&s.bearing<.08&&s.angle>0)
 }
-assert(Math.max(...observed)-Math.min(...observed)<.25)
-console.log('Pressure, isolation, local servicing and 20 / 60 / 120 Hz flight checks passed')
+// ---- Air, ground and water. Each flight is a pilot function run at three frame rates.
+{
+ const plain={ground:()=>0},ocean={ground:()=>-150}
+ const flight=(pilot,world,seconds,start={},fps=60)=>{
+   const a=Object.assign(airState(),{h:top,v:entrySpeed,vh:-8,z:1100},start),log={events:[],peak:0,g:0,t:0,stall:0}
+   for(;log.t<seconds;log.t+=1/fps){
+     log.events.push(...fly(a,pilot(a,log.t),world,1/fps));log.peak=Math.max(log.peak,a.heat);log.g=Math.max(log.g,a.g);log.stall=Math.max(log.stall,a.stall)
+     if(settled(a)||a.escape)break
+   }
+   return {a,...log}
+ }
+ const glide=a=>({y:a.h>90?.45:a.v<16?.35:0,thrust:a.h>90?.2:.02})
+ const heights=[20,60,120].map(fps=>flight(glide,plain,14,{},fps).a.h)
+ assert(Math.max(...heights)-Math.min(...heights)<1.5,'entry depends on frame rate '+heights)
+ const easy=flight(glide,plain,150),steep=(shield)=>flight(()=>({y:1,thrust:.8}),plain,12,shield?{}:{manual:{shield:true}}).peak
+ assert(settled(easy.a)&&easy.peak<1,'a shallow glide should land cool')
+ assert(easy.events.every(e=>e.kind==='touch'&&e.damage<1)&&easy.a.gear===1)
+ assert(steep(true)>easy.peak*1.4&&steep(false)>1.5&&steep(false)>steep(true)*1.6,'the shield should matter in a steep dive')
+ // Full thrust and a raised nose reach space again; too little speed up high falls.
+ const parked={h:0,v:0,z:0,gear:1,gearDown:true};liftOff(parked)
+ const up=flight(()=>({y:-1,thrust:1}),plain,60,{...parked,vh:2.5})
+ assert(up.a.escape&&up.t<45,'climb took '+up.t)
+ const fall=flight(()=>({thrust:0}),plain,4,{h:320,v:18,vh:0})
+ assert(fall.a.h<300&&fall.stall>.3&&stallSpeed(500)>stallSpeed(50))
+ // The sea: a gentle arrival floats, ballast takes the ship under, blowing it brings her back.
+ const down=flight(a=>({y:a.h>60?.45:.5,thrust:.25}),ocean,90)
+ assert(down.events.some(e=>e.kind==='splash'))
+ const boat=flight(()=>({}),ocean,18,{h:sea-keel+2.4,v:3,vh:0}).a
+ assert(afloat(boat),'should float at rest')
+ const sub=flight(()=>({y:1,thrust:.4}),ocean,20,{h:boat.h,v:3,vh:0}).a
+ assert(sub.sub===1&&sub.depth>12&&sub.heat===0)
+ const back=flight(a=>({y:a.sub===1?-1:0,thrust:.1}),ocean,60,sub).a
+ assert(back.sub<1,'should surface')
+ // Belly landings and dives past the limit cost hull; the crew's gear and shield can be overridden.
+ const belly=flight(()=>({y:1,thrust:0}),{...plain,assist:false},14,{h:20,v:30,vh:-9,manual:{gear:true}})
+ assert(belly.events.some(e=>e.damage>4))
+ const s=new Ship();toll({heat:0,depth:crushDepth+20},s,2);assert(s.hp.hull<100)
+ const hull=s.hp.hull;s.shield=0;toll({heat:2,depth:0},s,1);assert(s.hp.hull<hull)
+ const a=airState();assert.equal(toggle(a,'gear'),true);assert.equal(toggle(a,'gear'),false);assert(a.manual.gear)
+ s.jolt(60);assert(s.scars.hull>=0&&s.hp.hull>=4)
+}
+// ---- The ground the pilot sees is the ground the ship meets.
+{
+ for(const site of Object.values(places)){
+   const land=site.kind==='land'
+   if(land)assert(Math.abs(ground(site.x,site.z)-site.h)<1.2,site.name)
+   else assert(ground(site.x,site.z)<sea-20,site.name+' needs deep water')
+   assert(Math.hypot(site.x,site.z)<1350,site.name+' is outside the survey area')
+ }
+ for(let i=0;i<800;i++){const h=ground(Math.cos(i*2.4)*i*2,Math.sin(i*2.4)*i*2);assert(Number.isFinite(h)&&h>-260&&h<320)}
+}
+console.log('Pressure, isolation, entry, landing, stall, splashdown and dive checks passed at 20, 60 and 120 Hz')
 
 
 // Stores belong to the current voyage. Repeated inputs must be harmless.

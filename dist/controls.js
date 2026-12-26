@@ -1,6 +1,6 @@
 import {clamp} from './ship.js'
 export const bindings=['accept','back','lock','systems','minus','plus','aim','fire','view','pause','torpedo','jump','boost','auto','deck','drill']
-export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'land',Enter:'accept',ArrowUp:'up',ArrowDown:'down'}
+export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'fold',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther'}
 export function readPad(g,prev,dz){
  const axes=Array.from(g?.axes||[],v=>Math.abs(v)<=dz?0:Math.sign(v)*(Math.abs(v)-dz)/(1-dz))
  const held=Array.from(g?.buttons||[],b=>b.pressed||b.value>.35)
@@ -14,6 +14,8 @@ export function controls(ui){
  const gate=document.getElementById('gate'),travel=document.getElementById('travel')
  const lane=document.getElementById('hyper')
  let dragged=null,gated=false
+ const touches=new Map();let spread=0
+ const gap=()=>{const [a,b]=[...touches.values()];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
  function shift(e){
    const b=travel.getBoundingClientRect(),limit=lane.getBoundingClientRect().bottom
    if(!b.height)return
@@ -39,7 +41,7 @@ export function controls(ui){
    if(pad===mode)return
    mode=pad;document.body.classList.toggle('pad',pad);ui.pad(pad)
  }
- function reset(){down={};joy=[0,0];mouse=start=dragged=null;lastStep=0;nub.style.transform='none'}
+ function reset(){down={};touches.clear();joy=[0,0];mouse=start=dragged=null;lastStep=0;nub.style.transform='none'}
  function press(action){
    down[action]=true;ui.action(action)
  }
@@ -62,7 +64,10 @@ export function controls(ui){
        btn.onlostpointercapture=()=>{delete down[act]}
      }
    } else if(e.target.id==='world'&&!ui.inMenu()){
-     start=mouse=e;e.target.setPointerCapture(e.pointerId)
+     touches.set(e.pointerId,e);e.target.setPointerCapture(e.pointerId)
+     // A second finger turns the drag into a pinch until both are lifted.
+     if(touches.size===2){spread=gap();mouse=start=null}
+     else if(touches.size===1)start=mouse=e
    }
  })
  addEventListener('click',e=>{
@@ -75,12 +80,22 @@ export function controls(ui){
     }else if(e.target.id==='overlay')ui.action('close')
  })
  addEventListener('pointermove',e=>{
+   if(touches.has(e.pointerId))touches.set(e.pointerId,e)
+   if(touches.size===2){const now=gap();if(spread>8&&now>8)ui.zoom(spread/now);spread=now;return}
    if(mouse?.pointerId===e.pointerId){if(start&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)>8)start=null;ui.look((e.clientX-mouse.clientX)*.006,(e.clientY-mouse.clientY)*.006);mouse=e}
  })
- for(let type of ['pointerup','pointercancel'])addEventListener(type,e=>{if(e.pointerId===mouse?.pointerId){
+ // Wheels report lines or pixels, and a trackpad pinch arrives as a wheel with ctrl held.
+ addEventListener('wheel',e=>{
+   if(ui.inMenu()||e.target.id!=='world')return
+   e.preventDefault();ui.zoom(Math.exp(clamp(e.deltaY*(e.deltaMode?18:1),-120,120)*(e.ctrlKey?.011:.0016)))
+ },{passive:false})
+ for(let type of ['pointerup','pointercancel'])addEventListener(type,e=>{
+   touches.delete(e.pointerId)
+   if(e.pointerId===mouse?.pointerId){
    if(start&&type==='pointerup')ui.tap(e.clientX,e.clientY)
    mouse=start=null
  }})
+ for(const type of ['gesturestart','gesturechange'])addEventListener(type,e=>e.preventDefault(),{passive:false})
  stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);stick.onpointermove(e)}
  stick.onpointermove=e=>{
    if(!stick.hasPointerCapture(e.pointerId))return

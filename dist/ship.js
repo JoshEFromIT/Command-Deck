@@ -110,6 +110,11 @@ export class Ship {
     if(this.hp.hull<67)this.hazards.hull='Breach'
     if(this.hazards[key]||this.breach)this.sound('rupture')
   }
+  // Structural damage from flying, not from weapons.
+  jolt(amount,cause='impact'){
+    this.hp.hull=clamp(this.hp.hull-amount,4);this.lastImpact=this.t;this.energy=clamp(amount/40,.25,1);this.hit=1
+    if(this.hp.hull<67){this.scars.hull=this.t;this.isolated.hull=false;this.hazards.hull='Breach';this.sound('rupture')}
+  }
   get evadeBy(){return this.enemyGun==='Torpedo'?50:40}
   get tubeStatus(){
     return this.hp.guns<20?'Offline':!this.tubes?'Empty':this.reload>0?this.reload.toFixed(1)+' s':'× '+this.tubes

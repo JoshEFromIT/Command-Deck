@@ -119,17 +119,26 @@ export function cruiser(scene){
   mark(pod,{u:pod.u(5.6),v:.11,w:2.4,h:.45,right:-1,up:1},number)
   mark(mirrored(pod),{u:pod.u(5.6),v:.11,w:2.4,h:.45,right:1,up:1},number)
 
-  const gear=group(hull)
-  hardpoints.gear.forEach((root,i)=>{
-    const [x,y,z]=hardpoints.feet[i],k=y+.36
-    pipe(gear,silver,root,[x,k,z],.24,.13)
-    for(const e of [-1,1])pipe(gear,rim,[root[0],root[1],root[2]+e*.8],[(root[0]+x)/2,(root[1]+k)/2,(root[2]+z)/2+e*.12],.13,.09)
-    cyl(gear,rim,x,y+.42,z,.17,.3,.34);cyl(gear,ink,x,y+.15,z,.5,.76,.3)
-    hoop(gear,trim,x,y+.3,z,.5,.03)
+  // Each leg hangs from its own hinge, so it can swing aft into the hull. The foot slides on
+  // the strut, which is how the ship visibly settles when it lands.
+  const legs=hardpoints.gear.map((root,i)=>{
+    const [x,y,z]=hardpoints.feet[i].map((v,k)=>v-root[k]),leg=group(hull,...root),foot=group(leg)
+    pipe(leg,rim,[0,.2,0],[x*.55,y*.55,z*.55],.3,.24)
+    for(const e of [-1,1])pipe(leg,rim,[0,0,e*.8],[x*.55,y*.55,z*.55+e*.12],.12,.09)
+    box(leg,iron,-x*.12,-.12,0,.9,.1,2.1)
+    pipe(foot,silver,[x*.4,y*.4,z*.4],[x,y+.36,z],.15,.13)
+    cyl(foot,rim,x,y+.42,z,.2,.34,.34);cyl(foot,ink,x,y+.15,z,.52,.8,.3)
+    hoop(foot,trim,x,y+.3,z,.52,.03)
+    bake(foot);return {leg,foot,side:Math.sign(root[0])}
   })
-  bake(gear)
+  // gear 0 stowed to 1 locked down; squat is strut travel in units, negative when compressed.
+  const stance=(gear,squat=0)=>legs.forEach(({leg,foot,side},i)=>{
+    const g=Math.min(1,Math.max(0,gear*1.25-(i>>1)*.25)),e=g*g*(3-2*g)
+    leg.visible=e>.01;leg.rotation.set((1-e)*1.75,0,(1-e)*-.5*side);leg.scale.setScalar(.55+.45*e);foot.position.y=-squat
+  })
+  stance(0)
   const shield=deflector(hull)
-  return {hull,gear,
+  return {hull,stance,
     // Exterior surfaces reflect whichever light rig surrounds the ship.
     update(s){
       const drive=s.hp.drive/100

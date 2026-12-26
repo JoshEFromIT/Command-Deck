@@ -82,10 +82,30 @@ for(const dt of [1/20,1/60,1/120]){
    assert(state.trip.duration>0,id)
    advance(state,v,state.trip.duration,()=>{})
  }
- for(let guard=0;!m.done&&guard<55;guard++){
+ // Stand in for the pilot: put the ship where the leg asks for it to be.
+ const fly=()=>{
+   const l=m.leg,site=l.site,air=state.air
+   if(l.goal==='orbit'){
+     Object.assign(air,{g:9});state.airborne=true;for(let i=0;i<2/dt&&m.stage;i++)m.update(state,v,dt)
+     assert.equal(m.leg.goal,'float','rough climbs should cost the patients');air.g=1;fly();m.act(state,v,trip,()=>{})
+     for(let i=0;i<4/dt;i++)m.update(state,v,dt)
+     state.airborne=false;return
+   }
+   if(l.goal==='catch'){
+     Object.assign(air,{h:500,x:0,z:0,yaw:0});m.update(state,v,dt);assert(m.craft)
+     Object.assign(air,{x:m.craft.x,z:m.craft.z,h:m.craft.h+8});return
+   }
+   Object.assign(air,{x:site.x,z:site.z,v:0,h:l.goal==='land'?site.h:l.goal==='float'?-9:site.h+12,sub:l.goal==='dive'?1:l.goal==='float'?.5:0})
+   if(l.goal==='land'){state.airborne=false;state.landed=true;state.onPad=false}
+ }
+ for(let guard=0;!m.done&&guard<140;guard++){
    if(!m.active)m.begin(v)
    const id=m.order(state,v).id
+   if(id==='wait'&&m.working){for(let i=0;i<5/dt&&m.working;i++){if(m.craft)Object.assign(state.air,{x:m.craft.x,z:m.craft.z,h:m.craft.h+8});m.update(state,v,dt)}transfers++;continue}
+   if(id==='liftoff'){state.landed=false;state.airborne=true;state.air.sub=0;continue}
+   if(id==='fly'){fly();if(m.leg.goal)m.update(state,v,dt);continue}
    m.act(state,v,trip,()=>assert.fail(id))
+   if(id==='cruise'){state.airborne=true;state.landed=false}
    if(id==='guide'||id==='brake'){
      for(let i=0;i<40/dt;i++){
        v.speed=ease(v.speed,state.motion.target,2.24,dt)
@@ -106,8 +126,8 @@ for(const dt of [1/20,1/60,1/120]){
      transfers++
    }
  }
- assert(m.done);assert.equal(transfers,9)
- assert.deepEqual(m.cargo,{cargo:0,aboard:0,saved:10,delivered:10})
+ assert(m.done,'stuck at '+m.current?.title+' '+m.stage+' '+m.order(state,v).id);assert(transfers>=19)
+ assert.deepEqual(m.cargo,{cargo:0,aboard:0,saved:19,delivered:17})
  m.restart();assert.equal(new Missions(storage).index,0)
 }
-console.log('Four missions, nine transfers, beacon guidance and checkpoint reloads passed at 20, 60 and 120 Hz')
+console.log('Eight missions, landing, splashdown, dive, catch and gentle climb, beacon guidance and checkpoint reloads passed at 20, 60 and 120 Hz')

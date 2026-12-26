@@ -1,5 +1,6 @@
 import {dispatch} from './missions.js'
 import {roster} from './crew.js'
+import {advice,top,crushDepth} from './aero.js'
 import {distance} from './passage.js'
 import {flightInfo} from './approach.js'
 import {systems,places,decks,room,entries,sites,limit} from './ship.js'
@@ -37,7 +38,7 @@ $('#detents').innerHTML=Array.from({length:11},(_,i)=>'<i><span>'+(i%2?'':100-i*
 $('#tape').innerHTML=Array.from({length:41},(_,i)=>'<i>'+(i%5===0?'<span></span>':'')+'</i>').join('')
 const tape=$('#tape'),ticks=[...tape.querySelectorAll('span')]
 const readings=[['shield','Shields','#91d4d4'],['hull','Hull','#c8dbe2'],['air','Oxygen','#f3b460']]
-$('#gauges').innerHTML=readings.map(([i,t,h])=>'<button data-act="diagnose-'+(i==='shield'?'field':i)+'" class="meter" style="--tone:'+h+'">'+icon(i)+'<div><label>'+t+'<strong></strong></label><div class="track"><i></i></div></div></button>').join('')
+$('#gauges').innerHTML='<button class="fold" data-act="fold-readings" data-fold="readings" data-title="readings"></button>'+readings.map(([i,t,h])=>'<button data-act="diagnose-'+(i==='shield'?'field':i)+'" class="meter" style="--tone:'+h+'">'+icon(i)+'<div><label>'+t+'<strong></strong></label><div class="track"><i></i></div></div></button>').join('')
 const meters=Array.from(document.querySelectorAll('.meter'))
 $('#pause').innerHTML=icon('pause')
 export function hud(s,p){
@@ -56,9 +57,9 @@ export function hud(s,p){
  const atLift=p.walk&&!p.ground&&!p.out&&p.z>=39.65&&a===9
  const atHelm=!p.out&&!p.walk
  const protectedSpace=p.landed||p.docked||p.airborne
- const canFly=p.trip&&['land','launch','return','cruise'].includes(p.trip.type)&&p.air.h<=322&&p.air.h>=28
+ const canFly=p.trip&&['land','launch','return','cruise'].includes(p.trip.type)&&p.air.h<=820&&p.air.h>=20
  const place=p.out?'Exterior':p.ground?'Landing pad':p.walk?places[a]:'Bridge'
- const barKey=[p.out,p.walk,p.ground,p.landed,atLift,p.deck,p.map,!!p.stand,!!p.lift,p.docked,p.airborne,!!p.route,!!canFly,p.brisk,p.air.entry,p.planet,s.drill,p.pad,p.trip?.type].join()
+ const barKey=[p.out,p.walk,p.ground,p.landed,atLift,p.deck,p.map,!!p.stand,!!p.lift,p.docked,p.airborne,!!p.route,!!canFly,p.brisk,p.air.gearDown,p.air.shieldUp,p.air.sub>.25,p.planet,s.drill,p.pad,p.trip?.type].join()
  if(last!==barKey){
    document.body.classList.toggle('travel',!!p.trip)
    document.body.classList.toggle('surface',protectedSpace)
@@ -69,7 +70,7 @@ export function hud(s,p){
    const sys=btn('systems','Systems','systems','Y','action')
    let controls=camera
    if(!p.walk){
-     controls+=(p.airborne?btn('nav','Flight','nav','A'):btn('back','Walk','walk','B'))+sys
+     controls+=(p.airborne?'':btn('back','Walk','walk','B'))+sys
      if(!protectedSpace)controls+=(atHelm||s.combat?'':btn('lock','Lock','lock','X'))+btn('torpedo','Torpedo','torpedo','LS')+btn('fire','Fire','fire','RT')
    }else if(p.ground){
      controls+=btn('accept','Board','bridge','A')
@@ -82,10 +83,10 @@ export function hud(s,p){
    $('#bar').innerHTML=controls;$('#bar').hidden=!!p.lift||!!p.stand
    $('#flight').innerHTML=p.walk||atHelm||s.combat?'':
     p.docked?btn('service','Service','systems')+btn('dock','Undock','dock'):
-    p.landed?btn('ground','Explore','walk')+btn('land','Launch','land'):
-    p.airborne?btn('cruise',p.air.entry?'Level':'Glide','nav')+btn('climb','Orbit','jump')+btn('land','Land','land'):
+    p.landed?btn('ground','Explore','walk'):
+    p.airborne?btn('gear',p.air.gearDown?'Gear up':'Gear down','land','X',p.air.gearDown?'active':'')+btn('heatshield',p.air.shieldUp?'Stow shield':'Heat shield','shield','D▲',p.air.shieldUp?'active':'')+(p.air.sub>.25?'':btn('land','Autoland','nav')):
     btn('nav','Flight','nav','A')+btn('cruise','Fly to '+p.planet,'land')
-   $('#throttle').hidden=p.walk||p.landed||p.docked
+   $('#throttle').hidden=p.walk||p.docked
    $('#voyage').hidden=!p.trip
    $('#voyage').innerHTML=p.trip?btn('view',p.out?'Bridge':'Exterior','view','View')+(canFly?btn('manual','Take control','nav','X'):'')+btn('skip','Finish','jump','A'):''
    $('#compass').hidden=p.walk||p.landed||s.combat||atHelm
@@ -126,9 +127,10 @@ export function hud(s,p){
  meter.hidden=!info.length
  if(info.length){
    text('#instruments small',info[0]);text('#instruments b',info[1]);text('#instruments span',info[2])
-   meter.querySelector('progress').value=p.trip?.fraction??(p.air.h/354)
+   meter.querySelector('progress').value=p.trip?.fraction??(p.air.sub>=1?p.air.depth/crushDepth:p.air.h/top)
    const heat=$('#heat')
-   heat.hidden=!(p.airborne&&p.air.heat>.12)
+   heat.hidden=!(p.airborne&&(p.air.heat>.12||p.air.shield>.02))
+   text('#heat b',p.air.shield>.02?'SHIELD '+Math.round(p.air.guard)+'%':'')
    heat.style.setProperty('--v',Math.min(100,p.air.heat*70)+'%');heat.classList.toggle('over',p.air.heat>1)
  }
 
@@ -178,11 +180,11 @@ export function hud(s,p){
  else if(s.incoming)contact=systems[s.incoming]+' · Impact in '+s.eta.toFixed(1)+' s'
  else if(s.combat)contact='Raider '+s.wave+'/3 · '+s.enemy+'%'+(s.locked?' · Locked':'')
  else if(s.breach)contact='Hull breach · '+Math.round(s.pressure)+'% pressure'
- else if(p.airborne&&p.air.heat>1)contact='Hull overheating · '+(p.trip?'Ease off':'Pull up')
+ else if(p.airborne&&!p.trip&&advice(p.air)[1])contact=advice(p.air)[0]
  else if(s.thermal>=85)contact='Overheating · Reduce thrust'
  else if(s.critical)contact=Object.values(s.hazards)[0]||(s.hp.air<50?'Life support failing':s.hp.hull<40?'Hull critical':'Low oxygen')
  else if(s.repair)contact='Repairing '+systems[s.repair]+' · '+Math.floor(s.hp[s.repair])+'%'
- text('#contact',contact);$('#contact').classList.toggle('alert',!!s.incoming||s.critical||p.airborne&&p.air.heat>1)
+ text('#contact',contact);$('#contact').classList.toggle('alert',!!s.incoming||s.critical||p.airborne&&!p.trip&&advice(p.air)[1])
  let msg=s.duel&&s.incoming&&s.enemyGun!=='Lance'&&s.evade<1?'Shift thrust by '+s.evadeBy+' to evade':p.trip?p.trip.label:p.lift?'Lift · '+decks[p.lift.to]:s.t<s.until?s.message:
  atLift?'Touch a deck on the wall display':p.walk?(p.out?'Inside to resume walking':''):
  s.combat?'Hold Fire · Tap Torpedo  ·  '+Math.round(s.distance)+' m':s.hp.air<50?'Systems · Repair life support':
@@ -190,7 +192,8 @@ export function hud(s,p){
  if(!msg&&p.pad&&!p.unlocked&&p.sound)msg='Tap the screen once to enable audio'
  if(p.ground&&!p.out)msg=s.t<s.until?s.message:'Surface  /  '+p.planet
  if(p.docked&&!p.walk&&!p.trip&&s.t>=s.until)msg='Berth 07  /  Airlock open'
- if(p.airborne&&!p.trip&&s.t>=s.until)msg=p.air.bound?'Valley edge · Banking back':p.air.trim?'Terrain clearance':p.air.h>150&&p.air.entry?'Entry · Shallow keeps the hull cool · Pull up to skip out':p.air.entry?'Descending · Level to hold altitude':p.pad?'Left stick to fly · LB / RB thrust':'Steer to fly · Land returns to Pad 07'
+ if(p.airborne&&!p.trip&&s.t>=s.until)msg=advice(p.air)[0]||(p.pad?'Left stick to fly · LB / RB thrust':'Push to dive, pull to climb · Slow down low to land')
+ if(p.landed&&!p.walk&&!p.trip&&s.t>=s.until)msg='Add thrust to lift off'
  if(p.route&&!p.lift)msg=(p.route.lift?'Lift to '+decks[p.route.dest.point[3]]:p.route.dest.name||'Walking')+'  ·  '+distance(p)+' m'
  text('#event',!leg.hidden&&s.t>=s.until&&!p.airborne?'':msg)
  if(p.menu==='systems')drawConsole(s,p)
@@ -278,7 +281,7 @@ export function drawMenu(s,p,keep=false){
    break
  case 'descent':
    title='Approach '+p.planet
-   html=para('Fly through the atmosphere and explore the valley. Landing guidance can take you to Pad 07 at any time.')+
+   html=para('You can fly there yourself: aim at the planet and add thrust. Guidance can also take the ship to Pad 07.')+
       row('descend','Guided landing','Orbit to pad','primary')+
       row('cruise','Fly in atmosphere','Take the controls')
    hint='In flight · Left stick steers and controls altitude'
@@ -286,7 +289,7 @@ export function drawMenu(s,p,keep=false){
  case 'nav':
    title='Flight control'
    html=p.docked?row('boardStation','Visit Haven','Boarding bridge','primary')+row('dock','Undock','Return to orbit')+row('service','Repair and resupply',s.berth+' packs'):
-     p.airborne?row('cruise',p.air.entry?'Level off':'Glide to valley','Manual flight','primary')+row('land','Return to Pad 07','Guided')+row('climb','Return to orbit',p.sector):
+     p.airborne?row('land','Autoland at Pad 07','Guided','primary')+row('climb','Return to orbit',p.sector):
      p.landed?row('land','Launch',p.sector,'primary')+row('ground','Explore surface',p.planet):
      row('cruise','Fly into '+p.planet+' atmosphere','Pilot control','primary')+row('land','Land on '+p.planet,'Approach')+row('dock','Dock at Haven','Berth 07')+row('jump','Hyperspace jump',p.sector==='Vesper'?'Lyra':'Vesper')+
      row('drill',s.running?'End drill':'Attack drill')
@@ -297,6 +300,7 @@ export function drawMenu(s,p,keep=false){
    html='<div class="credits">'+h('Environment')+para('Deep Star Maps 2020 and CGI Moon Kit by Ernie Wright, NASA Scientific Visualization Studio. Stellar data include Gaia DR2 (ESA) and lunar data from LRO, NASA / GSFC / ASU. Star map adapted to JPEG.')+
      para('Earth Day Map and Earth Clouds by Solar System Scope. Used under CC BY 4.0 with custom lighting, colors and cloud motion. '+
       '<a target="_blank" rel="noopener" href="https://www.solarsystemscope.com/textures/">Source maps</a> · <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">License</a>')+
+     h('Crew')+para('Microsoft Rocketbox Avatar Library · MIT, © 2020 Microsoft. Avatars and motion capture, adapted with ship’s uniforms.')+
      h('Materials and equipment')+para('Poly Haven · CC0. Industrial pipes, microscope, medical box, utility box, cart, tool chest and plant. Metal Plate 02, walnut veneer and denim.')+
      h('Audio')+para('Spacecraft Engine Loop 01 by Tim_Verberne and SCI_FI_DOOR by alexo400, Freesound · CC0. Edited for interactive playback.')+
      h('Type and renderer')+para('IBM Plex Mono, Saira Condensed and Chakra Petch · SIL Open Font License. Three.js and GLTFLoader · MIT.')+'<a href="credits.txt" target="_blank" rel="noopener">Sources and acknowledgments</a></div>'+row('pause','Back to settings','','primary')
@@ -309,7 +313,9 @@ export function drawMenu(s,p,keep=false){
    para('Xbox · Left stick steers, right stick looks. View changes camera. B stands, A interacts or cycles decks in the lift. LB / RB change thrust. X locks, RT fires, click the left stick for torpedoes. Y opens systems.')+
    para('D-pad · Left toggles the map, right opens combat, up boosts shields and down toggles auto fire. Menu opens flight control and settings.')+
    para('Keyboard · N missions, V camera, B walk, E interact, 1–6 inside lift, Q / R throttle, X lock, Space fire, Z torpedo, Y systems, T drill, M map, H flight, O dock, C cruise, J jump, G land or launch. Escape pauses.')+
-   para('Entry · Follow the planet marker, line it up and thrust to fly into the air. A shallow glide keeps the hull cool. Diving at speed drains the shields. Pull up with thrust on to climb back to space.')+
+   para('Entry · Follow the planet marker, line it up and thrust to fly into the air. A shallow glide keeps the hull cool. The heat shield carries the worst of it but wears down. Pull up with thrust on to climb back to space.')+
+   para('Landing · Fly low and slow. Gear comes down by itself, or press G. Cut thrust to settle anywhere level. Add thrust to lift off. Too slow up high and the ship falls: nose down and add thrust.')+
+   para('Water · Level off low over the sea below 34% thrust and ease down. Push to dive, pull to surface. The hull is safe to about 770 m.')+
    para('Hyperspace · Push the lever past 100% into the Hyper gate, press J or tap Hyper. The drive spools for 2.4 s. Do it again to stand down.')+
    para('Pitch · Push forward to dive and pull back to climb. Change it under Flight pitch in settings.')+
    para('Damage · Select a section in Systems. Repair uses a spare. Walk to the panel, isolate the fault, then fit a spare for a stronger repair. Flashing dots on the map mark damage.')+

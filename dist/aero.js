@@ -1,0 +1,181 @@
+// Flight inside an atmosphere and under water. Pure state and arithmetic, stepped at a fixed
+// rate, so a landing plays out the same at 20 or 120 frames per second and runs in the tests.
+//
+// One idea drives it: the ship always has weight, and something must carry it. At orbital
+// speed the curve of the planet does. Lower down the wings of air do, then the hover field,
+// then the sea or the ground. When nothing carries it, the ship falls.
+import {clamp} from './ship.js'
+
+export const top=900            // height of the atmospheric interface
+export const sea=-4.43          // water surface in the frame of the landing pad
+export const keel=4.71          // hull centre above its landing feet
+export const orbital=130        // speed at which the planet falls away as fast as the ship does
+export const entrySpeed=118
+const gravity=9,push=22,step=1/120
+const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x))
+const smooth=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)}
+const ease=(a,b,rate,dt)=>a+(b-a)*-Math.expm1(-rate*dt)
+
+export const density=h=>Math.exp(-Math.max(0,h)/140)
+export const airState=()=>({
+ x:0,z:0,h:0,yaw:0,bank:0,pitch:0,turn:0,v:0,vh:0,
+ heat:0,g:0,guard:100,shieldUp:false,shield:0,       // heat shield: charge left, command, position
+ gearDown:false,gear:0,squat:0,squatRate:0,          // landing gear: command, position, strut travel
+ ballast:0,sub:0,depth:0,agl:0,stall:0,rest:0,
+ manual:{},bound:false,trim:false,escape:false,contact:'',events:[]
+})
+
+// What the air can hold up at this height and speed, in the same units as gravity.
+export const wing=(h,v)=>Math.min(42,26*density(h)*(v/30)**2)
+export const weight=v=>gravity*(1-Math.min(1,(v/orbital)**2))
+export const stallSpeed=h=>30*Math.sqrt(gravity/(26*density(h)))
+
+function tick(a,{x=0,y=0,thrust=0,sens=1},{ground,drive=1,assist=true,edge=1350},dt){
+ const rho=density(a.h),floor=ground(a.x,a.z),wetFloor=floor<sea-.5
+ a.agl=a.h-(wetFloor&&a.h>sea-keel+.6?sea-keel+.6:floor)
+ // Fraction of the hull under water; the centre sits on the surface at one half.
+ a.sub=wetFloor?clamp((sea-(a.h+keel-2.6))/5.2,0,1):0
+ a.depth=a.sub>=1?sea-a.h-keel:0
+ const wet=a.sub,before=a.v
+
+ // Crew handle the shield and the gear unless the pilot has taken them over.
+ if(assist){
+   if(!a.manual.shield)a.shieldUp=a.shieldUp?a.heat>.06:a.heat>.5
+   if(!a.manual.gear){
+     if(!wet&&a.agl<46&&a.v<26&&a.vh<1&&!wetFloor)a.gearDown=true
+     else if(a.agl>26&&a.vh>3||wet>.2||a.v>34)a.gearDown=false
+   }
+ }
+ a.shield=clamp(a.shield+(a.shieldUp&&a.guard>0?1:-1)*dt/1.1,0,1)
+ a.gear=clamp(a.gear+(a.gearDown?1:-1)*dt/2.1,0,1)
+
+ // Attitude. Releasing the stick brings the nose back to the horizon.
+ a.pitch=ease(a.pitch,-y*.62,2.1,dt)
+ const out=Math.hypot(a.x,a.z),buffer=smooth(edge,edge+190,out)
+ const home=clamp(wrap(Math.atan2(a.x,a.z)-a.yaw)*2.1,-1.1,1.1)
+ a.bound=buffer>.3
+ a.turn=ease(a.turn,-x*.74*sens*(1-.45*smooth(40,110,a.v))*(1-buffer)+buffer*home,3.2,dt)
+ a.yaw+=a.turn*dt
+ a.bank=ease(a.bank,a.turn*.78*(1-wet),3,dt)
+
+ // Along the flight path: thrust against drag, plus the pull of a climb or a dive.
+ const force=push*thrust*drive*(1-.25*wet)*clamp((orbital+4-a.v)/44,0,1)
+ const drag=(.0057*rho*(1+.8*a.shield+.35*a.gear+.5*Math.abs(a.pitch))+.066*wet)*a.v*a.v+(.9*wet+(a.gear>.5&&a.agl<40?.5:0))*a.v*.4
+ a.v=Math.max(0,a.v+(force*Math.cos(a.pitch)-drag-weight(a.v)*Math.sin(Math.atan2(a.vh,Math.max(8,a.v)))*.8)*dt)
+
+ // Across it: whatever can carry the ship works toward the path the nose asks for.
+ const hover=15*drive*Math.max(a.gear,smooth(44,18,a.agl))*smooth(170,110,a.agl)
+ const swim=smooth(0,.12,wet)                        // from held up by the field to held up by the sea
+ const carry=wing(a.h,a.v)*(1-wet)+hover*(1-swim)+force*Math.max(0,Math.sin(a.pitch))
+ const buoyancy=2*gravity*wet*(1-.5*a.ballast)
+ const load=weight(a.v)
+ let want=a.v*Math.sin(a.pitch)
+ if(hover>6&&a.v<24)want=want*.4-y*9*(1-a.v/40)-(thrust<.03&&Math.abs(y)<.1&&a.gear>.5&&!wetFloor?1.5:0)   // engines idle: let her down
+ if(wet>.15){
+   a.ballast=clamp(a.ballast+(y>.2?.55:y<-.2?-.55:0)*dt,0,1)
+   want-=y*(y>0?4.2:6)
+   if(assist)want=Math.max(want,-.5-Math.max(0,a.agl-3)*.3)   // sonar slows the ship above the bed
+ }
+ if(assist&&!wet){
+   // Look ahead for rising ground, and never let the ship meet the sea too fast.
+   const dx=-Math.sin(a.yaw),dz=-Math.cos(a.yaw)
+   if(a.v>14&&a.gear<.5){
+     let clear=-1e9
+     for(let t=0;t<=2.4;t+=.4){
+       const g=ground(a.x+dx*a.v*t,a.z+dz*a.v*t)
+       clear=Math.max(clear,g>sea?g+15-t*2:a.v>34?sea+9:-1e9)
+     }
+     const lift=(clear-a.h)*1.9
+     a.trim=lift>want
+     want=Math.max(want,lift)
+   }else a.trim=false
+   if(a.gear>.5)want=Math.max(want,-1.7-Math.max(0,a.agl)*.42)
+ }else a.trim=false
+ const thrusters=6*(1-wet)+14*wet                   // small jets work anywhere, even in vacuum
+ const need=(want-a.vh)*3+(load-buoyancy)*(1-swim)
+ const lift=clamp(need,-Math.max(thrusters,wing(a.h,a.v)*.6),carry+thrusters*(carry+thrusters>load?1:.35))
+ a.stall=ease(a.stall,wet||a.agl<1?0:clamp((load-carry-thrusters)/gravity*2,0,1),3,dt)
+ a.vh+=(lift+buoyancy-load-(.006*rho+.07*wet)*a.vh*Math.abs(a.vh))*dt
+ a.g=ease(a.g,Math.hypot(before-a.v,(lift+buoyancy-load)*dt)/dt/gravity,5,dt)
+
+ // Convective heating: root of density times speed cubed. Presenting the belly spreads it.
+ const flux=smooth(50,78,a.v)*Math.sqrt(rho)*(a.v/entrySpeed)**3*(1+.9*smooth(.12,.5,-a.vh/Math.max(20,a.v)))*(1-.3*smooth(.05,.35,a.pitch))
+ a.guard=clamp(a.guard-a.shield*flux*15*dt+(flux<.02?1.6*dt:0))
+ a.heat=ease(a.heat,wet?0:flux*6.6*(1-.7*a.shield*(a.guard>0?1:0)),wet?6:.9,dt)
+
+ // Position. Speed over the ground is compressed at orbital speeds to keep the coast in reach.
+ const run=Math.min(a.v,42+Math.max(0,a.v-42)*.14)
+ a.x-=Math.sin(a.yaw)*run*dt;a.z-=Math.cos(a.yaw)*run*dt;a.h+=a.vh*dt
+ const wasWet=wet>.02,nowWet=wetFloor&&a.h+keel-2.6<sea
+ if(nowWet&&!wasWet&&a.vh<-1){
+   const power=Math.max(0,-a.vh-9)*.1+Math.max(0,a.v-34)*.04
+   a.events.push({kind:'splash',power:clamp(.25+(-a.vh+a.v*.3)*.045,.2,1.5),damage:power*30})
+   a.v*=.8;a.vh*=.55
+ }else if(!nowWet&&wasWet&&a.vh>2.5)a.events.push({kind:'surface',power:clamp(a.vh*.09,.2,1)})
+
+ // Ground, pad or sea bed.
+ const here=ground(a.x,a.z),belly=(1-a.gear)*1.7,rest=here-belly
+ a.contact=''
+ if(a.h<=rest){
+   const sink=-a.vh
+   a.h=rest;a.contact=here<sea-.5?'bed':'ground'
+   if(sink>1.2||a.v>9&&!a.rest){
+     const damage=Math.max(0,sink-6.5)*4.5+Math.max(0,a.v-22)*1.1+(a.gear<.6&&here>sea?7:0)
+     if(a.rest<=0)a.events.push({kind:damage>16?'crash':'touch',power:clamp(sink/9,.1,1.4),damage})
+     a.squatRate-=Math.min(sink,8)*.5
+   }
+   a.vh=Math.max(0,a.vh);a.v=Math.max(0,a.v-(a.gear>.6?9:17)*dt)
+   a.rest+=dt
+ }else a.rest=a.h-rest<.4?a.rest:0
+ // Struts: a damped spring that takes the weight of the touchdown.
+ a.squatRate+=(-a.squat*46-a.squatRate*7)*dt;a.squat=clamp(a.squat+a.squatRate*dt,-.5,.25)
+
+ if(a.h>=top){
+   if(a.vh>1)a.escape=true
+   a.h=top;a.vh=Math.min(0,a.vh)
+ }
+}
+// Advance by any frame time in fixed steps. The remainder is carried to the next frame.
+export function fly(a,input,world,dt){
+ a.debt=(a.debt||0)+Math.min(dt,.65)
+ while(a.debt>=step-1e-9){tick(a,input,world,step);a.debt-=step}
+ return a.events.splice(0)
+}
+export const settled=a=>a.contact==='ground'&&a.v<1.5&&a.rest>.5
+export const afloat=a=>a.sub>.25&&a.sub<1&&a.v<5&&Math.abs(a.vh)<2
+export const crushDepth=128
+// Heat past the hull's rating is carried by the shields first, then the hull; deep water
+// presses on the hull directly. Returns the cause while damage is being done.
+export function toll(a,s,dt){
+ const over=Math.max(0,a.heat-1),crush=Math.max(0,a.depth-crushDepth)
+ if(over){if(s.shield>0)s.shield=Math.max(0,s.shield-over*24*dt);else s.hp.hull=Math.max(6,s.hp.hull-over*6*dt)}
+ if(crush)s.hp.hull=Math.max(6,s.hp.hull-(1.2+crush*.16)*dt)
+ return over?'heat':crush?'depth':''
+}
+
+// Hand the ship back to a pilot from the ground or the water: gear down, hover field up.
+export function liftOff(a){
+ Object.assign(a,{gearDown:true,gear:1,manual:{},rest:0,contact:'',vh:Math.max(a.vh,2.5),v:Math.max(a.v,0)})
+}
+export function toggle(a,part){
+ const key=part==='gear'?'gearDown':'shieldUp'
+ a.manual[part]=true;a[key]=!a[key];return a[key]
+}
+
+// ---- Readouts
+export const altitude=h=>{const m=Math.max(0,h-Math.min(0,sea))*6*(1+20*(h/top)**4);return m<9500?Math.round(m).toLocaleString('en-US')+' m':Math.round(m/1000)+' km'}
+export const speedLabel=v=>{const u=7800*(v/orbital)**2.2;return u>=2000?(u/1000).toFixed(1)+' km/s':Math.round(u)+' m/s'}
+export const metres=d=>Math.round(Math.max(0,d)*6).toLocaleString('en-US')+' m'
+// One line on what the ship is doing, most urgent first.
+export function advice(a){
+ if(a.heat>1)return ['Hull overheating · '+(a.shieldUp?a.guard>0?'Raise the nose':'Shield spent · Pull up':'Heat shield out'),true]
+ if(a.depth>crushDepth*.82)return ['Crush depth · Pull up',true]
+ if(a.stall>.35)return ['Falling · Nose down and add thrust',true]
+ if(a.trim&&a.agl<34)return ['Terrain · Climbing clear',true]
+ if(a.bound)return ['Edge of the survey area · Turning back',false]
+ if(a.sub>=1)return ['Submerged · '+metres(a.depth)+' · Pull back to surface',false]
+ if(a.sub>.25)return ['Afloat · Push to dive, add thrust and pull back to lift off',false]
+ if(a.h>470&&a.vh<0)return [a.pitch<-.3?'Steep entry · Ease the nose up':'Entry · Keep the glide shallow',false]
+ if(a.gear>.5&&a.agl<60)return [a.v>14?'Gear down · Slow to 10%':'Hover · Idle thrust to settle, pull to rise',false]
+ return ['',false]
+}
