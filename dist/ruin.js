@@ -10,7 +10,7 @@
 // is, `hot` how much of it is on fire, and each hole is [across, up, along, radius]. Where one
 // side has come away, `slant` is the slope it left: how it falls across and along, and its height
 // in the middle. What each loss comes to is written down in tally.js, and `by` says who began it.
-import {plan,dice,turn,within,without,standing,street,trace,avenue,storey} from './capital.js'
+import {plan,dice,turn,within,without,standing,street,trace,avenue,storey,deck,offPort,port} from './capital.js'
 import {ledger,struck,fell,assess,caught,sweep,pit,there,loss} from './tally.js'
 const {min,max,floor,hypot,sin,cos,abs,sign,sqrt,cbrt,PI,round,exp}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
@@ -23,7 +23,7 @@ export const none=[0,0,0,0]
 
 // ---- The state of a town
 export function ruins({name='',life=0,wreck=0}={},burnt=.3){
- const town={name,life,t:0,of:new Map(),live:new Set(),pending:[],events:[],changed:new Set(),scars:[],alarm:false,fled:0,toll:ledger(),rand:dice(5501),debt:0}
+ const town={name,life,t:0,of:new Map(),live:new Set(),pending:[],events:[],changed:new Set(),scars:[],alarm:false,fled:0,toll:ledger(),rand:dice(5501),debt:0,blasts:[],boom:0}
  if(wreck)for(const [id,b] of aged(wreck,burnt)){const o=plan().lots[id],full=strength(o);const was={...sound(o),...b,full,hp:full*.5*b.top/o.h,old:true};was.booked=loss(was);town.of.set(id,was)}
  return town
 }
@@ -50,7 +50,9 @@ export function aged(share,burnt=.3){
  return out
 }
 // The numbers the shader takes for one building, and for the part of it that is falling.
-export const harmOf=(o,b)=>({harm:[b.top>=o.h?o.h+9:b.top,max(.001,b.ragged),b.burn,b.hot],woundA:b.holes[0]||none,woundB:b.holes[1]||none,woundC:b.slant?[...b.slant,-1]:b.holes[2]||none})
+// A cut made by the ship is told from a blast by a hundred added to its width.
+const sent=h=>h?[h[0],h[1],h[2],h[4]?100+h[3]:h[3]]:none
+export const harmOf=(o,b)=>({harm:[b.top>=o.h?o.h+9:b.top,max(.001,b.ragged),b.burn,b.hot],woundA:sent(b.holes[0]),woundB:sent(b.holes[1]),woundC:b.slant?[...b.slant,-1]:sent(b.holes[2])})
 export const fallingOf=(o,b)=>{const f=b.fall,all=harmOf(o,b);if(f.kind==='shear')return {...all,harm:[f.at+f.len/2-f.h-.1,-.3,b.burn,b.hot],woundC:[...b.slant,-2]};return {...all,harm:[f.kind==='sink'?max(f.at,f.drop+f.heap-.3):f.at,-max(.3,b.ragged),b.burn,b.hot]}}
 
 // ---- Damage
@@ -61,26 +63,33 @@ export function nearest(o,[x,y,z]){
  return {p,d:hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2])}
 }
 // Holes grow into each other. Only three are kept, so a fourth joins the one nearest to it.
-function puncture(b,p,r){
- const {o,holes}=b,most=max(1.2,.62*max(min(o.w,o.d),min(o.h,8)))
+// What the ship cuts is a flat slot, as wide as she is there: a fifth number says how flat.
+export const slot=2.3
+function puncture(b,p,r,cut=false){
+ const {o,holes}=b,most=cut?min(11,.64*max(o.w,o.d,3)):max(1.2,.62*max(min(o.w,o.d),min(o.h,8)))
  let best=-1,near=9e9;holes.forEach((h,i)=>{const d=hypot(h[0]-p[0],h[1]-p[1],h[2]-p[2])-h[3];if(d<near){near=d;best=i}})
- if(best<0||near>r*.35&&holes.length<3){holes.push([...p,min(most,r)]);return}
+ if(best<0||near>r*.35&&holes.length<3){holes.push(cut?[...p,min(most,r),slot]:[...p,min(most,r)]);return}
+ if(cut){
+   // The smallest that holds both: a cut gets longer as she goes on, but not wider than she is.
+   const h=holes[best],d=near+h[3],R=max(h[3],r,(d+h[3]+r)/2),k=r>=d+h[3]?1:d>1e-3?(R-h[3])/d:0
+   for(let i=0;i<3;i++)h[i]+=(p[i]-h[i])*k;if(r>h[3]*.7)h[4]=slot;h[3]=min(most,R);return
+ }
  const h=holes[best],k=r**3/(r**3+h[3]**3);for(let i=0;i<3;i++)h[i]+=(p[i]-h[i])*k;h[3]=min(most,max(cbrt(r**3+h[3]**3),near>0?(near+h[3]+r)*.5:0))
 }
 // How much of the section is gone at a height, 0 to 1.
 export function gap(b,y){
  const {w,d}=b.o;let gone=0
- for(const [a,h,c,r] of b.holes){const q=r*r-((y-h)*.82)**2;if(q<=0)continue;const s=sqrt(q),span=(m,half)=>max(0,min(m+s,half)-max(m-s,-half));gone+=min(span(a,w/2)*span(c,d/2),PI*q)*.85}
+ for(const [a,h,c,r,flat=.82] of b.holes){const q=r*r-((y-h)*flat)**2;if(q<=0)continue;const s=sqrt(q),span=(m,half)=>max(0,min(m+s,half)-max(m-s,-half));gone+=min(span(a,w/2)*span(c,d/2),PI*q)*.85}
  return min(1,gone/(w*d))
 }
 // `dose` is how much of a blow this building takes at `p`. `wide` sets how large a hole it leaves,
 // `heat` how likely it is to burn, `dir` which way it is being pushed, and `by` what is doing it.
-export function hurt(town,o,p,dose,{heat=1,wide=.26,dir=null,by}={}){
+export function hurt(town,o,p,dose,{heat=1,wide=.26,dir=null,by,cut=0}={}){
  if(!(dose>.5)||standing(o)<.4)return null
  const b=look(town,o);if(b.fall||b.gone)return b
  if(by)b.by=by;struck(town,b)
  b.hp-=dose;b.old=false;town.live.add(b);town.changed.add(o.id)
- const r=wide*sqrt(dose);if(r>.22)puncture(b,p,r)
+ const r=cut||wide*sqrt(dose);if(r>.22)puncture(b,p,r,cut>0)
  b.burn=min(.92,b.burn+min(.34,dose/b.full*.36*heat));caught(town,b,min(.5,dose/b.full*.3),'struck');assess(town,b)
  if(o.kind!=='park'&&town.rand()<dose/b.full*2.4*heat){if(!b.fire)said(town,'ignite',without(o,...p),{size:r});b.fire=max(b.fire,(o.kind==='fuel'?70:26)+66*town.rand())}
  if(b.doom)return b
@@ -97,6 +106,8 @@ export function blast(town,at,power,reach,by){
    // The front of the blast takes the windows as it passes.
    if(dose>3&&o.style<4&&panes++<9){const to=without(o,...p);said(town,'shatter',to,{wait:d/57,size:min(3,.5+dose/40),n:to.map((v,i)=>(at[i]-v)/(d+.4))})}
  }
+ // Anything flying close by feels it as well.
+ town.blasts.push({id:++town.boom,at:[...at],power,reach});if(town.blasts.length>8)town.blasts.shift()
  said(town,'stain',at,{r:reach*.8,soot:min(1,power/170)});if(power>=200)mains(town,at,by);if(at[1]-reach<(street(at[0],at[2])??-99))sweep(town,at,reach*.56*min(1,power/60),by);town.alarm=true;return most
 }
 // Gas runs under the streets. A heavy blast close to one can run along it, one cover after another.
@@ -105,18 +116,17 @@ function mains(town,[x,,z],by){
  const s=rand()<.5?-1:1;let t=town.t+.55,far=3
  for(let i=2+floor(rand()*4);i>=0;i--){t+=.2+.24*rand();far+=5+4*rand();const p=at.map((v,k)=>v+way[k]*s*far),y=street(...p);if(y===null)return;town.pending.push({t,at:[p[0],y+.2,p[1]],power:26,reach:6,gas:true,by})}
 }
-// The ship drives into a building with some energy. The answer is how much of it the building took.
-export function ram(town,o,at,dir,energy,wide=3){
- const b=look(town,o),{p}=nearest(o,at);if(b.fall||b.gone)return min(energy,b.full*.1)
- b.by='ship';const need=b.hp*.8+b.full*.12,spent=min(energy,need),through=energy>=need
- b.push=dir;town.alarm=true
- hurt(town,o,p,max(.6,spent),{heat:.7,wide:wide/sqrt(max(1,spent)),dir})
- if(through&&!b.fall){b.hp=min(b.hp,0);if(!b.doom)doom(town,b,p[1],dir);b.doom=.04;b.at=min(p[1],standing(o)*.92)}
- return spent
+// The ship has gone right through a building at some height: what stood above that comes down.
+export function topple(town,o,height,dir){
+ const b=look(town,o);if(b.fall||b.gone)return
+ b.by='ship';b.push=dir;b.hp=min(b.hp,0);if(!b.doom)doom(town,b,height,dir)
+ b.doom=.05;b.at=clamp(height,.2,standing(o)*.92)
 }
 // A bowl in open ground. Only so many are kept; the oldest and smallest fill in first.
 export const craters=24
 export function crater(town,[x,y,z],r,by){
+ // The landing deck is steel, and the causeway to the quay stands on piles.
+ const far=hypot(x,z);if(far<deck||far<port.r0&&offPort(x,z)<r)return null
  const old=town.scars.find(c=>hypot(c.x-x,c.z-z)<max(c.r,r)*.55)
  if(old){old.r=min(9,cbrt(old.r**3+r**3));old.t=town.t}else{if(town.scars.length>=craters)town.scars.splice(town.scars.reduce((m,c,i,l)=>c.r+c.t*.01<l[m].r+l[m].t*.01?i:m,0),1);town.scars.push({x,y,z,r,t:town.t})}
  pit(town,[x,y,z],old?r*.5:r,by);said(town,'crater',[x,y,z],{r});return old||town.scars.at(-1)

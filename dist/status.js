@@ -20,7 +20,7 @@ const warnings=[
  [siege,s=>siege(s).name+' is charging her siege lance · '+Math.round(siege(s).charge*100)+'%'],
  [s=>s.duel&&s.incoming,s=>s.evade>=1?s.enemyGun+' evaded':s.enemyGun+' → '+systems[s.incoming]+' · '+secs(s.eta)],
  [s=>s.incoming,s=>'Incoming · '+systems[s.incoming]+' · '+secs(s.eta)],
- [s=>s.leak>0,s=>'Hull breach · '+Math.round(s.pressure)+'% pressure'],
+ [s=>s.leak>0,s=>'Hull breach'+(s.frame.outside>.4?'':' · '+Math.round(s.pressure)+'% pressure')],
  [(s,p)=>inAir(p)&&advice(p.air)[1],(s,p)=>advice(p.air)[0]],
  [s=>s.thermal>=85,()=>'Overheating · Reduce thrust'],
  [s=>s.critical&&!s.battle,s=>Object.values(s.hazards)[0]||(s.hp.air<50?'Life support failing':s.hp.hull<40?'Hull critical':'Low oxygen')]

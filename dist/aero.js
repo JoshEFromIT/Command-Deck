@@ -21,8 +21,9 @@ export const airState=()=>({
  x:0,z:0,h:0,yaw:0,bank:0,roll:0,pitch:0,turn:0,v:0,vh:0,slip:0,hover:false,
  plasma:0,heat:0,g:0,guard:100,shieldUp:false,shield:0,       // heat shield: charge left, command, position
  gearDown:false,gear:0,squat:0,squatRate:0,          // landing gear: command, position, strut travel
- ballast:0,sub:0,depth:0,agl:0,stall:0,rest:0,
+ ballast:0,sub:0,depth:0,dipped:false,agl:0,stall:0,rest:0,
  push:{x:0,z:0},twist:0,lifting:0,spool:0,           // thrusters: push to starboard and ahead, turn, share of her weight, power built up
+ spin:0,nod:0,lie:null,will:0,                      // turning set off by a blow, how she lies on a slope, how much the pilot insists
  manual:{},bound:false,trim:false,escape:false,contact:'',events:[]
 })
 
@@ -41,8 +42,13 @@ export const slowest=h=>Math.sqrt(6.9/(26/900*density(h)+gravity/orbital**2))
 // In `hover` the lift field holds her: the stick slides her over the ground, `lift` sets the
 // rate of climb and `rudder` turns her on the spot. Jets make the speed, so she can back up.
 export const fieldTop=130       // height above ground at which the lift field lets go
-const held=(agl,drive)=>15*drive*smooth(170,110,agl)
-function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},{ground,over=ground,drive=1,assist=true,edge=1350},dt){
+// It has cells of its own, so that even with her engines shot to pieces she can always lift off again.
+export const reserve=.45
+const held=(agl,drive)=>15*Math.max(drive,reserve)*smooth(170,110,agl)
+function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0,bold=0},{ground,over=ground,drive=1,assist=true,edge=1350,solid,dead=false},dt){
+ // With nobody left to fly her she rolls over on one side, drops her nose and goes down.
+ a.adrift=dead?(a.adrift||0)+dt:0;const limp=smooth(0,3.4,a.adrift)
+ if(dead){a.hover=assist=false;x=(a.bank<0?.62:-.62)*limp;y=.8*limp;thrust=lever=rudder=0;brake=0}
  const rho=density(a.h),floor=ground(a.x,a.z),wetFloor=floor<sea-.5
  a.agl=a.h-(wetFloor&&a.h>sea-keel+.6?sea-keel+.6:floor)
  // Fraction of the hull under water; the centre sits on the surface at one half.
@@ -67,6 +73,10 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
  a.bound=buffer>.3
  if(a.hover&&wet>.2&&lever<=0)a.hover=false
  let force=0
+ // On her belly she lies as the ground does.
+ const lies=a.contact==='ground'&&a.gear<.6?a.lie:null
+ // Turning that a blow has set off dies away; she is heavy, so it takes a while.
+ if(a.spin||a.nod){a.yaw+=a.spin*dt;a.pitch=clamp(a.pitch+a.nod*dt,-.62,.62);a.spin*=1-1.2*dt;a.nod*=1-2.4*dt;if(Math.abs(a.spin)+Math.abs(a.nod)<1e-4)a.spin=a.nod=0}
  if(a.hover){
    // Thrusters move her, and she is heavy: the push has to build, she gathers way slowly, leans
    // against it, and needs the opposite jets to stop. Control is finer the closer the ground is.
@@ -74,16 +84,16 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
    a.push.z=ease(a.push.z,clamp((ahead*13*near-a.v)*1.3,-5-brake*3,4),3.2,dt)
    a.push.x=ease(a.push.x,clamp((x*10*near-a.slip)*1.3,-4.2,4.2),3.2,dt)
    a.v+=a.push.z*dt;a.slip+=a.push.x*dt
-   a.pitch=ease(a.pitch,-a.push.z*.026,2,dt)
-   const lean=-a.push.x*.032-a.slip*.006
+   a.pitch=ease(a.pitch,lies?lies[0]:-a.push.z*.026,2,dt)
+   const lean=lies?lies[1]:-a.push.x*.032-a.slip*.006
    a.roll+=((lean-a.bank)*7-a.roll*4.6)*dt;a.bank+=a.roll*dt
    a.twist=ease(a.twist,(-rudder*.5*sens-a.turn)*2.1,5,dt);a.turn+=a.twist*dt;a.yaw+=a.turn*dt
  }else{
    a.push.x=ease(a.push.x,0,3,dt);a.push.z=ease(a.push.z,0,3,dt);a.twist=0
-   a.pitch=ease(a.pitch,-y*.62,1.8,dt)
+   a.pitch=ease(a.pitch,lies?lies[0]:-y*.62,1.8,dt)
    // The turn comes from the bank: she rolls first, and the nose follows her round.
    const rate=(-x*.74-rudder*.3)*sens*(1-.45*smooth(40,110,a.v))*(1-buffer)+buffer*home,steep=.8+.6*smooth(18,80,a.v)
-   a.roll+=((clamp(rate*steep,-.95,.95)*(1-wet)-a.bank)*11.5-a.roll*6)*dt;a.bank+=a.roll*dt
+   a.roll+=(((lies?lies[1]:clamp(rate*steep,-.95,.95)*(1-wet))-a.bank)*11.5-a.roll*6)*dt;a.bank+=a.roll*dt
    a.turn=ease(a.turn,a.bank/steep*(1-wet)+rate*wet,4.5,dt);a.yaw+=a.turn*dt
    a.slip=ease(a.slip,0,1.5+3*wet,dt)
 
@@ -97,10 +107,11 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
  const footed=a.contact==='ground',raise=a.hover&&lever>.02
  a.spool=clamp(a.spool+(footed&&!raise?-.4:footed?.3:1.3)*dt,.1,1)
  // Across it: whatever can carry the ship works toward the path the nose asks for.
- const hover=held(a.agl,drive)*(a.hover?a.spool:Math.max(a.gear,smooth(44,18,a.agl)))
+ const hover=dead?0:held(a.agl,drive)*(a.hover?a.spool:Math.max(a.gear,smooth(44,18,a.agl)))
  const swim=a.hover?wet*.5:smooth(0,.12,wet)         // from held up by the field to held up by the sea
- const carry=wing(a.h,a.v)*(1-wet)+hover*(1-swim)+force*Math.max(0,Math.sin(a.pitch))
- const buoyancy=2*gravity*wet*(1-.5*a.ballast)
+ const carry=wing(a.h,a.v)*(1-wet)*(1-.66*limp)+hover*(1-swim)+force*Math.max(0,Math.sin(a.pitch))
+ if(dead)a.ballast=limp                                      // the sea gets in
+ const buoyancy=2*gravity*wet*(1-.5*a.ballast)*(1-.2*limp)
  const load=weight(a.v)
  let want=a.v*Math.sin(a.pitch)
  if(a.hover)want=lever>0?lever*8:lever*Math.min(9,.42+.4*Math.max(0,a.agl))
@@ -110,9 +121,11 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
    want-=y*(y>0?4.2:6)
    if(assist)want=Math.max(want,-.5-Math.max(0,a.agl-3)*.3)   // sonar slows the ship above the bed
  }
+ // The crew climb over whatever is in the way, unless the pilot holds the dive and means it.
+ a.will=clamp(a.will+(bold>1?9:bold&&y>.8&&a.agl<120?dt/.9:-dt*1.5),0,1)
  if(assist&&!wet){
    // Look along the curve she is flying for rising ground, and never let her meet the sea too fast.
-   if(a.v>14&&a.gear<.5&&!a.hover){
+   if(a.v>14&&a.gear<.5&&!a.hover&&a.will<1){
      let clear=-1e9,px=a.x,pz=a.z,way=a.yaw
      for(let t=0;t<=3.2;t+=.4){
        const g=over(px,pz)                             // roofs count as well as rock
@@ -125,7 +138,7 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
    }else a.trim=false
    if(a.gear>.5)want=Math.max(want,-1.7-Math.max(0,a.agl)*.42)
  }else a.trim=false
- const thrusters=(6*(1-wet)+14*wet)*(a.hover&&footed?a.spool:1)   // small jets work anywhere, even in vacuum
+ const thrusters=(6*(1-wet)+14*wet)*(a.hover&&footed?a.spool:1)*(1-limp)   // small jets work anywhere, even in vacuum
  const need=(want-a.vh)*(a.hover?2.3:3)+(load-buoyancy)*(1-swim)
  const lift=clamp(need,-Math.max(thrusters,wing(a.h,a.v)*.6),carry+thrusters*(carry+thrusters>load?1:.35))
  a.stall=ease(a.stall,wet||a.agl<1?0:clamp((load-carry-thrusters)/gravity*2,0,1),3,dt)
@@ -144,31 +157,38 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
  // Position. Speed over the ground is compressed at orbital speeds to keep the coast in reach.
  const run=Math.min(a.v,42+Math.max(0,a.v-42)*.14)
  a.x+=(Math.cos(a.yaw)*a.slip-Math.sin(a.yaw)*run)*dt;a.z-=(Math.cos(a.yaw)*run+Math.sin(a.yaw)*a.slip)*dt;a.h+=a.vh*dt
- const wasWet=wet>.02,nowWet=wetFloor&&a.h+keel-2.6<sea
+ // `dipped` holds from the moment she touches the water until she is clear of it, so she goes in once.
+ const under=sea-(a.h+keel-2.6),nowWet=wetFloor&&under>0,wasWet=a.dipped;a.dipped=nowWet||wasWet&&wetFloor&&under>-.35
  if(nowWet&&!wasWet&&a.vh<-1){
-   const power=Math.max(0,-a.vh-9)*.1+Math.max(0,a.v-34)*.04
-   a.events.push({kind:'splash',power:clamp(.25+(-a.vh+a.v*.3)*.045,.2,1.5),damage:power*30})
-   a.v*=.8;a.vh*=.55
- }else if(!nowWet&&wasWet&&a.vh>2.5)a.events.push({kind:'surface',power:clamp(a.vh*.09,.2,1)})
+   // Fast and flat she skips like a stone, a little slower each time. Otherwise she goes in.
+   const skips=a.v>24&&-a.vh<a.v*.26&&a.gear<.5&&a.bank*a.bank<.2,power=Math.max(0,-a.vh-9)*.1+Math.max(0,a.v-34)*.04
+   a.events.push({kind:'splash',skips,v:a.v,sink:-a.vh,power:clamp(.25+(-a.vh+a.v*.3)*.045,.2,1.5),damage:power*(skips?14:30)})
+   if(skips){a.v*=.86;a.vh=clamp(a.v*.12,3,5.5)}else{a.v*=.7;a.vh*=.4}
+ }else if(!a.dipped&&wasWet&&a.vh>2.5&&wet>.02)a.events.push({kind:'surface',power:clamp(a.vh*.09,.2,1)})
 
  // Ground, pad or sea bed.
  const here=ground(a.x,a.z),belly=(1-a.gear)*1.7,rest=here-belly
  a.contact=''
  if(a.h<=rest){
-   const sink=-a.vh,drift=Math.hypot(a.v,a.slip)
-   a.h=rest;a.contact=here<sea-.5?'bed':'ground'
+   // How fast she meets it: straight down on level ground, straight on against a hillside.
+   const e=2.2,gx=(ground(a.x+e,a.z)-ground(a.x-e,a.z))/(2*e),gz=(ground(a.x,a.z+e)-ground(a.x,a.z-e))/(2*e),k=1/Math.hypot(gx,1,gz),sy=Math.sin(a.yaw),cy=Math.cos(a.yaw)
+   const ahead0=-gx*sy-gz*cy,beam=gx*cy-gz*sy,climb=ahead0*run+beam*a.slip,sink=(climb-a.vh)*k,drift=Math.hypot(a.v,a.slip)
+   a.h=rest;a.contact=here<sea-.5?'bed':'ground';a.lie=[Math.atan(ahead0)/.8,Math.atan(beam)].map(v=>clamp(v,-.5,.5))
    if(sink>1.2||!a.rest){
      const damage=Math.max(0,sink-6.5)*4.5+Math.max(0,a.v-22)*1.1+(a.gear<.6&&here>sea&&sink+a.v>1?7:0)
      if(a.rest<=0&&here>sea-.5)a.events.push({kind:damage>16?'crash':'touch',power:clamp(sink/9,.1,1.4),damage,sink,drift})
      a.squatRate-=Math.min(sink,8)*.5
    }
+   // She keeps only what runs along the ground, so a slope throws her upward and takes her speed.
+   if(climb>.5&&sink>0){a.v=Math.max(0,a.v-sink*k*ahead0);a.slip-=sink*k*beam;a.vh+=sink*k}
    a.vh=Math.max(0,a.vh)
-   const grip=(a.gear>.6?9:17)*dt;for(const k of ['v','slip'])a[k]=Math.abs(a[k])<=grip?0:a[k]-Math.sign(a[k])*grip
+   const grip=(a.gear>.6?9:a.v>6?5.6:15)*dt;for(const k of ['v','slip'])a[k]=Math.abs(a[k])<=grip?0:a[k]-Math.sign(a[k])*grip
    a.rest=raise?Math.min(a.rest+dt,.3):a.rest+dt          // about to leave, so not settled
  }else a.rest=a.h-rest<.4?a.rest:0
  // Struts: a damped spring that takes the weight of the touchdown.
  a.squatRate+=(-a.squat*46-a.squatRate*7)*dt;a.squat=clamp(a.squat+a.squatRate*dt,-.5,.25)
 
+ solid?.(a,dt)                                        // buildings, hillsides, and whatever comes down on her
  if(a.h>=top){
    if(a.vh>1)a.escape=true
    a.h=top;a.vh=Math.min(0,a.vh)
@@ -212,7 +232,7 @@ export function advice(a){
  if(a.heat>1)return ['Hull overheating · '+(a.shieldUp?a.guard>0?'Raise the nose':'Shield spent · Pull up':'Heat shield out'),true]
  if(a.depth>crushDepth*.82)return ['Crush depth · Pull up',true]
  if(a.stall>.35)return ['Falling · Nose down and add thrust',true]
- if(a.trim&&a.agl<34)return ['Terrain · Climbing clear',true]
+ if(a.trim&&a.agl<34)return ['Climbing clear · Hold the dive to go in',true]
  if(a.bound)return ['Edge of the survey area · Turning back',false]
  if(a.sub>=1)return ['Submerged · '+metres(a.depth)+' · Pull back to surface',false]
  if(a.sub>.25)return ['Afloat · Push to dive, press Hover to take off',false]

@@ -23,7 +23,10 @@ import {chaser,chase,modes as chaseModes} from './follow.js'
 import {gunner,reading} from './gunner.js'
 import {strike as seek} from './gunnery.js'
 import {siege} from './siege.js'
-import {outline,toTown} from './capital.js'
+import {collide,hull as touchShape} from './collide.js'
+import {crash,scraping} from './crash.js'
+import {raised,spring} from './perch.js'
+import {offTown} from './capital.js'
 import {flightDeck} from './flightdeck.js'
 import {pad as landingPad,guide as bearings} from './glide.js'
 import {summary} from './tally.js'
@@ -67,9 +70,9 @@ const p={map:false,display:'quiet',wheel:{page:'helm',at:-1},tips:{},stirred:0,p
   instant:false,brisk:false,dim:false,scan:-100,coffee:-100,filter:-100,seat:null,route:null,out:true,walk:false,ground:false,deck:0,levelY:0,rise:0,hold:false,x:0,z:26.45,look:0,tilt:0,
   orbit:Math.atan2(home.x,home.z),elev:Math.asin(home.y),sector:'Vesper',planet:'Caldera',landed:false,trip:null,lift:null,
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
-p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.chase=chaser();p.film=false;p.board=true;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
+p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.chase=chaser();p.film=false;p.board=p.guard=true;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';p.board=checkpoint.getItem('meridian.board')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.chase.mode=checkpoint.getItem('meridian.shots')||p.chase.mode;p.meter=checkpoint.getItem('meridian.meter')==='on';p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';p.board=checkpoint.getItem('meridian.board')!=='off';p.guard=checkpoint.getItem('meridian.guard')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.chase.mode=checkpoint.getItem('meridian.shots')||p.chase.mode;p.meter=checkpoint.getItem('meridian.meter')==='on';p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
 if(p.harbour!=='Haven')p.harbour='Concord'
 p.fingers=matchMedia('(pointer:coarse)').matches;p.display=remembered(checkpoint);try{Object.assign(p.tips,JSON.parse(checkpoint?.getItem('meridian.tips')||'{}'))}catch{}
 p.auto=p.landing=p.touch=p.touchdown=p.called=null;p.lever=0;p.slide=false;p.jets=thrusterState();p.nav.city=cityState();p.sail=null;p.dest='Lyra';p.course=null;p.sky=weatherState();p.visited=new Set([homeSystem])
@@ -120,7 +123,7 @@ function arrive(from){
  s.say(p.sector+' · '+stars[p.sector].note,6)
 }
 function openLand(){
- if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull);field=siege(land)}
+ if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull);field=siege(land);touchShape()}
  if(land.world===p.sector)return
  // Each world keeps what has been done to its city for as long as the voyage lasts.
  const {ground:look}=stars[p.sector];land.world=p.sector;land.setBiome(look);field.visit(p.sector,look.city,look.glow?.8:.2)
@@ -427,6 +430,7 @@ const settings={
  steps(){p.steps=!p.steps;keep('steps',p.steps?'steps':'straight')},
  follow(){p.follow=!p.follow;keep('follow',p.follow?'on':'off')},
  tallyboard(){p.board=!p.board;keep('board',p.board?'on':'off')},
+ guard(){p.guard=!p.guard;keep('guard',p.guard?'on':'off')},
  shots(){p.chase.mode=cycle(chaseModes,p.chase.mode);keep('shots',p.chase.mode)},
  harbour(){if(p.docked||p.trip){s.say('Undock first');return}p.harbour=cycle(['Concord','Haven'],p.harbour);p.nav.city=cityState();keep('harbour',p.harbour)},
  livery(){p.livery=wear(next(p.livery));keep('livery',p.livery);shadowKey=null;probe.off()},
@@ -616,7 +620,7 @@ function followShot(dt,ctrl,shots){
 function followDamage(){
  const e=alarm(s.frame,lastAlarm);if(!e)return
  lastAlarm=e.id
- const pause=s.battle?14:7,busy=p.menu||p.trip||p.lift||p.stand||p.route||p.watching||p.ground||s.perish||idle<2.5||p.force&&p.live
+ const pause=s.battle?14:7,busy=p.airborne&&Math.abs(p.air.v)>3||p.menu||p.trip||p.lift||p.stand||p.route||p.watching||p.ground||s.perish||idle<2.5||p.force&&p.live
  if(!p.follow||busy||s.t-watchedAt<pause)return
  if(!p.out&&!p.walk)return   // at the helm the view belongs to the pilot: the button is enough
  const list=trouble(s).filter(o=>o.section===e.section);if(!list.length)return
@@ -895,6 +899,25 @@ const pins=marks($('marks'),{cam,at:{
  way:(x,y,z)=>p.out?V(x,ship.hull.position.y+y,z):V(x,y,z).applyQuaternion(leaning).add(cam.position),reading:()=>reading(p.guns,field?.town),
  // The part of the view that looks out. On the bridge that is the main viewer, wherever it falls on the screen.
  window(){const a=V(5.6,3.62,16.2).project(cam),b=V(5.6,1.62,16.2).project(cam);return {wide:clamp(a.x*(!p.tall&&overlays(s,p).some(Boolean)?.47:1),.3,.8),high:a.y,low:b.y}}}})
+// How the air goes past her, and which way is down, as seen from the hull.
+const draught={down:V(),wind:V(),thick:0},attitude=new T.Quaternion()
+function windward(){
+ const a=p.air;attitude.copy(ship.hull.quaternion).invert();draught.thick=s.frame.outside
+ draught.down.set(0,-1,0).applyQuaternion(attitude);draught.wind.set(-a.slip,-a.vh,Math.min(a.v,46)).applyQuaternion(attitude);draught.drop=field?shed:null;return draught
+}
+// How she moves over the land, in its own frame.
+const overland=({yaw,v,vh,slip})=>{const c=Math.cos(yaw),q=Math.sin(yaw);return [c*slip-q*v,vh,-(c*v+q*slip)]}
+// A part of her that has come off goes over to the land, with her speed and a push away from her.
+function shed(o,{dir,size,spin}){
+ const away=V(...dir).applyQuaternion(ship.hull.quaternion).applyQuaternion(attitude.copy(land.land.quaternion).invert()),push=s.frame.ended?13:3.2
+ field.drop(o,{v:overland(p.air).map((v,i)=>v+away.getComponent(i)*push+(i===1&&s.frame.ended?9:0)),size,spin})
+}
+// Smoke from her worst wounds, handed over in the frame of the land.
+function smoulder(dt){
+ const open=s.frame.wounds.filter(w=>w.deep&&!['gone','plate'].includes(w.sealed)).sort((a,b)=>b.r-a.r).slice(0,5);if(!open.length)return
+ const v=Math.max(0,p.air.v);ship.hull.updateMatrixWorld();land.land.updateMatrixWorld()
+ field.trail(open.map(w=>({at:land.land.worldToLocal(ship.hull.localToWorld(V(...w.p))).toArray(),r:w.r*(w.sealed?.6:1),heat:w.heat})),overland(p.air).map(k=>k/Math.max(1,v)),v,dt)
+}
 // A place in the city to look from: which way its ground lies, and the turn that levels it.
 const basis=new T.Matrix4(),vec=a=>V(...a)
 function seen(site,eye){const a=axes(site),q=new T.Quaternion().setFromRotationMatrix(basis.makeBasis(vec(a.x),vec(a.y),vec(a.z)));return {at:site.at,q,back:q.clone().invert(),eye}}
@@ -954,7 +977,7 @@ function draw(dt){
  const berth=(p.docked||portTrip(p.trip?.type))&&!p.sail&&!p.trip?.sail,moored=p.docked||portTrip(p.trip?.type)
  // For the ears: cloud against the hull, and surf and gulls where the world is alive enough for them.
  // Over a city: its traffic, and its sirens until the streets are empty.
- const below=planet?field?.town:null,near0=below?clamp(1-(outline(...toTown(air.x,air.z))-10)/240,0,1)*clamp(1.25-air.h/280,0,1):0
+ const below=planet?field?.town:null,near0=below?clamp(1-(offTown(air.x,air.z)-10)/240,0,1)*clamp(1.25-air.h/280,0,1):0
  p.urban=near0*(below?below.life*(1-.95*below.fled):0);p.siren=below?.alarm&&below.life?near0*clamp((.93-below.fled)*8,0,1):0
  p.murk=cloud;p.coast=planet&&stars[p.sector].ground?.woods?shoreline(air.x,air.z):0
  const orbitalY=planet?4.71+air.h:0
@@ -969,7 +992,7 @@ function draw(dt){
    const gap=air.h-Math.max(sea,ground(air.x,air.z)),work=(p.airborne||p.landed)&&air.sub<=0?clamp(1-(gap-1)/17,0,1)*clamp(air.hover?air.lifting*1.05:p.landed?air.lifting-.2:1.4-Math.abs(air.v)/22,0,1):0
    blown+=(work-blown)*(1-Math.exp(-dt*3));land.blow(air.x,air.z,blown,renderer.domElement.height)
    land.under.visible=air.h<.65&&air.h>-.5&&Math.hypot(air.x,air.z)<16
-   land.spray.u.age.value+=dt;land.spray.w.time.value=s.t;land.spray.w.from.value.set(air.x,air.h,air.z)
+   land.spray.w.time.value=s.t;land.spray.w.from.value.set(air.x,air.h,air.z)
    land.land.rotation.set(0,-air.yaw,0)
    const c=Math.cos(air.yaw),a=Math.sin(air.yaw)
    land.land.position.set(-air.x*c+air.z*a,outside?0:deckY-6-air.h,-air.x*a-air.z*c+(outside?0:26));tiltWorld(dt,outside)
@@ -1006,7 +1029,7 @@ function draw(dt){
  // The hull stretches along its axis as the field forms and recovers as it collapses.
  const snap=jumping?Math.exp(-(((phase-.1)/.05)**2))+.6*Math.exp(-(((phase-.88)/.045)**2)):0
  ship.hull.scale.set(1-.12*snap,1-.12*snap,1+1.5*snap+.05*p.nav.spool**4)
- ship.update(s,dt,renderer.domElement.height);if(outside)plumes.update(p.jets,s,p,making(p,s),renderer.domElement.height)
+ s.frame.outside=planet?Math.exp(-Math.max(0,air.h)/230):0;ship.update(s,dt,renderer.domElement.height,s.frame.outside>.03?windward():null);if(outside)plumes.update(p.jets,s,p,making(p,s),renderer.domElement.height)
  s.port=harbour(p)?'Concord':'Haven';s.home=p.harbour
  haven.update(s,p)
  const wide=city.near>0||city.shown,scale=wide?(ext?2.2:6.5):1;space.sky.scale.setScalar(scale);cam.near=planet?(ext?.5:.05):city.near>.02&&ext?.35:view?.09:.035;cam.far=planet?9400:3400*scale
@@ -1019,7 +1042,8 @@ function draw(dt){
    // A longer lens as the view backs away flattens perspective, which reads as size.
    const wide=clamp((1-m.zoom)/.9,0,1),far=clamp((m.zoom-1)/3,0,1)
    cam.fov=38+m.angle+wave*23+wide*13-far*8
-   const heading=m.az-m.bank*.22,tilt=m.el-m.pitch*.36
+   // Among buildings the lens goes up until it can see her.
+   const heading=m.az-m.bank*.22,level0=m.el-m.pitch*.36,far0=37*m.distance*m.zoom,tilt=level0+(planet&&!p.watch&&offTown(air.x,air.z)<70?raised(m.raise??=spring(),air,heading+air.yaw,level0,Math.max(24,far0),dt):0)
    const d=zoomed(Math.max(37,55/cam.aspect,31*Math.abs(Math.sin(m.el))+22)*m.distance,m.zoom,heading,tilt)
    let minHeight=planet&&Math.hypot(air.x,air.z)<30?-orbitalY+2.5:-300
    if(planet&&land&&air.h<330){
@@ -1122,25 +1146,32 @@ if(p.film&&land){
  else probe.off()
  const fine=p.graphics==='High detail'
  if(planet&&land?.land.visible){
-   field.update(dt,{time:s.t,camera:cam,renderer,depth:aerial?camera.depth:null,star:daystar,hull:ship.hull,air,arms:p.guns,haze:aerial?0:fog.density,lean:p.graphics==='Performance'})
+   field.update(dt,{time:s.t,camera:cam,renderer,indoors:!outside,depth:aerial?camera.depth:null,star:daystar,sunk:diving?fog.color:null,hull:ship.hull,air,arms:p.guns,haze:aerial?0:fog.density,lean:p.graphics==='Performance'})
+   if(outside&&s.frame.outside>.03)smoulder(dt)
    // A blast lights what is round it.
    shine.distance=24;if(outside&&field.flash.power>shine.intensity){shine.position.copy(worldly(field.flash.at.toArray()));shine.distance=150;shine.color.set(0xffa25a);shine.intensity=field.flash.power}
    for(const h of field.sounds())audio.cue(h.name,h.gain,h.pan)
    land.city.see(cam,land.land,renderer,fine?2048:p.graphics==='Performance'?512:1024)
  }
- camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42,
+ camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42,indoors:!outside,
    weather:aerial?{...skyward,star:daystar,land:land.land,clear:outside?0:19,strength:density,near:foreground(),steps:fine?72:48,scale:fine?2:3}:null})
  drawScreen(s,p,show);updateGlass(s,p,tucked,show.glass);refreshMenu(s,p);drawWheel(s,p)
 }
 // One step of flight through air or water, and what the ship and crew notice of it.
-const surroundings={ground,over,get drive(){return s.hp.drive/100},assist:true}
+const surroundings={ground,over,get drive(){return s.perish?0:s.hp.drive/100},get dead(){return !!s.perish},assist:true,solid:(a,dt)=>collide(a,{town:field?.town,ground,heel:s.heel},dt)}
+// Every blow goes through one table: what it does to the hull, the crew, the ears and the clock.
+const crashes=crash(p,s,{sound,show:e=>field?.strike(e),town:()=>field?.town,floored(){if(p.walk&&!p.seat&&!p.lift&&!p.out&&!p.ground&&!p.fall)p.fall={t:0,side:Math.random()<.5?-1:1}}})
 function atmosphere(stick,dt){
  const a=p.air,before=a.h,was=helmsman.before()
- for(const {kind,power,damage=0,sink=0,drift=0} of fly(a,stick,surroundings,dt)){
-   if(kind==='splash'||kind==='surface'){land.spray.burst(power);sound(kind);if(power>.9)sound('hit')}
+ for(const e of fly(a,stick,surroundings,dt)){
+   // Where she is and the way she is going, for what it looks like from outside.
+   const here={at:[a.x,Math.max(sea,ground(a.x,a.z)),a.z],way:[-Math.sin(a.yaw),0,-Math.cos(a.yaw)],v:Math.max(0,a.v),...e}
+   crashes.last(here);if(crashes.take(e))continue
+   const {kind,power,damage=0,sink=0,drift=0}=e;field?.strike(here)
+   if(kind==='splash'||kind==='surface'){sound(kind);if(power>.9)sound('hit')}
    if(kind==='touch'||kind==='crash')helmsman.touch({sink,drift})
-   if(kind==='touch'){land.spray.burst(.35+power*.4,true);sound('touch')}
-   if(kind==='crash'){land.spray.burst(1.3,true);sound('hit');sound('crash');s.say('Hard landing · Damage control to all decks',4)}
+   if(kind==='touch')sound('touch')
+   if(kind==='crash'){sound('hit');sound('crash');s.say('Hard landing · Damage control to all decks',4)}
    if(damage>1){s.jolt(damage,kind);if(kind!=='crash')s.say(kind==='splash'?'Hard water entry':a.gear<.6?'Belly landing':'Heavy touchdown',2.4)}
    s.hit=Math.max(s.hit,Math.min(1,power*.5))
  }
@@ -1150,7 +1181,7 @@ function atmosphere(stick,dt){
  if(a.h<450)Object.assign(s,clearance(p.nav))
  if(before>=620&&a.h<620)sound('entry')
  for(const deck of [330,215])if((before-deck)*(a.h-deck)<0)sound('gust')
- if(settled(a)&&p.motion.target===0){
+ if(settled(a)&&p.motion.target===0&&!s.perish){
    p.airborne=false;p.landed=true;const t=helmsman.arrived()
    s.say('Touchdown'+(p.onPad?' · Pad 07':'')+' · '+t.word,4);sound('ok')
  }
@@ -1173,7 +1204,7 @@ function frame(ms){
  if(p.menu&&!live.has(p.menu)&&!$('load').hidden){draw(0);$('load').hidden=true}
  if(p.menu&&!live.has(p.menu)){requestAnimationFrame(frame);return}
  if(p.menu)dt*=.25
- const real=dt;dt*=(p.pace??1)*p.chase.pace            // a blow close by stretches time for a moment, and so does a shot seen from close up
+ const real=dt;dt*=(p.pace??1)*p.chase.pace*crashes.pace(real,p.calm)            // a blow close by stretches time for a moment, and so does a shot seen from close up
  const running=s.running,flying=!p.menu||p.menu==='orders'     // she flies on while the captain picks an order
  // Flight pitch follows a yoke when inverted: push to dive, pull to climb.
  const pitch=(ctrl.y||0)*(p.invert?-1:1)
@@ -1254,6 +1285,7 @@ function frame(ms){
      }
    }
  }
+ p.scraping=p.airborne?scraping(p.air):0
  audio.update(s,p.walk&&(beforeX!==p.x||beforeZ!==p.z),nearby)
  // Leave GPU time to the live controls while the scene is behind the console.
  if(p.menu==='systems'&&ms-consoleFrame<110)drawConsole(s,p)

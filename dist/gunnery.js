@@ -5,7 +5,7 @@
 // There is one aim point. A tap sets it, the mouse carries it, a lock keeps it on a building,
 // and with none of these it is the ground ahead of the bow. Everything is fired at that point,
 // and hits whatever stands in the way first.
-import {plan,trace,without,within,standing,roof,lotAt,outline,toTown,turn} from './capital.js'
+import {plan,trace,without,within,standing,roof,lotAt,offTown,turn} from './capital.js'
 import {ground} from './world.js'
 import {sea} from './aero.js'
 import {hardpoints} from './hullform.js'
@@ -47,7 +47,7 @@ export function strike(p,d,far=arms.beam.far){
 }
 
 // ---- Aiming
-export const inTown=([x,,z])=>outline(...toTown(x,z))<14
+export const inTown=([x,,z])=>offTown(x,z)<14
 // Where the bow points at the ground: further ahead the higher she is.
 export function ahead(a){const [x,z]=forward(a),far=min(420,90+a.h*1.5),p=aboard(a,[0,-1,-12]),q=[a.x+x*far,level(a.x+x*far,a.z+z*far)+1.5,a.z+z*far];return unit(from(p,q))}
 export function sight(g,a){

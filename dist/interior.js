@@ -23,7 +23,7 @@ export function interior(scene,screens){
    face.userData.keep=true;face.userData.action=act;buttons.push(face)
    return face
  }
- const root=group(scene),cab=group(root,0,0,41.5)
+ const root=group(scene),cab=group(root,0,0,41.5);root.userData.indoors=true
  const levels=floors.map((_,i)=>group(root,0,-i*6,0))
  const rooms=[],obstacles=[],doors=[]
  const block=(d,x,z,w,h)=>obstacles.push([d,x,z,w/2+.28,h/2+.28])

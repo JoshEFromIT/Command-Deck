@@ -3,12 +3,12 @@ import {sections,spotOn} from './structure.js'
 import {systems} from './ship.js'
 import {opening} from './rooms.js'
 
-const state=w=>!w.deep?['Scorched',1]:w.sealed==='field'?['Field holding',5]:w.sealed?['Sealed',2]:['Open to space',7]
+const state=(w,outside)=>!w.deep?[w.along?'Scraped':'Scorched',1]:w.sealed==='field'?['Field holding',5]:w.sealed?['Sealed',2]:[outside>.4?'Torn open':'Open to space',7]
 // Worst first: each hull section once, by its worst wound, then each system that needs repair.
 export function trouble(s){
   const f=s.frame,found=new Map()
   const note=(section,label,rank,at)=>{const old=found.get(section);if(!old||old.rank<rank)found.set(section,{key:'hull-'+section,section,zone:sections[section].zone,name:sections[section].name,label,rank,p:at.p,n:at.n})}
-  for(const w of f.wounds)if(w.sealed!=='gone'){const [label,rank]=state(w);note(w.section,label,rank+Math.min(.9,w.r*.4),w)}
+  for(const w of f.wounds)if(w.sealed!=='gone'){const [label,rank]=state(w,f.outside);note(w.section,label,rank+Math.min(.9,w.r*.4),w)}
   for(const k in f.failing){const w=f.wounds.findLast(w=>w.section===k);note(k,'Failing',9,w||spotOn(k,.5,.5))}
   for(const k in systems)if(s.hp[k]<99.5)found.set('system-'+k,{key:'system-'+k,system:k,zone:k,name:systems[k],label:Math.ceil(s.hp[k])+'%',rank:1.5+3*(1-s.hp[k]/100)})
   return [...found.values()].sort((a,b)=>b.rank-a.rank)

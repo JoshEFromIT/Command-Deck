@@ -210,17 +210,23 @@ export function cruiser(scene){
   const damage=wreckage(hull,[[ring,{v:[0,1],nu:150,nv:44}],[deck,{nu:110,nv:24}],[belly,{nu:110,nv:24}],[truss,{nu:70,nv:30}],[drum,{nu:80,nv:40}],[fairing,{nu:60,nv:28}],[crown,{nu:40,nv:20}],[strut,{nu:36,nv:30}],[mirrored(strut),{nu:36,nv:30}],
     [pod,{nu:60,nv:36},engines.starboardPod],[mirrored(pod),{nu:60,nv:36},engines.portPod]])
   const breaks=ringBreaks(hull)
-  // An engine that has been shot away tumbles aft and is left behind.
-  const part=(frame,dt)=>{for(const [k,o] of Object.entries(engines)){
+  // An engine that has been shot away tumbles aft and is left behind. In air it is handed over to
+  // the land, turning about its own middle, and falls from there.
+  const fallen={}
+  const part=(frame,air)=>{for(const [k,o] of Object.entries(engines)){
     const since=frame.shed[k]?frame.t-frame.shed[k]:-1,side=k==='portPod'?-1:1
+    if(since<0&&fallen[k]){hull.add(o);fallen[k].removeFromParent();delete fallen[k];o.position.set(0,0,1e-6)}
+    if(fallen[k])continue
+    if(air?.drop&&since>=0&&since<.4){const g=fallen[k]=group(hull,side*7.42,1.6,8.8);g.add(o);o.position.set(-side*7.42,-1.6,-8.8);o.rotation.set(0,0,0);air.drop(g,{dir:[side,.25,.35],size:4.6,spin:[.5,-side*.35,side*.8]});continue}
     if(since<0){if(o.position.lengthSq()){o.position.set(0,0,0);o.rotation.set(0,0,0)}o.visible=true;continue}
     o.visible=since<30;o.position.set(side*since*.9,since*.35,since*(.6+since*.22));o.rotation.set(since*.07,-side*since*.05,side*since*.16)
   }}
   return {hull,stance,
     // Exterior surfaces reflect whichever light rig surrounds the ship.
-    update(s,dt=0,height=720){
+    // `air`: which way is down and how the wind goes past, in her own frame. Null in space.
+    update(s,dt=0,height=720,air=null){
       const drive=s.frame.dying>8?0:s.hp.drive/100
-      damage.update(s.frame,dt,height);part(s.frame,dt);breaks(s.frame)
+      damage.update(s.frame,dt,height,air);part(s.frame,air);breaks(s.frame,air)
       // The lights fail in stages when the ship is dying.
       const {dying}=s.frame,alive=!dying?1-.75*Math.min(1,s.blackout||0):dying>10.4?0:Math.sin(s.t*23)*Math.sin(s.t*7.3)>-.25+dying*.09?.8:.05
       ports.material.color.setScalar(alive);cabins.material.color.setScalar(alive);seam.color.set(0x7fd0ff).multiplyScalar(1.1*alive)

@@ -86,8 +86,8 @@ const cloudField=`uniform sampler3D mist;uniform vec2 wind;uniform float cover;
 float cloudiness(vec2 p){p+=wind;
   float wide=textureLod(mist,vec3(p/3700.,.31),0.).r,local=textureLod(mist,vec3(p/1050.+.37,.77),0.).r;
   return smoothstep(1.-cover,1.4-cover,wide*.62+local*.46);}`
-const eyeRay=`uniform mat4 toLand;uniform vec3 eye;uniform vec2 project,range;uniform float clear,haze,thin;
-float depthAt(sampler2D from,vec2 at){float d=texture2D(from,at).x;return d>=1.?-1.:range.x*range.y/(range.y-(range.y-range.x)*d);}
+const eyeRay=`uniform mat4 toLand;uniform vec3 eye;uniform vec2 project,range;uniform float clear,haze,thin,split;
+float depthAt(sampler2D from,vec2 at){float d=texture2D(from,at).x;if(d<split)d/=split;return d>=1.?-1.:range.x*range.y/(range.y-(range.y-range.x)*d);}
 // Haze gathered along a sight line through air that thins with height.
 float murk(float y,float up,float l){float k=up*l*thin;return haze*l*exp(-max(0.,y)*thin)*(abs(k)<.001?1.:(1.-exp(-k))/k);}
 vec3 toLight(vec3 c){return pow(max(c,0.),vec3(2.2));}`
@@ -185,13 +185,13 @@ export function thickness(tap,x,h,z,{wind=0,cover=.56}={}){
 }
 // The three passes, for the lens to run. `set` takes the state of the air for this frame.
 export function airPasses(pass){
- const fog=mist(),shared={...Object.fromEntries(Object.entries(heavens)),mist:{value:fog.texture},wind:{value:new T.Vector2()},cover:{value:.5},toLand:{value:new T.Matrix4()},eye:{value:V()},project:{value:new T.Vector2()},range:{value:new T.Vector2()},clear:{value:0},haze:{value:.0006},thin:{value:1/150},strength:{value:1},sunlight:{value:V(3.1,2.86,2.5)},steps:{value:56}}
+ const fog=mist(),shared={...Object.fromEntries(Object.entries(heavens)),mist:{value:fog.texture},wind:{value:new T.Vector2()},cover:{value:.5},toLand:{value:new T.Matrix4()},eye:{value:V()},project:{value:new T.Vector2()},range:{value:new T.Vector2()},clear:{value:0},haze:{value:.0006},thin:{value:1/150},strength:{value:1},split:{value:1},sunlight:{value:V(3.1,2.86,2.5)},steps:{value:56}}
  const make=(shader,extra,options)=>{const m=pass(shader,extra,options);Object.assign(m.uniforms,shared);return m}
  const passes={march:make(march,{}),settle:make(settle,{depth:null,texel:new T.Vector2()}),cast:make(cast,{depth:null,clouds:null,cell:new T.Vector2()},{depthTest:true,depthWrite:true,depthFunc:T.AlwaysDepth})}
- return {...passes,pump:fog.pump,tap:fog.tap,set(camera,{land,wind=0,cover=.56,clear=0,haze=.0006,strength=1,steps=56,star}){
+ return {...passes,pump:fog.pump,tap:fog.tap,set(camera,{land,wind=0,cover=.56,clear=0,haze=.0006,strength=1,steps=56,star,split=1}){
    fog.pump(N)
    const m=camera.projectionMatrix.elements,u=shared
    u.toLand.value.copy(land.matrixWorld).invert().multiply(camera.matrixWorld);u.eye.value.setFromMatrixPosition(u.toLand.value)
-   u.project.value.set(m[0],m[5]);u.range.value.set(camera.near,camera.far);u.wind.value.set(wind*1.7,wind*.6);Object.assign(u.cover,{value:cover});u.clear.value=clear;u.haze.value=haze;u.strength.value=strength;u.steps.value=steps;if(star)u.sunlight.value.set(3.1*star.r,3*star.g,2.8*star.b)
+   u.project.value.set(m[0],m[5]);u.range.value.set(camera.near,camera.far);u.wind.value.set(wind*1.7,wind*.6);Object.assign(u.cover,{value:cover});u.clear.value=clear;u.haze.value=haze;u.strength.value=strength;u.split.value=split;u.steps.value=steps;if(star)u.sunlight.value.set(3.1*star.r,3*star.g,2.8*star.b)
  }}
 }

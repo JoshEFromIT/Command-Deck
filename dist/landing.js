@@ -20,7 +20,8 @@ export const holdAt=13                                      // seventy-eight met
 // How high above the ground under her she has to be to pass whatever stands on the way to the mark.
 export function tallest(a,g){
  const c=cos(a.yaw),k=sin(a.yaw),dx=g.side*c-g.forth*k,dz=-g.side*k-g.forth*c,r=hypot(dx,dz)||1,x=dx/r,z=dz/r;let top=0
- for(const f of [0,9,18,30,44])for(const s of [-9,0,9]){const q=min(f,r);top=max(top,over(a.x+x*q-z*s,a.z+z*q+x*s))}
+ // She may be going sideways, so it is her length that has to pass, not her width.
+ for(const f of [-13,-6,0,7,14,22,31,42,54])for(const s of [-15,-7.5,0,7.5,15]){const q=min(f,r+14);top=max(top,over(a.x+x*q-z*s,a.z+z*q+x*s))}
  return top-ground(a.x,a.z)
 }
 // Up first, then across.
@@ -52,7 +53,7 @@ export function place(a,marks=[pad]){
  let best=null
  for(let i=0;i<170;i++){
    const q=i*2.4,r=5*Math.sqrt(i),x=a.x+cos(q)*r,z=a.z+sin(q)*r,h=ground(x,z),wet=h<sea-.5
-   if(wet&&h>sea-7||!open(x,z,11))continue                 // too shallow to float her, or built on
+   if(wet&&h>sea-7||!open(x,z,15))continue                 // too shallow to float her, or built on
    const out=wet?0:tilt(x,z),cost=out*9+r*.2
    if((wet||out<steepest)&&(!best||cost<best.cost))best={name:wet?'Open water':'Level ground',x,z,h:max(h,wet?sea:h),r:12,free:true,wet,cost}
  }

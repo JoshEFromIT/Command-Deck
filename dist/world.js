@@ -1,7 +1,7 @@
 // The shape of the ground. One height function serves the mesh, the flight model, the camera
 // and the missions, so what the pilot sees is exactly what the ship can hit.
 import {sea} from './aero.js'
-import {shape,street,roof,toWorld,level,field} from './capital.js'
+import {shape,street,roof,toWorld,level,field,deck} from './capital.js'
 export const reach=1900                 // half the width of the modelled surface
 export const cells=300                  // grid cells across; they are finest around the pad
 export const horizon=8200               // half the width of the coarse land and sea beyond it
@@ -10,7 +10,7 @@ const mix=(a,b,t)=>a+(b-a)*t
 
 // Named places. `r` is the radius that has been levelled and `h` its height.
 export const sites={
- pad:{name:'Pad 07',x:0,z:0,r:21,h:0,kind:'land'},
+ pad:{name:'Pad 07',x:0,z:0,r:deck,h:0,kind:'land'},
  ridge:{name:'Kestrel Ridge',x:560,z:-520,r:34,h:118,kind:'land'},
  basin:{name:'Dry Basin',x:430,z:640,r:60,h:14,kind:'land'},
  brine:{name:'Brine Platform',x:-600,z:150,r:26,h:-60,kind:'sea'},

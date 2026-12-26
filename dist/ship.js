@@ -216,14 +216,18 @@ export class Ship {
   }
   // Damage dealt at a chosen point on the hull. Shields are ignored: this is a trial of the
   // structure, and its consequences for the ship and her crew are the real ones.
-  wreck(point,normal,force,level=this.level){
-    const w=this.frame.hit({p:point,n:normal,force,level});if(!w)return null
+  // `quiet` leaves the words and the sound to the caller; the rest goes on to `hit`.
+  // `cost` is how much of the blow reaches her frame; the rest only tears plating.
+  wreck(point,normal,force,level=this.level,{quiet=false,cost=1,...more}={}){
+    const w=this.frame.hit({p:point,n:normal,force,level,cost,...more});if(!w)return null
     const {section}=w
     const {zone,name}=sections[section]
-    this.hp.hull=clamp(this.hp.hull-force*.13);if(zone!=='hull')this.hp[zone]=clamp(this.hp[zone]-force*.26,4)
+    this.hp.hull=clamp(this.hp.hull-force*.13*cost);if(zone!=='hull')this.hp[zone]=clamp(this.hp[zone]-force*.26*cost,4)
     this.scars[zone]=this.t;this.hit=1;this.lastHit=zone;this.lastImpact=this.t;this.blocked=false;this.energy=clamp(force/90,.25,1)
-    this.blackout=Math.max(this.blackout,force/110);this.sound('hit');if(w.deep)this.sound('rupture')
+    this.blackout=Math.max(this.blackout,force/110)
     if(this.hp.hull<67)this.hazards.hull='Breach'
+    if(quiet)return w
+    this.sound('hit');if(w.deep)this.sound('rupture')
     this.say(name+(this.frame.failing[section]?' is failing':w.deep?' breached':' scorched'),2.2);return w
   }
   // Structural damage from flying, not from weapons.
@@ -484,11 +488,14 @@ export class Ship {
     // Cabins lose pressure separately from the oxygen feed. Air bypass holds the
     // available oxygen while the pump is serviced. Drive management limits thrust.
     const pressureLimit=75+.25*this.hp.hull
-    this.pressure=clamp(this.pressure+dt*(this.leak?-this.leak:this.pressure<pressureLimit?3.7:0))
+    // Through an open hull it goes to whatever there is outside, and near the ground that is air too.
+    const {outside}=this.frame,open=this.leak
+    if(open)this.pressure=this.pressure>outside*100?Math.max(outside*100,this.pressure-open*dt*(1-outside)):Math.min(outside*100,this.pressure+open*dt)
+    else if(this.pressure<pressureLimit)this.pressure=clamp(this.pressure+3.7*dt)
     // In a battle the crew are in suits: air runs low, but it is the hull that decides the day.
     const ration=this.battle?.2:1,least=this.battle?5:0
     const airRate=this.hp.air<50?(this.isolated.air?0:-(50-this.hp.air)*.097*ration):this.o2<70+this.hp.air*.3?2.2:0
-    this.o2=clamp(this.o2+dt*(airRate-this.leak*.55*ration+(this.farm>0?4:0)),least,Math.max(least,this.pressure))
+    this.o2=clamp(this.o2+dt*(airRate-open*.55*ration*(1-outside)+(this.farm>0?4:0)),least,Math.max(least,this.pressure))
     this.thermal=clamp(this.thermal+dt*(this.hp.drive<50&&!this.isolated.drive&&this.speed>=60&&!this.cooling?6:-9))
     const charge=Math.max(0,Math.min(this.hp.field-this.shield,this.cells,dt*(this.veil?.45:1)*(1+1.5*this.hab.spare)*((this.boost?8:2.3)*(this.cooling?.6:1))))
     this.shield=clamp(this.shield+charge,0,this.hp.field);this.cells=Math.max(0,this.cells-charge)

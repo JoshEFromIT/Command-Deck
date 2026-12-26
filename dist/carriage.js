@@ -15,7 +15,7 @@ function board(k,name,to,u,left){
  for(const x of [40,760])k.dot(x,96,11,x>40&&u<1?tone.edge:tone.ice);k.dot(40+720*u,96,15,tone.pale);k.text(left>1?'Arriving in '+Math.ceil(left)+' s':'Arriving',400,134,22,tone.dim,'center')
 }
 export function carriage(scene){
- const root=group(scene),car=group(root),beam=group(root),screen=display(800,160)
+ const root=group(scene),car=group(root),beam=group(root),screen=display(800,160);root.userData.indoors=true
  rounded(car,rim,0,-.06,0,3,.12,5.2,.05);box(car,serviceDeck,0,.006,0,2.7,.012,5);for(const s of [-1,1])box(car,glowLine,s*1.36,.014,0,.02,.012,4.9)
  // Five hoops, a sill on each side and one long spine that carries the light.
  const hoop=(()=>{const s=new T.Shape(),n=40,at=(k,a)=>[1.56*k*Math.cos(a),1.16+1.36*k*Math.sin(a)];s.moveTo(1.56,0);for(let i=0;i<=n;i++)s.lineTo(...at(1,PI*i/n));s.lineTo(-1.56,0);s.lineTo(-1.47,0);for(let i=n;i>=0;i--)s.lineTo(...at(.945,PI*i/n));s.lineTo(1.47,0);s.closePath();const g=new T.ExtrudeGeometry(s,{depth:.1,bevelThickness:.02,bevelSize:.02,bevelSegments:2});g.translate(0,0,-.05);return g})()

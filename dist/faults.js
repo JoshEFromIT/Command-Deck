@@ -134,7 +134,7 @@ export function damageArt(inside){
        const w=worst.get(at),key=at.deck+'/'+at.x+'/'+at.z,seen=w&&!p.out&&!p.ground&&p.deck===at.deck
        if(!seen){holes.get(key)?.show(false);continue}
        const h=rent(key,at,{r:clamp(.85+w.r*.62,1,1.55),open:true,depth:.95}),age=now-w.born,sealed=w.sealed==='gone'?'bulkhead':w.sealed
-       const wind=sealed?0:clamp(.35+w.r*.6,.4,1)*clamp(s.pressure/70,.15,1)
+       const wind=sealed?0:clamp(.35+w.r*.6,.4,1)*clamp(s.pressure/70,.15,1)*(1-.92*s.frame.outside)      // near the ground there is only a draught
        h.show(true);live.push(h)
        h.update(s,dt,{fire:sealed==='plate'?0:sealed==='bulkhead'?.25*Math.exp(-age/30):Math.exp(-age/(wind?6:45))*.9,wind,sealed,heat:w.heat,welding:s.weld?.w===w})
        heard(at,Math.max(wind,.35*w.heat),undefined,wind?0xbfd8ff:sealed==='field'?0x5aa8ff:0xff8a3a)

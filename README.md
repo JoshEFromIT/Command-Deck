@@ -19,7 +19,8 @@ Then open <http://127.0.0.1:8080/>. A landscape screen gives the view more room.
 - **Flight from orbit to the ground.** Entry heat, clouds, stall, a hover field, landing gear, water landings and diving. Thrusters push her sideways, up and down. Landing can go by steps, each on your word or flown by hand, on the pad, open ground or water. Autoland, course hold and a climb to orbit fly with the same controls you do.
 - **A city on every coast.** A thousand buildings on real streets, with a canal, bridges, a harbour and a port you can land at. Cars wait at the lights, flyers keep to their lanes and boats leave a wake. The same plan stands on six worlds: lived in, snowed under, burned out or long abandoned.
 - **Weapons over a planet.** Beams, missile salvos, torpedoes with up to three warheads and a rail gun hit whatever stands in their way. Walls open on the rooms behind them, blocks lose a side, fires spread from house to house, towers lean and fall on their neighbours, and craters stay. A camera can ride along with a shot. The city sounds its sirens and clears out, and the ship asks for your word before it fires where people still are.
-- **A damage board** that keeps the account: lives lost, people evacuated, buildings and property, by kind and by weapon.
+- **Crashes.** Houses give way to her, and a tower holds her until she has forced her way through, then falls. Hillsides throw her off, and the sea lets her skip or swallows her. Each blow opens the hull where it lands, and a hard one takes an engine off. The crew climb over obstacles until you hold the dive for a second. **Pause → Collision guard → Off** leaves that to you.
+- **A damage board** that keeps the account: lives lost, people evacuated, buildings and property, by kind and by cause, and what it has cost the ship.
 - **Concord**, a harbour city inside a sphere, with a piloted approach, a berth and six districts to walk.
 - **Twelve missions**: supply, rescue, medevac, survey and evacuation. Progress is kept in the browser.
 - **Battles** that last: three scenarios, plus duels and drills. Damage shows on the hull and inside it, at three levels up to Catastrophic.
@@ -59,7 +60,7 @@ Push to dive and pull to climb. Pause has a switch for that, along with the alar
 
 ## How the code is organised
 
-Everything is plain ES modules in `dist/`. Eight ideas hold it together.
+Everything is plain ES modules in `dist/`. Nine ideas hold it together.
 
 1. **Data in tables, behaviour in one place.** Decks (`floors.js`), city districts (`districts.js`), star systems (`stars.js`), disasters (`sequences.js`), sound effects (`sound.js`) and the help page (`manual.js`) are lists. To add a room, a system or a disaster, add a row.
 2. **The simulation knows nothing about the screen.** `ship.js`, `aero.js`, `battle.js`, `habitat.js`, `docking.js`, `hearing.js` and their neighbours are arithmetic on plain objects, so the tests run them at 20, 60 and 120 frames a second without a browser. The renderer only reads them. Over a planet, `gunnery.js` works out where a shot goes and `ruin.js` what breaks, burns and falls. They report events, and `siege.js` turns those into fire, dust and noise.
@@ -69,6 +70,7 @@ Everything is plain ES modules in `dist/`. Eight ideas hold it together.
 6. **Work moves to the GPU or to idle frames.** Trees, buildings, traffic, dust, clouds and ground detail are placed in shaders or drawn as instances, and only what is in view is sent. Rooms and landscapes you have not reached yet are prepared while nothing else is happening.
 7. **The screen is worked out from the state.** `hud.js` says what belongs on the display, `status.js` what the ship says, and `orders.js` which orders there are and what stands in their way. They are plain functions, so a test can ask what is on the screen in any situation. `screen.js`, `marks.js` and `wheel.js` draw the answer and touch an element only when its value is new. A key, a gamepad button, the bar and the wheel all end in the same table of orders in `game.js`.
 8. **Losses are booked twice.** `tally.js` is a double-entry ledger. A loss is entered at the moment it happens, once under what was lost and once under what caused it, and the cause travels along with falling debris and spreading fire. The two sides must always add up, and the tests check that they do. `report()` reads the ledger and `board.js` draws the answer. Neither can change it.
+9. **A crash is an exchange of energy.** `collide.js` runs inside the flight model's fixed step. A building has only so much energy to give, and takes it out of her speed for as long as she forces her way in. Stopping in a wall, scraping along it and ploughing through a street all follow from that one rule, at any frame rate. It reports each blow as an event. `crash.js` is a table with one row per kind of blow: what it does to the hull, the crew and the clock. When a part is torn off, the ship hands it to `castoff.js`, and from then on it belongs to the land. `perch.js` keeps the outside camera where it can see her among the towers.
 
 `game.js` runs the frame loop and turns actions into calls. `lens.js` is the picture pipeline: ambient shadow, weather, bloom, then film response.
 

@@ -76,6 +76,59 @@ export function bowls(parent,room){
  }}
 }
 
+// ---- Strips: what something heavy leaves behind it, laid one cross-section at a time. The sections
+// go round in a ring, so a long run costs no more than a short one, and the oldest end is used again.
+function strip(parent,{across,rise=across.map(()=>0),room,gap,lead=gap*1.6,material,order,above=.05}){
+ const k=across.length,g=new T.BufferGeometry(),numbers=name=>{const a=new T.BufferAttribute(new Float32Array(room*k*3),3);a.setUsage(T.DynamicDrawUsage);g.setAttribute(name,a);return a},place=numbers('position'),bit=numbers('bit'),aim=numbers('aim'),index=[],mesh=new T.Mesh(g,material)
+ g.setAttribute('normal',new T.BufferAttribute(Float32Array.from({length:room*k*3},(_,i)=>i%3===1?1:0),3))
+ for(let i=0;i<room;i++)for(let j=0;j<k-1;j++){const a=i*k+j,b=(i+1)%room*k+j;index.push(a,a+1,b,b,a+1,b+1)}
+ g.setIndex(index);g.setDrawRange(0,0);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.keep=true;mesh.renderOrder=order;parent.add(mesh);let next=0,used=0,last=null,run=0
+ // `alive` is 0 at both ends of a strip, so that it fades in and out and separate ones do not join up:
+ // the newest section stays at 0 until the next one follows it.
+ const put=(x,z,way,w,lie)=>{
+   for(let j=0;j<k;j++){const c=across[j]*w,px=x-way[2]*c,pz=z+way[0]*c,i=(next*k+j)*3;place.array.set([px,lie(px,pz)+rise[j]*min(1,w*.4)+above,pz],i);bit.array.set([across[j],0,run],i);aim.array.set([-way[2],way[0],shared.clock.value],i)}
+   next=(next+1)%room;used=min(room,used+1)
+   // The section after the newest is the oldest: the piece between them must not show.
+   if(used===room)alive(next,0)
+   place.needsUpdate=bit.needsUpdate=aim.needsUpdate=true;g.setDrawRange(0,(used===room?room:max(0,used-1))*(k-1)*6)
+ },alive=(i,on)=>{for(let j=0;j<k;j++)bit.array[(i*k+j)*3+1]=on}
+ return {mesh,material,clear(){next=used=0;last=null;g.setDrawRange(0,0)},
+   mark([x,,z],way,w,lie){
+     const gone=last?hypot(x-last[0],z-last[1]):1e9;if(gone<gap)return
+     run+=min(gone,gap*4);if(gone>gap*5.4)put(x-way[0]*lead,z-way[2]*lead,way,w*.7,lie);else alive((next+room-1)%room,1)
+     put(x,z,way,w,lie);last=[x,z]
+   }}
+}
+// A furrow in the ground. Turned earth: dark and wet in the middle, clods along the banks, and long
+// scratches the way she went.
+export function furrows(parent){
+ const material=bend(surface('furrow',{varyings:'varying vec3 vLand,vBit;\n',tools:'attribute vec3 bit;\n',vertex:'vBit=bit;vLand=position;',
+  body:`day=daylight(vLand);{vec2 p=vLand.xz;float r=abs(vBit.x),n=n2(p*1.5)*.45+n2(p*4.7)*.33+n2(p*12.)*.22,line=n2(vec2(vBit.x*9.,vBit.z*.35))*.6+n2(vec2(vBit.x*23.,vBit.z*.9))*.4,bank=smoothstep(.62,.95,r)*smoothstep(1.65,1.,r);
+   vec3 c=mix(vec3(.075,.056,.04),vec3(.2,.16,.115),n);c*=mix(.62+.7*line,1.,smoothstep(.5,.95,r));c=mix(c,vec3(.2,.185,.165)*(.6+.7*n),smoothstep(.66,.8,n2(p*7.1)*.6+n*.4)*.7*bank);
+   c=mix(c,vec3(.018,.016,.015),(1.-smoothstep(.2,.9,r))*.45*line);diffuseColor.rgb=c;diffuseColor.a*=smoothstep(n*.7,n*.7+.3,vBit.y)*(1.-smoothstep(1.02,1.68,r+(n-.5)*.9));rough=.97;lean=vec3((n-.5)*.7-sign(vBit.x)*.75*smoothstep(.3,.7,r)*smoothstep(1.2,.8,r),0.,(line-.5)*.3);}`,options:{polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-8}}))
+ material.transparent=true
+ return strip(parent,{across:[-1.7,-1.25,-.92,-.5,0,.5,.92,1.25,1.7],rise:[0,.14,.34,.12,.02,.12,.34,.14,0],room:220,gap:1.3,material,order:-1.88})
+}
+// Foam on the sea behind her: white where the water has just closed, then lace that spreads and
+// thins out, with a brighter line down each side where her bow wave runs away.
+export function wakes(parent,look){
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{clock:shared.clock,upright:level.upright,pivot:level.pivot,sunlight:look.sunlight,skylight:look.skylight},
+  vertexShader:`attribute vec3 bit,aim;uniform float clock;varying vec3 vBit;varying vec2 at;varying float age;${falls}
+   void main(){age=clock-aim.z;vBit=bit;vec3 p=position;p.xz+=aim.xy*bit.x*4.6*(1.-exp(-age*.32));at=position.xz+aim.xy*bit.x*age*.12;vec4 w=modelMatrix*vec4(p,1.);w.xyz=falls(w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragmentShader:`varying vec3 vBit;varying vec2 at;varying float age;uniform vec3 sunlight,skylight;
+   float hh(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}float nn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1.,0.)),f.x),mix(hh(i+vec2(0.,1.)),hh(i+1.),f.x),f.y);}
+   // Bubbles gather along the edges of cells that turn slowly: near the edge of one it is white.
+   float lace(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(float(x),float(y)),c=g+.5+.42*sin(age*.5+6.283*vec2(hh(i+g),hh(i+g+31.)))-f;float d=dot(c,c);if(d<a){b=a;a=d;}else b=min(b,d);}return sqrt(b)-sqrt(a);}
+   void main(){float r=abs(vBit.x),n=nn(at*.55+age*.12)*.5+nn(at*1.7-age*.2)*.3+nn(at*5.3)*.2,edge=(r-.9)*6.;
+    float cover=(smoothstep(1.05,.1,r)*exp(-age*.34)*1.05+exp(-edge*edge)*exp(-age*.2)*.6)*smoothstep(0.,.12,age)+(n-.5)*.7;
+    float web=1.-smoothstep(0.,.42,min(lace(at*1.25+n*.8),lace(at*2.9+n)*1.4)),a=max(smoothstep(.5,1.,cover),smoothstep(0.,.62,cover)*(web*.62+.16))*vBit.y*smoothstep(1.3,1.,r)*smoothstep(15.,8.,age);
+    gl_FragColor=vec4(vec3(.8,.86,.89)*(sunlight*.36+skylight*.7)*(.84+.3*n),a*.94);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+   }`})
+ return strip(parent,{across:[-1.3,-1,-.75,-.4,0,.4,.75,1,1.3],room:130,gap:1.6,material,order:-.55,above:.08})
+}
+
 // ---- Heaps: a mound of broken floors with slabs and beams standing out of it.
 export function heaps(parent,room=360){
  const rand=rng(7703),pos=[],nor=[],sort=[],m4=new T.Matrix4(),nm=new T.Matrix3(),v=new T.Vector3(),k=13

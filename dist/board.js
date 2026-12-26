@@ -68,6 +68,6 @@ export function drawReport(t,still=false){
  const worth=v=>r.lived?money(v):'',size=k=>r.lived?k.value:k.down+k.hurt*.2,most=l=>max(0,...l.map(size)),kinds=r.kinds.slice(0,7),causes=[...r.causes].sort((a,b)=>size(b)-size(a))
  fill($('lost'),kinds.map(k=>({key:k.key,name:k.name,size:size(k),say:k.key==='street'?[count(k.cars),'',worth(k.value)]:[count(k.down),count(k.hurt),worth(k.value)]})),most(kinds))
  fill($('did'),causes.map(c=>({key:c.key,name:c.name,size:size(c),say:[c.key==='beam'?round(c.used)+' s':c.used?count(c.used):'',count(c.down),worth(c.value)]})),most(causes))
- const facts=[[r.fires,'Buildings on fire'],...r.lived?[[r.homes,'People without a home'],[r.cars,'Vehicles lost']]:[],[r.pits,'Craters']].map(([n,name])=>'<span>'+name+' <b>'+count(n)+'</b></span>').join(''),also=document.querySelector('.also')
+ const facts=[['Buildings on fire',count(r.fires)],...r.lived?[['People without a home',count(r.homes)],['Vehicles lost',count(r.cars)]]:[],['Craters',count(r.pits)],...r.own.blows?[['Own hull lost',percent(min(1,r.own.hull/100))],['Own casualties',count(r.own.crew)]]:[]].map(([name,n])=>'<span>'+name+' <b>'+n+'</b></span>').join(''),also=document.querySelector('.also')
  if(said.get(also)!==facts){said.set(also,facts);also.innerHTML=facts}
 }

@@ -8,8 +8,10 @@ import {fronts,front} from './fronts.js'
 import {scars,scarred} from './scars.js'
 const {hypot}=Math
 
-// The part of the town plane that the pictures from above cover.
-export const view={u:-300,v:-330,w:560,d:630}
+// The part of the town plane that the pictures from above cover: the city, the landing pad and its port.
+export const view={u:-300,v:-330,w:560,d:850}
+// The same part in squares, for what has been burnt, dusted over or flattened.
+export const marks={w:256,h:352}
 export const shared={clock:{value:0},eyeLand:{value:new T.Vector3()},shipAt:{value:new T.Vector4(0,900,0,0)},shade:{value:null},soot:{value:null},
  power:{value:1},cover:{value:new T.Vector4(.7,.75,.8,0)},sunHere:{value:new T.Vector3(1,1,1)},green:{value:new T.Vector3(.09,.12,.04)},finery:{value:1},...heavens,...scars}
 export const kinds=['core','mid','homes','old','works','villa','park','field','landmark','bank']
@@ -38,7 +40,11 @@ vec2 overhead(vec3 p){return (toTown(p.xz)-vec2(${view.u.toFixed(1)},${view.v.to
 vec2 daylight(vec3 p){
   vec2 m=overhead(p);vec2 inside=smoothstep(vec2(0.),vec2(.03),m)*smoothstep(vec2(0.),vec2(.03),1.-m);float in0=inside.x*inside.y;
   if(in0<=0.)return vec2(shipShade(p),1.);
-  vec4 s=texture2D(shade,m);float sun=smoothstep(-s.b,s.b,p.y-s.r+.25),deep=max(0.,s.g*1.5+1.-(p.y+3.));
+  // Whether the sun gets there is asked of the four nearest squares, and the answers are blended:
+  // blending the heights instead would draw the edge of every shadow as a staircase.
+  vec2 g=m*vec2(textureSize(shade,0))-.5,f=fract(g);ivec2 i=ivec2(floor(g));vec4 a=texelFetch(shade,i,0),b=texelFetch(shade,i+ivec2(1,0),0),c=texelFetch(shade,i+ivec2(0,1),0),d=texelFetch(shade,i+ivec2(1,1),0),
+    soft=vec4(a.b,b.b,c.b,d.b),v=smoothstep(-soft,soft,p.y+.25-vec4(a.r,b.r,c.r,d.r));f=f*f*(3.-2.*f);
+  float sun=mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y),deep=max(0.,mix(mix(a.g,b.g,f.x),mix(c.g,d.g,f.x),f.y)*1.5+1.-(p.y+3.));
   return vec2(mix(1.,sun,in0)*shipShade(p),mix(1.,1.-.66*deep/(deep+9.),in0));}
 `
 const lights=T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );directLight.color*=UNROLLED_LOOP_INDEX==0?day.x:.16;')
@@ -87,28 +93,39 @@ const ruin=`
 float crest(vec3 p){vec2 c=floor(p.xz/.9),k=floor(p.xz/.34);float r=abs(vHarm.y);return vHarm.x+r*(1.7*h1(c+vLook.x*91.)-.85)+min(r,1.)*(.7*h1(k+7.)-.35)+.12*n3(p*5.);}
 // The slope ends floor by floor and bay by bay, each at its own length. Below zero is what has gone.
 float slope0(vec3 p){if(vC.w>-.5)return 9.;float bay=floor((abs(vC.x)>abs(vC.z)?p.z:p.x)/1.15),d=(vC.y+vC.x*p.x+vC.z*p.z-p.y)/length(vec3(vC.x,1.,vC.z))+.75*h1(vec2(floor(p.y/.62)+floor(vLook.x*91.),bay))-.42+.18*n3(p*3.1);return vC.w<-1.5?-d:d;}
-float bite(vec4 w,vec3 p){return w.w<=0.?9.:length((p-w.xyz)*vec3(1.,.82,1.))/w.w;}
+// What the ship has cut is a flat slot, torn and not burnt: its width comes with a hundred added.
+float bite(vec4 w,vec3 p){float cut=step(50.,w.w);return w.w<=0.?9.:length((p-w.xyz)*vec3(1.,mix(.82,2.3,cut),1.))/(w.w-100.*cut);}
+float ripped(vec3 p){float a=bite(vA,p),b=bite(vB,p),c=bite(vC,p);return a<=b&&a<=c?step(50.,vA.w):b<=c?step(50.,vB.w):step(50.,vC.w);}
 // Below one inside a hole: distance from its middle, with a ragged rim.
 float cavity(vec3 p){float rag=.5*n3(p*1.35+vLook.x*50.)+.3*n3(p*4.1);return min(min(bite(vA,p),bite(vB,p)),bite(vC,p))+rag-.34;}
 // How open it is round a place, below one where the walls between the rooms are gone.
 float wreck(vec3 p){return min(cavity(p),slope0(p)*.62+.75*h3(floor(p/vec3(1.7,.62,1.9))+vLook.x));}
 // Walk from the wall inward, past every floor and partition the blast has taken, to one still there.
+// Where the ship may be inside, the walk is longer, and what it finds has its true depth.
+#ifdef CARVED
+#define PACES 20
+#define FAR0 22.
+uniform mat4 projectionMatrix;
+#else
+#define PACES 9
+#define FAR0 7.
+#endif
 vec3 rooms(vec3 p,vec3 d,float hot,out float deep){
   vec3 cell=vec3(1.7,.62,1.9),way=sign(d)+1e-5;float t=0.;vec3 q=p+d*.02,n=vec3(0.,1.,0.);
-  for(int i=0;i<9;i++){
+  for(int i=0;i<PACES;i++){
     vec3 next=(floor(q/cell+way*1e-3)+step(0.,way))*cell,s=(next-q)/(d+1e-5*way);s=max(s,1e-3);float m=min(s.x,min(s.y,s.z));
     t+=m;q+=d*(m+.004);n=m==s.y?vec3(0.,-way.y,0.):m==s.x?vec3(-way.x,0.,0.):vec3(0.,0.,-way.z);
-    if(wreck(q)>1.||t>7.)break;
-    if(max(abs(q.x)-vSize.x*.5,abs(q.z)-vSize.z*.5)>0.){t=9.;break;}
+    if(wreck(q)>1.||t>FAR0)break;
+    if(max(abs(q.x)-vSize.x*.5,abs(q.z)-vSize.z*.5)>0.){t=99.;break;}
   }
   deep=t;float c=wreck(q),edge=smoothstep(1.5,1.,c);vec3 tone=n.y>.5?vec3(.26,.25,.235):n.y<-.5?vec3(.34,.335,.32):mix(vec3(.42,.4,.36),vec3(.3,.36,.38),h3(floor(q/cell)));
   tone*=.55+.6*n3(q*3.);tone*=mix(1.,.16,edge*.8+.2*vHarm.z);
   float open0=smoothstep(1.35,.6,wreck(q+vSun*1.1))*max(0.,dot(n,vSun)),dim=exp(-t*.55);
   vec3 c0=tone*(vec3(2.6,2.45,2.2)*starlight*open0+pow(hazeTint,vec3(2.2))*.86*dim*(.35+.65*airness));
-  float ember=smoothstep(.62,.9,n3(q*4.+vec3(0.,-clock*.5,0.)))*edge*hot;c0+=vec3(1.,.28,.05)*ember*3.+vec3(1.,.36,.08)*hot*dim*.35*(.7+.3*sin(clock*9.+q.y*3.));
+  float cut=ripped(q),lit=mix(1.,step(.86,h3(floor(q/cell)+floor(vLook.x*63.)))*.8,cut);hot*=lit;float ember=smoothstep(.62,.9,n3(q*4.+vec3(0.,-clock*.5,0.)))*edge*hot;c0+=vec3(1.,.28,.05)*ember*3.+vec3(1.,.36,.08)*hot*dim*.35*(.7+.3*sin(clock*9.+q.y*3.));
   // Too far off to tell the rooms apart: the dark of a hole, a little lighter toward its rim.
   float blur0=smoothstep(.12,.5,length(fwidth(p.xy)+fwidth(p.zz)));c0=mix(c0,vec3(.05,.051,.053)*starlight*(.6+.8*edge)+vec3(1.,.3,.06)*hot*.12,blur0);
-  return t>8.?hazeTint*.07:c0;}
+  return t>90.?hazeTint*.07:c0;}
 #endif
 `
 const facade=front+`
@@ -116,7 +133,12 @@ const facade=front+`
 {float lies=smoothstep(.2,.75,vOut.y+.5*(n2(vLand.xz*.7)-.5)+.25*(n2(vLocal.xy*2.)-.5))*cover.w;base=mix(base,cover.rgb*(.8+.3*n2(vLand.xz*2.)),lies);rough=mix(rough,.85,lies);metal*=1.-lies;glow*=1.-lies;}
 #ifdef BROKEN
 {
-  float worst=cavity(vLocal),char0=smoothstep(2.3,1.05,worst)*.9+smoothstep(1.6,0.,into)*.75,soot0=n3(vLocal*vec3(1.1,.45,1.1)+s*30.);
+  float worst=cavity(vLocal),torn0=ripped(vLocal),char0=smoothstep(2.3,1.05,worst)*.9*mix(1.,.34,torn0)+smoothstep(1.6,0.,into)*.75,soot0=n3(vLocal*vec3(1.1,.45,1.1)+s*30.);
+  #ifdef CARVED
+  gl_FragDepth=gl_FragCoord.z;if(worst<1.&&!gl_FrontFacing)discard;
+  // Scraped along by her plating, all in one direction.
+  float near0=torn0*smoothstep(2.1,1.05,worst),score=n2(vec2((vLocal.x+vLocal.z)*.5+s*9.,vLocal.y*7.))*.6+n2(vec2((vLocal.x+vLocal.z)*1.7,vLocal.y*23.))*.4;base=mix(base,mix(vec3(.05,.048,.045),vec3(.42,.41,.39),smoothstep(.42,.72,score)),near0*.75);metal*=1.-near0;rough=mix(rough,.8,near0);
+  #endif
   char0=max(char0,vHarm.z*smoothstep(.25,.75,soot0+vHarm.z*.45));
   // Dust from what has fallen lies over everything that still stands.
   base=mix(base,vec3(.36,.34,.31)*(.7+.5*soot0),.34*abs(sign(vHarm.y)));base=mix(base,vec3(.012,.011,.01),clamp(char0,0.,.94));glow*=1.-max(smoothstep(3.6,1.3,worst+1.4*n3(vLocal*vec3(.9,1.7,.9)+s*11.)),clamp(char0*1.5,0.,1.)); // panes are out and lamps dead round a wound
@@ -124,14 +146,21 @@ const facade=front+`
   if(!gl_FrontFacing){
     // The inside of a wall that has lost its building: floors torn off along it.
     float fl=fract(vLocal.y/.62),edge=seam(fl,.2,fwidth(vLocal.y/.62));base=mix(vec3(.2,.19,.175)*(.6+.6*soot0),vec3(.4,.39,.36)*(.7+.5*h1(floor(vLocal.xz*2.)+floor(vLocal.y/.62))),edge)*(1.-.6*vHarm.z);rough=.95;metal=0.;glow=vec3(1.,.3,.06)*vHarm.w*smoothstep(.7,.95,n3(vLocal*2.3-vec3(0.,clock*.4,0.)))*1.6;day.y*=.6;day.x*=smoothstep(2.4,.2,into);
-  }else if(worst<1.){float deep;vec3 seen=rooms(vLocal,normalize(vEye),vHarm.w,deep);base=vec3(0.);metal=0.;rough=1.;glow=mix(seen,vec3(.015),smoothstep(.93,1.,worst)*.7);}
-  else glow+=vec3(1.,.3,.05)*vHarm.w*1.7*smoothstep(1.2,1.02,worst)*smoothstep(.55,.9,n3(vLocal*3.1+vec3(0.,-clock*.3,0.))*.7+n3(vLocal*9.)*.3);
+  }else if(worst<1.){float deep;vec3 seen=rooms(vLocal,normalize(vEye),vHarm.w,deep);
+    #ifdef CARVED
+    if(deep>90.)discard;gl_FragDepth=clamp(gl_FragCoord.z+.5*projectionMatrix[3][2]*gl_FragCoord.w*(1./(1.+deep/length(vEye))-1.),0.,1.);
+    #endif
+    base=vec3(0.);metal=0.;rough=1.;glow=mix(seen,vec3(.015),smoothstep(.93,1.,worst)*.7);}
+  else glow+=vec3(1.,.3,.05)*vHarm.w*mix(1.7,.12,torn0)*smoothstep(1.2,1.02,worst)*smoothstep(.55,.9,n3(vLocal*3.1+vec3(0.,-clock*.3,0.))*.7+n3(vLocal*9.)*.3);
 }
 #endif
 diffuseColor.rgb=base;
 `
 export const walls=()=>surface('walls',{varyings:building,vertex:raise,body:facade,head:heaven+fronts+ruin,after:'\nreflectedLight.indirectSpecular*=1.-own;'})
 export const broken=()=>{const m=surface('broken',{varyings:building,vertex:raise,body:facade,head:heaven+fronts+ruin,after:'\nreflectedLight.indirectSpecular*=1.-own;',options:{side:T.DoubleSide}});m.defines={...m.defines,BROKEN:''};return m}
+// The same for the few buildings the ship has cut into. It writes its own depth, so that she can be
+// seen lying in the hole. That costs more, because hidden walls can no longer be left out early.
+export const carved=()=>{const m=broken();m.defines.CARVED='';m.customProgramCacheKey=()=>'city-carved';return m}
 
 // What is left where one side of a block has come away: a sheet laid over the slope, through which
 // the ends of the floors and the rooms behind them are looked up, line of sight by line of sight.
@@ -152,6 +181,15 @@ diffuseColor.rgb=mix(cut0*ends,vec3(.15,.147,.14)*(.6+.6*n),far);glow=mix(seen*(
 `
 export const sliced=()=>{const m=surface('slice',{varyings:building,normal:'vec3 objectNormal=normalize(vec3(-woundC.x,1.,-woundC.z))*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));',vertex:slice,body:inside,head:heaven+ruin,options:{side:T.DoubleSide}});m.defines={...m.defines,BROKEN:''};return m}
 
+// What has come down on open ground: dust and soot, and a hole where it has been blown open.
+// `t` is a place on the ground for the grain of it, `n` and `fine` are noise the caller has already.
+export const battered='uniform sampler2D soot;'+scarred+`
+vec3 dirtied(vec3 c,vec2 t,float n,float fine,inout float rough){vec4 fell=texture2D(soot,overhead(vLand));
+  float dust0=fell.g*smoothstep(.1,.6,n+fell.g*.5),black=fell.r*smoothstep(.15,.7,n2(t*.8)*.6+n2(t*3.)*.4+fell.r*.5);
+  rough=mix(rough,.95,max(dust0,black));return mix(mix(c,vec3(.34,.32,.29)*(.6+.6*fine),dust0*.9),vec3(.014,.013,.012),black*.92);}
+vec3 holed(vec3 c,vec2 g,float n,inout float rough){vec3 pit=scarred(g);if(pit.x>.5)discard;rough=mix(rough,.95,pit.y);
+  return mix(c,vec3(.02,.018,.016),max(pit.y*smoothstep(.2,.7,n+pit.y*.4)*.9,pit.z*.85));}
+`
 // ---- Streets. Two small tables say which street is nearest to a place and what kind of block it
 // stands in; everything painted on the ground follows from the distance to the kerb.
 function tables(){
@@ -209,16 +247,14 @@ if(vFacing.y>.5){
   // The port's own field, painted across several blocks at once.
   vec2 f0=t-vec2(-183.,163.);float fr=length(f0);if(fr<26.&&kerb<9e9&&abs(f0.x)<30.){vec2 g=t/2.6,gp=fwidth(g);vec3 pad0=vec3(.17,.172,.175)*(.72+.42*n)*(1.-.4*max(seam(fract(g.x),.012,gp.x),seam(fract(g.y),.012,gp.y)));float in1=1.-smoothstep(21.4,21.5,fr);
     float paint0=max(line(fr-20.6,.2),max(line(fr-8.,.12)*step(.1,abs(fract(atan(f0.y,f0.x)/6.28318*4.+.125)-.5)),max(line(f0.x,.1)*step(8.,fr),line(f0.y,.1)*step(8.,fr))*step(fr,20.)));pad0=mix(pad0,vec3(.6,.6,.57),paint0*(.5+.5*n2(t*2.7)));pad0=mix(pad0,vec3(.6,.38,.05),line(fr-14.,.2)*step(.5,fract(atan(f0.y,f0.x)*6.))*.8);pad0*=1.-.5*exp(-fr*fr*.02);c=mix(c,pad0,in1);}
-  vec4 fell=texture2D(soot,(t-vec2(${view.u.toFixed(1)},${view.v.toFixed(1)}))/vec2(${view.w.toFixed(1)},${view.d.toFixed(1)}));
-  float dust0=fell.g*smoothstep(.1,.6,n+fell.g*.5),black=fell.r*smoothstep(.15,.7,n2(t*.8)*.6+n2(t*3.)*.4+fell.r*.5);c=mix(c,vec3(.34,.32,.29)*(.6+.6*fine),dust0*.9);c=mix(c,vec3(.014,.013,.012),black*.92);rough=mix(rough,.95,max(dust0,black));
-  vec3 pit=scarred(vLand.xz);if(pit.x>.5)discard;c=mix(c,vec3(.02,.018,.016),max(pit.y*smoothstep(.2,.7,n+pit.y*.4)*.9,pit.z*.85));rough=mix(rough,.95,pit.y);
+  c=dirtied(c,t,n,fine,rough);c=holed(c,vLand.xz,n,rough);
   float lies=cover.w*smoothstep(.3,.62,n2(t*.5)*.6+n2(t*2.1)*.4+cover.w*.25-.25*step(kerb,0.));c=mix(c,cover.rgb*(.84+.26*n),lies);rough=mix(rough,.85,lies);
 }
 diffuseColor.rgb=c;
 `
 export function paving(){
  const {lanes,blocks}=tables()
- return surface('paving',{uniforms:{lanes:{value:lanes},blocks:{value:blocks}},varyings:'varying vec2 vTown;varying vec3 vLand,vFacing;\n',vertex:'vTown=uv;vLand=position;vFacing=normal;',head:'precision highp sampler2D;uniform sampler2D lanes,blocks,soot;'+scarred,body:street.replaceAll('LANE',lane.toFixed(2)).replaceAll('WALK',walk.toFixed(2))})
+ return surface('paving',{uniforms:{lanes:{value:lanes},blocks:{value:blocks}},varyings:'varying vec2 vTown;varying vec3 vLand,vFacing;\n',vertex:'vTown=uv;vLand=position;vFacing=normal;',head:'precision highp sampler2D;uniform sampler2D lanes,blocks;'+battered,body:street.replaceAll('LANE',lane.toFixed(2)).replaceAll('WALK',walk.toFixed(2))})
 }
 // Plain painted or metal parts of the city, with the city's light on them.
 export const fitting=(key,color,roughness=.5,metalness=.3,options={})=>surface('fitting',{varyings:'varying vec3 vLand;\n',vertex:`
@@ -232,7 +268,7 @@ vLand=position;
 // ---- The pictures from above: first how high everything stands, then what that does to the light.
 export function picture(renderer,twins,trees,size=1024){
  const flat={type:T.HalfFloatType,depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false}
- const tall=new T.WebGLRenderTarget(size,size,{...flat,depthBuffer:true}),out=new T.WebGLRenderTarget(size,size,flat),eye=new T.OrthographicCamera(-1,1,1,-1,0,1),stage=new T.Scene(),sheet=new T.Scene()
+ const deep=Math.round(size*.89*view.d/view.w),tall=new T.WebGLRenderTarget(size,deep,{...flat,depthBuffer:true}),out=new T.WebGLRenderTarget(size,deep,flat),eye=new T.OrthographicCamera(-1,1,1,-1,0,1),stage=new T.Scene(),sheet=new T.Scene()
  const heights=new T.ShaderMaterial({side:T.DoubleSide,vertexShader:`${shapes}
   #ifdef BROKEN
   attribute vec4 harm,woundC;

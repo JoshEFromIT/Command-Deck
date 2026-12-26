@@ -1,6 +1,7 @@
 // The ship's camera: renders the scene in linear HDR, then adds bloom, a faint
 // anamorphic streak and a vignette before tone mapping. On hardware that is too slow
 // or has no float targets, `render` draws straight to the canvas instead.
+// Two scales share its depth: a room in metres, and a world outside in units of six. See `split`.
 import {T} from './art.js'
 import {airPasses} from './air.js'
 
@@ -8,8 +9,8 @@ const vertexShader=`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.
 const LEVELS=6
 // Ambient occlusion from the depth buffer, in view space at half resolution. This is what
 // seats furniture on the deck and separates one hull panel from the next.
-const occlusion=`varying vec2 st;uniform sampler2D source;uniform vec2 texel,project,range;uniform float radius;
-  float viewZ(vec2 at){float d=texture2D(source,at).x;return range.x*range.y/((range.y-range.x)*d-range.y);}
+const occlusion=`varying vec2 st;uniform sampler2D source;uniform vec2 texel,project,range;uniform float radius,split;
+  float viewZ(vec2 at){float d=texture2D(source,at).x;if(d<split)d/=split;return range.x*range.y/((range.y-range.x)*d-range.y);}
   vec3 place(vec2 at){
     // Depth is sampled per texel, so the position has to use that texel's own centre.
     at=(floor(at/texel)+.5)*texel;float z=viewZ(at);return vec3((at*2.-1.)/project*-z,z);}
@@ -109,10 +110,18 @@ export function lens(renderer){
   const down=pass(downsample,{texel:new T.Vector2(),first:0})
   const up=pass(upsample,{texel:new T.Vector2(),gain:1},{blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,transparent:true})
   const smear=pass(streakPass,{texel:new T.Vector2()})
-  const crease=pass(occlusion,{texel:new T.Vector2(),project:new T.Vector2(),range:new T.Vector2(),radius:.6}),settle=pass(soften,{texel:new T.Vector2()})
+  const crease=pass(occlusion,{texel:new T.Vector2(),project:new T.Vector2(),range:new T.Vector2(),radius:.6,split:1}),settle=pass(soften,{texel:new T.Vector2()})
   const print=pass(develop,{bloom:null,streak:null,shade:null,strength:.5,strain:0,seed:0,aspect:1},{toneMapped:true})
   const air=airPasses(pass),size=new T.Vector2(),target=(w,h,options)=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false,...options})
   let film,chain=[],streak,shade=[],lit,mist=[],grain=0
+  // While the eye is indoors, whatever belongs to the room is drawn into the front half of the
+  // depth buffer. So a tower that scrapes past the hull can be seen through the window and
+  // nowhere else, however close it comes. The room gives up one bit of depth for that.
+  const gl=renderer.getContext(),plain=renderer.renderBufferDirect,rooms=new WeakMap()
+  let split=1,front=false,eye=null
+  const belongs=o=>{let k=rooms.get(o);if(k===undefined){let q=o;while(q&&!q.userData.indoors)q=q.parent;rooms.set(o,k=!!q)}return k}
+  const range=on=>{if(on!==front){front=on;gl.depthRange(0,on?split:1)}}
+  renderer.renderBufferDirect=(camera,scene,geometry,material,object,group)=>{range(split<1&&camera===eye&&belongs(object));plain(camera,scene,geometry,material,object,group)}
   function allocate(w,h){
     release()
     film=target(w,h,{samples:4,depthBuffer:true,depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)})
@@ -132,7 +141,7 @@ export function lens(renderer){
   function weather(scene,camera,state){
     const {near=[],scale=3}=state
     if(!lit||grain!==scale){vent();grain=scale;lit=target(film.width,film.height,{depthBuffer:true});mist=[0,1].map(()=>target(Math.ceil(film.width/scale),Math.ceil(film.height/scale)))}
-    air.set(camera,state)
+    air.set(camera,{...state,split})
     draw(air.march,film.depthTexture,mist[0])
     air.settle.uniforms.depth.value=film.depthTexture;draw(air.settle,mist[0],mist[1])
     air.cast.uniforms.depth.value=film.depthTexture;air.cast.uniforms.clouds.value=mist[1].texture;air.cast.uniforms.cell.value.set(1/mist[1].width,1/mist[1].height)
@@ -140,15 +149,17 @@ export function lens(renderer){
     if(!near.length)return
     const back=scene.background,seen=camera.layers.mask;scene.background=null;camera.layers.mask=2
     for(const o of near)o.layers.mask=2
-    renderer.render(scene,camera)
+    renderer.render(scene,camera);range(false)
     for(const o of near)o.layers.mask=1
     camera.layers.mask=seen;scene.background=back
   }
   return {supported,enabled:supported,release,get depth(){return film?.depthTexture||null},prepare:air.pump,tap:air.tap,
-    render(scene,camera,{strength=.5,strain=0,time=0,contact=.6,weather:state=null}={}){
+    // `indoors` says that the eye is in a room, and the rest of the scene outside it.
+    render(scene,camera,{strength=.5,strain=0,time=0,contact=.6,indoors=false,weather:state=null}={}){
+      split=indoors?.5:1;eye=camera
       if(!this.enabled){
         if(film)release()
-        renderer.render(scene,camera);return
+        renderer.render(scene,camera);range(false);return
       }
       renderer.getDrawingBufferSize(size)
       if(film?.width!==size.x||film?.height!==size.y)allocate(size.x,size.y)
@@ -159,7 +170,7 @@ export function lens(renderer){
       const auto=renderer.autoClear,shadows=renderer.shadowMap.needsUpdate
       renderer.autoClear=false;renderer.shadowMap.needsUpdate=false
       const m=camera.projectionMatrix.elements
-      crease.uniforms.project.value.set(m[0],m[5]);crease.uniforms.range.value.set(camera.near,camera.far);crease.uniforms.radius.value=contact
+      crease.uniforms.project.value.set(m[0],m[5]);crease.uniforms.range.value.set(camera.near,camera.far);crease.uniforms.radius.value=contact;crease.uniforms.split.value=split;range(false)
       draw(crease,film.depthTexture,shade[0]);draw(settle,shade[0],shade[1])
       if(state)weather(scene,camera,state);else if(lit)vent()
       const frame=state?lit:film

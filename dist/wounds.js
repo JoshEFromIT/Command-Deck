@@ -9,18 +9,21 @@ import {piece,copyMesh} from './breakup.js'
 
 const vec4s=()=>Array.from({length:capacity},()=>new T.Vector4())
 // spot: centre and radius. face: outward normal and heat. state: open hole, venting, field, age.
-const shared={spot:{value:vec4s()},face:{value:vec4s()},state:{value:vec4s()},wounds:{value:0},clock:{value:0},
+// slash: which way a gash runs, and how much of its length is stretched; nothing for a round hole.
+const shared={spot:{value:vec4s()},face:{value:vec4s()},state:{value:vec4s()},slash:{value:vec4s()},wounds:{value:0},clock:{value:0},
 // gone: how freshly each ring quarter broke away, 0 while it is whole. only: the piece to keep.
  gone:{value:[0,0,0]},only:{value:0}}
 // The way the ship is moving through air, and how hot her plating has become.
 export const wind={into:{value:new T.Vector3(0,0,-1)},seared:{value:0}}
 const quarters=['bow','port','starboard']
 const pars=`
-uniform vec4 spot[${capacity}],face[${capacity}],state[${capacity}];uniform int wounds,only;uniform float clock,gone[3],seared;uniform vec3 into;
+uniform vec4 spot[${capacity}],face[${capacity}],state[${capacity}],slash[${capacity}];uniform int wounds,only;uniform float clock,gone[3],seared;uniform vec3 into;
 float grit3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float shred(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(mix(grit3(i),grit3(i+vec3(1,0,0)),f.x),mix(grit3(i+vec3(0,1,0)),grit3(i+vec3(1,1,0)),f.x),f.y),
     mix(mix(grit3(i+vec3(0,0,1)),grit3(i+vec3(1,0,1)),f.x),mix(grit3(i+vec3(0,1,1)),grit3(i+1.),f.x),f.y),f.z);}
+// How far a place is from the middle of a wound, measured in the wound's own size and shape.
+float off(vec3 p,int i){vec3 d=p-spot[i].xyz;d-=slash[i].xyz*dot(d,slash[i].xyz)*slash[i].w;return length(d)/spot[i].w;}
 // Which quarter of the ring a point is on: 1 bow, 2 port, 3 starboard, 0 for the rest of the
 // ship. rag frays the line and slip moves it, which finds the points close to a break.
 int quarter(vec3 p,float rag,float slip){
@@ -42,7 +45,7 @@ export function woundable(material){
    Object.assign(shader.uniforms,shared,wind)
    shader.vertexShader='varying vec3 vWound;\n'+shader.vertexShader.replace(/void main\(\)\s*\{/,m=>m+'vWound=position;\n#ifdef USE_INSTANCING\nvWound=(instanceMatrix*vec4(position,1.)).xyz;\n#endif\n')
    shader.fragmentShader='varying vec3 vWound;\n'+pars+shader.fragmentShader.replace(/void main\(\)\s*\{/,m=>m+`
-    float charred=0.,ember=0.;
+    float charred=0.,ember=0.,bare=0.;
     if(only>0||gone[0]+gone[1]+gone[2]>0.){
       float rag=shred(vWound*1.7)*.6+shred(vWound*6.)*.3+shred(vWound*19.)*.1-.5;
       int own=quarter(vWound,rag,0.);
@@ -54,16 +57,19 @@ export function woundable(material){
       if((cy!=own||cz!=own)&&heat>0.)ember=heat*heat*smoothstep(.3,.7,shred(vWound*8.+clock*.2));
     }
     for(int i=0;i<wounds;i++){
-      vec3 d=vWound-spot[i].xyz;float q=length(d)/spot[i].w;
+      float q=off(vWound,i);
       if(q>3.)continue;
       float rag=shred(vWound*5.5+float(i))*.62+shred(vWound*15.)*.3+shred(vWound*41.)*.12,edge=q-(.55+rag*.6);
       if(state[i].x>.5&&edge<0.)discard;
-      float soot=smoothstep(2.7,1.1,q+rag*.9)*.96;
+      float cut=step(.01,slash[i].w),soot=smoothstep(2.7,1.1,q+rag*.9)*.96;
+      // Scraped, not burnt: paint gone in long lines, bright metal between black grooves.
+      if(cut>.5){vec3 g=vWound-slash[i].xyz*dot(vWound,slash[i].xyz)*.95;float line=shred(g*vec3(17.,29.,17.)+float(i)*7.)*.6+shred(g*vec3(41.,67.,41.))*.4,by=smoothstep(2.9,1.25,q+rag*.8);
+        bare=max(bare,by*smoothstep(.44,.58,line));soot=max(soot*.35,by*smoothstep(.46,.34,line)*.85);soot=max(soot,smoothstep(1.35,.9,q+rag*.3)*.9);}
       charred=max(charred,soot);
       ember=max(ember,face[i].w*face[i].w*smoothstep(min(.17,.1/spot[i].w),0.,edge)*smoothstep(.42,.72,shred(vWound*7.+clock*.12))*smoothstep(-.1,.5,shred(vWound*1.3+3.)-max(0.,spot[i].w-1.2)*.22)*(.5+.9*shred(vWound*23.+clock*.7)));
     }`)
-    .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=mix(1.,.09,charred);')
-    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.95,charred);')
+    .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.4,.41,.425)*(.75+.5*shred(vWound*31.)),bare*.85)*mix(1.,.09,charred);')
+    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,.42,bare),.95,charred);')
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(normal+(vec3(shred(vWound*3.1),shred(vWound*3.1+9.),shred(vWound*3.1+5.))-.5)*1.1*charred);')
     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(3.4,.75,.12)*ember;\nif(seared>.01){vec3 out0=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz);float t=seared*(pow(max(dot(out0,into),0.),1.6)+.12*max(0.,1.+dot(out0,into)))*(.55+.8*shred(vWound*.9)*shred(vWound*3.7)*2.);totalEmissiveRadiance+=mix(vec3(.5,.02,.0),mix(vec3(2.1,.36,.03),vec3(3.4,1.9,.7),smoothstep(.7,1.4,t)),smoothstep(.12,.75,t))*smoothstep(.03,.5,t);}')
  }
@@ -80,9 +86,9 @@ const inner=(only=0)=>new T.ShaderMaterial({uniforms:{...shared,only:{value:only
   void main(){
     int own=quarter(vWound,0.,0.);if(only>0?own!=only:broken(own)>0.)discard;
     float reach=9.,next=9.;int a=0,b=0;
-    for(int i=0;i<wounds;i++){float q=length(vWound-spot[i].xyz)/spot[i].w;if(q<reach){next=reach;b=a;reach=q;a=i;}else if(q<next){next=q;b=i;}}
+    for(int i=0;i<wounds;i++){float q=off(vWound,i);if(q<reach){next=reach;b=a;reach=q;a=i;}else if(q<next){next=q;b=i;}}
     if(reach>1.6)discard;
-    vec4 A=spot[a],B=next<4.?spot[b]:spot[a];float heat=face[a].w,wide=A.w;
+    if(next>=4.)b=a;vec4 A=spot[a];float heat=face[a].w,wide=A.w;
     vec3 v=normalize(vWound-from),size=vec3(.94,.46,1.06),p=(vWound+vec3(.31,.13,.27))/size,d=v/size;
     d=mix(d,vec3(1e-4),vec3(lessThan(abs(d),vec3(1e-4))));
     vec3 way=sign(d),cell=floor(p),gap=abs(1./d),to=(cell+max(way,0.)-p)/d,h=vWound,room=cell,N=vec3(0.);
@@ -95,7 +101,7 @@ const inner=(only=0)=>new T.ShaderMaterial({uniforms:{...shared,only:{value:only
       h=vWound+v*t;if(t>5.5)break;
       // Not every bulkhead is there: rooms run together into larger ones.
       if(N.y==0.&&rnd(max(room,cell)*vec3(1.,1.,1.)+N*N*3.)<.3)continue;
-      float q=min(length(h-A.xyz)/A.w,length(h-B.xyz)/B.w);
+      float q=min(off(h,a),off(h,b));
       edge=q-(.5+.52*shred(h*vec3(3.1,2.,3.1))+.16*shred(h*13.));
       if(edge>0.){hit=true;break;}
     }
@@ -217,13 +223,16 @@ export function ringBreaks(hull){
    for(const line of cuts){const o=mesh(body,section(line),open);o.userData.shard=true;o.castShadow=false}
    return {g,paints}
  }
- return (frame)=>{
+ return (frame,air)=>{
    quarters.forEach((name,i)=>{
      const at=frame.shed[name],since=at?frame.t-at:-1,{dir,spin,at:centre}=parts[name]
      shared.gone.value[i]=since<0?0:.02+Math.exp(-since*.07)
-     if(since<0){if(made[name])made[name].g.visible=false;return}
-     const o=made[name]??=build(name);o.g.visible=since<70
+     if(since<0){const o=made[name];if(o){o.g.visible=false;if(o.fell){o.fell=false;hull.add(o.g)}}return}
+     const o=made[name]??=build(name);if(!o.fell)o.g.visible=since<70
      for(const [from,to] of o.paints)to.color.copy(from.color)
+     // In air it falls, and belongs to the land from then on.
+     if(!o.fell&&air?.drop&&since<.4){o.g.position.set(...centre);o.g.rotation.set(0,0,0);o.fell=true;air.drop(o.g,{dir,size:5.4,spin:spin.map(v=>v*7)})}
+     if(o.fell)return
      // It hangs for a moment on its last frames, then goes.
      const t=Math.max(0,since-.5),go=.16*t+.05*t*t/(1+t*.05)
      o.g.position.set(...centre.map((v,j)=>v+dir[j]*(.25*Math.min(1,since*2)+go*2.2)));o.g.rotation.set(spin[0]*t,spin[1]*t,spin[2]*t)
@@ -266,17 +275,20 @@ export function wreckage(hull,shells){
  // Air freezes as it escapes. Every particle is a function of the clock; nothing is simulated.
  const seed=new Float32Array(GAS*4);for(let i=0;i<GAS;i++)seed.set([i%capacity,rand(),rand(),rand()],i*4)
  const cloud=new T.BufferGeometry();cloud.setAttribute('position',new T.BufferAttribute(new Float32Array(GAS*3),3));cloud.setAttribute('seed',new T.BufferAttribute(seed,4))
- const gas=new T.Points(cloud,new T.ShaderMaterial({uniforms:{...shared,scale:{value:600}},transparent:true,depthWrite:false,
-  vertexShader:`attribute vec4 seed;uniform vec4 spot[${capacity}],face[${capacity}],state[${capacity}];uniform int wounds;uniform float clock,scale;varying float alpha;varying vec3 hue;
+ const gas=new T.Points(cloud,new T.ShaderMaterial({uniforms:{...shared,scale:{value:600},gust:{value:new T.Vector4()}},transparent:true,depthWrite:false,
+  vertexShader:`uniform vec4 gust;attribute vec4 seed;uniform vec4 spot[${capacity}],face[${capacity}],state[${capacity}],slash[${capacity}];uniform int wounds;uniform float clock,scale;varying float alpha;varying vec3 hue;
    void main(){int i=int(seed.x);gl_Position=vec4(2.,2.,2.,1.);alpha=0.;gl_PointSize=1.;if(i>=wounds)return;
     float strength=state[i].y,spark=step(.86,seed.w),age=fract(clock*mix(.55,1.3,seed.y)*mix(1.,1.6,spark)+seed.z);
     if(strength<.01&&spark<.5)return;if(spark>.5&&face[i].w<.25&&strength<.01)return;
     vec3 n=face[i].xyz,a=normalize(cross(n,abs(n.y)>.9?vec3(1,0,0):vec3(0,1,0))),b=cross(n,a);float turn=seed.w*97.+seed.y*31.,cone=sqrt(seed.y)*mix(.34,.8,spark);
     vec3 dir=normalize(n+(a*cos(turn)+b*sin(turn))*cone);float r=spot[i].w;
-    vec3 at=spot[i].xyz+(a*cos(turn)+b*sin(turn))*r*.5*seed.z+dir*(1.-pow(1.-age,1.7))*mix(4.6,3.2,spark)*r*mix(.6,1.,strength);
+    vec3 at=spot[i].xyz+(a*cos(turn)+b*sin(turn))*r*.5*seed.z+slash[i].xyz*(seed.y-.5)*1.5*r*(1./(1.-slash[i].w)-1.)+dir*(1.-pow(1.-age,1.7))*mix(4.6,3.2,spark)*r*mix(.6,1.,strength);
+    // In air it is smoke: blown back along her as it rises, and growing.
+    at+=gust.xyz*age*age*(spark>.5?.5:1.);float smoky=gust.w*(1.-spark);
     vec4 p=modelViewMatrix*vec4(at,1.);gl_Position=projectionMatrix*p;
-    gl_PointSize=min(190.,scale*(spark>.5?.028:mix(.1,.95,age)*r)/-p.z);
-    alpha=spark>.5?(1.-age):strength*.075*pow(1.-age,1.4)*smoothstep(0.,.05,age);hue=spark>.5?mix(vec3(1.,.8,.45),vec3(1.,.3,.05),age)*2.6:mix(vec3(.95,.98,1.),vec3(.62,.76,.92),age);}`,
+    gl_PointSize=min(190.,scale*(spark>.5?.028:mix(.1,.95,age)*r*(1.+smoky*1.6*age))/-p.z);
+    alpha=spark>.5?(1.-age):strength*.075*pow(1.-age,1.4)*smoothstep(0.,.05,age);hue=spark>.5?mix(vec3(1.,.8,.45),vec3(1.,.3,.05),age)*2.6:mix(vec3(.95,.98,1.),vec3(.62,.76,.92),age);
+    if(smoky>0.){hue=mix(hue,mix(vec3(.9,.3,.06)*face[i].w*face[i].w*2.,vec3(.05,.048,.046),smoothstep(0.,.3,age)),smoky);alpha*=mix(1.,3.4,smoky);}}`,
   fragmentShader:`varying float alpha;varying vec3 hue;void main(){if(alpha<.003)discard;float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(hue,alpha*pow(max(0.,1.-d),1.4));${screenColor}}`}))
  gas.frustumCulled=false;gas.renderOrder=6;root.add(gas)
  // Containment: a sheet of light across the hole, brightest where it meets the metal.
@@ -294,31 +306,34 @@ export function wreckage(hull,shells){
    wounds.forEach((o,i)=>{
      if(!o.deep||o.sealed==='gone')return
      const w={...o,r:o.show}
+     const long=(w.along?w.long:1)-1,L=w.along?V(...w.along):null,drawn=v=>L?v.addScaledVector(L,v.dot(L)*long):v
      const N=V(...w.n),X=V(0,0,1).cross(N);if(X.lengthSq()<.02)X.set(1,0,0);X.normalize();const Y=N.clone().cross(X),k=bend[w.section]||0
      for(let j=0;j<PETALS;j++){
        const t=(j+rng(w.id*31+j)()*.7)/PETALS*Math.PI*2,r=w.r*(.78+.2*rng(w.id*7+j)()),u=Math.cos(t)*r,v=Math.sin(t)*r
-       const at=V(...w.p).addScaledVector(X,u).addScaledVector(Y,v).addScaledVector(N,-k*u*u-.02),out=X.clone().multiplyScalar(-Math.cos(t)).addScaledVector(Y,-Math.sin(t))
+       const at=V(...w.p).add(drawn(V().addScaledVector(X,u).addScaledVector(Y,v))).addScaledVector(N,-k*u*u-.02),out=X.clone().multiplyScalar(-Math.cos(t)).addScaledVector(Y,-Math.sin(t))
        const side=N.clone().cross(out);m.makeBasis(side,N,side.clone().cross(N));q.setFromRotationMatrix(m);const s=w.r*(.34+.34*rng(w.id*3+j)())
        torn.setMatrixAt(a++,m.compose(at,q,V(s,s*(.7+.8*rng(w.id+j*5)()),s)))
      }
      for(let j=0;j<4;j++){
        const t=rng(w.id*13+j)()*6.28;q.setFromUnitVectors(up,N);lean.setFromEuler(e.set(1.1*rng(w.id+j)()-.2,t,1.2*rng(w.id+j*3)()-.6));q.multiply(lean)
-       beams.setMatrixAt(b++,m.compose(V(...w.p).addScaledVector(X,Math.cos(t)*w.r*.55).addScaledVector(Y,Math.sin(t)*w.r*.55).addScaledVector(N,-w.r*.12),q,V(1,w.r*(.5+.6*rng(w.id*5+j)()),1)))
+       beams.setMatrixAt(b++,m.compose(V(...w.p).add(drawn(V().addScaledVector(X,Math.cos(t)*w.r*.55).addScaledVector(Y,Math.sin(t)*w.r*.55))).addScaledVector(N,-w.r*.12),q,V(1,w.r*(.5+.6*rng(w.id*5+j)()),1)))
      }
-     if(w.sealed==='field'){q.setFromUnitVectors(fwd,N);sheets.setMatrixAt(c++,m.compose(V(...w.p).addScaledVector(N,-.03),q,V(w.r*1.02,w.r*1.02,1)))}
+     if(w.sealed==='field'){if(L)q.setFromRotationMatrix(m.makeBasis(L,N.clone().cross(L),N));else q.setFromUnitVectors(fwd,N);sheets.setMatrixAt(c++,m.compose(V(...w.p).addScaledVector(N,-.03),q,V(w.r*1.02*(1+long),w.r*1.02,1)))}
    })
    torn.count=a;beams.count=b;sheets.count=c;torn.instanceMatrix.needsUpdate=beams.instanceMatrix.needsUpdate=sheets.instanceMatrix.needsUpdate=true
  }
- const drift=(list,object,dt)=>{
-   for(let i=list.length-1;i>=0;i--)if((list[i].life-=dt)<0)list.splice(i,1)
-   list.forEach((o,i)=>{o.at.addScaledVector(o.v,dt);q.setFromEuler(e.set(o.spin.x*dt,o.spin.y*dt,o.spin.z*dt));o.turn.premultiply(q);const s=o.size*Math.min(1,o.life/2);object.setMatrixAt(i,m.compose(o.at,o.turn,V(s,s,s)))})
+ const drift=(list,object,dt,air)=>{
+   for(let i=list.length-1;i>=0;i--)if((list[i].life-=dt*(air?2.4:1))<0)list.splice(i,1)
+   list.forEach((o,i)=>{if(air){const k=1-Math.exp(-dt*(.25+.03/(o.size+.02)));o.v.addScaledVector(air.down,1.64*dt);for(const j of 'xyz')o.v[j]+=(air.wind[j]-o.v[j])*k}
+     o.at.addScaledVector(o.v,dt);q.setFromEuler(e.set(o.spin.x*dt,o.spin.y*dt,o.spin.z*dt));o.turn.premultiply(q);const s=o.size*Math.min(1,o.life/2);object.setMatrixAt(i,m.compose(o.at,o.turn,V(s,s,s)))})
    object.count=list.length;if(list.length)object.instanceMatrix.needsUpdate=true
  }
- return {root,update(frame,dt,height){
+ // `air` says which way is down and how the wind goes past her. In space there is none.
+ return {root,update(frame,dt,height,air=null){
    const list=frame.wounds.slice(0,capacity),open=list.some(w=>w.deep)
-   shared.wounds.value=list.length;shared.clock.value=(shared.clock.value+dt)%1000;gas.material.uniforms.scale.value=height
+   shared.wounds.value=list.length;shared.clock.value=(shared.clock.value+dt)%1000;gas.material.uniforms.scale.value=height;const g=gas.material.uniforms.gust.value;if(air)g.set(air.wind.x*.42-air.down.x*1.4,air.wind.y*.42-air.down.y*1.4,air.wind.z*.42-air.down.z*1.4,air.thick);else g.set(0,0,0,0)
    // A hole burns open over its first seconds instead of appearing whole.
-   list.forEach((w,i)=>{w.show=w.r*(1-.72*Math.exp(-(frame.t-w.born)*.62));shared.spot.value[i].set(...w.p,w.show);shared.face.value[i].set(...w.n,w.heat);const was=shared.state.value[i],venting=w.deep&&!w.sealed?1:0;was.x=w.deep||w.sealed==='field'?1:0;was.y+=(venting-was.y)*-Math.expm1(-dt*(venting?6:1.6))})
+   list.forEach((w,i)=>{w.show=w.r*(1-.72*Math.exp(-(frame.t-w.born)*.62));shared.spot.value[i].set(...w.p,w.show);shared.face.value[i].set(...w.n,w.heat);if(w.along)shared.slash.value[i].set(...w.along,1-1/w.long);else shared.slash.value[i].set(0,0,0,0);const was=shared.state.value[i],venting=w.deep&&!w.sealed?1:0;was.x=w.deep||w.sealed==='field'?1:0;was.y+=(venting-was.y)*-Math.expm1(-dt*(venting?6:1.6))})
    for(let i=list.length;i<capacity;i++)shared.state.value[i].set(0,0,0,0)
    liners.forEach(o=>o.visible=open);gas.visible=list.length>0
    const key=list.map(w=>[w.id,(w.show*12|0),w.deep,w.sealed]).join();if(key!==layout){layout=key;arrange(list)}
@@ -335,6 +350,6 @@ export function wreckage(hull,shells){
      if(event.kind==='scorch')throwOut(flying,CHUNKS,w,5,{speed:1.1,spin:6,size:.03,life:7})
      if(event.kind==='lost'||event.kind==='hurt'&&w.deep&&event.killed)throwOut(folk,PEOPLE,w,event.kind==='lost'?event.n:Math.ceil(event.killed*.6),{speed:1.1,spin:2.4,size:tall*1.33,life:26})
    }
-   drift(flying,chunks,dt);drift(folk,people,dt);boats.update(dt,height)
+   drift(flying,chunks,dt,air);drift(folk,people,dt,air);boats.update(dt,height)
  }}
 }

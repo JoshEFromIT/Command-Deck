@@ -3,11 +3,12 @@
 // and keeps a list of sounds that arrive when they would have travelled this far.
 import {T,V,group,mesh,halo,lit,cyl,ink,silver} from './art.js'
 import {plan,turn as heading,toTown,without,within,avenue,storey} from './capital.js'
-import {ruins,occupy,step,fires,harmOf,fallingOf,pose,craters} from './ruin.js'
+import {ruins,occupy,step,fires,harmOf,fallingOf,pose,craters,crater,blast} from './ruin.js'
 import {matrixOf,lookOf} from './downtown.js'
-import {view,shared} from './masonry.js'
+import {view,marks,shared} from './masonry.js'
 import {smoke} from './smoke.js'
-import {chunks,rings,bowls,heaps} from './debris.js'
+import {chunks,rings,bowls,heaps,furrows,wakes} from './debris.js'
+import {castoffs} from './castoff.js'
 import {ground} from './world.js'
 import {falls,level} from './air.js'
 import {hardpoints} from './hullform.js'
@@ -21,7 +22,7 @@ const faster=57                               // units a second: the speed of so
 const brick=[0x4a5157,0x857a62,0x8f8b86,0x6b2f1f,0x59605f,0x5c5a57]
 
 export function siege(world){
- const root=group(world.land),air=smoke(root),bits=chunks(root),waves=rings(root),holes=bowls(root,craters),mounds=heaps(root),{city}=world
+ const root=group(world.land),air=smoke(root),bits=chunks(root),waves=rings(root),holes=bowls(root,craters),mounds=heaps(root),furrow=furrows(root),foam=wakes(root,air.uniforms),{city}=world
  for(let i=0;i<craters;i++)shared.scars.value[i]=new T.Vector4()
  const flash={at:V(),power:0},heard=[],falling=new Map(),old=new Map();let town=ruins(),name='',clock=0,share=1,shake=0,sooty=false;const eye=V(),side=V()
  // How far something is from the eye decides how loud it is and when it is heard.
@@ -69,13 +70,15 @@ export function siege(world){
  // running out along the ground, and a cloud that climbs on a stem.
  function mushroom(at,S){
    const y=base(at[0],at[2]),p=[at[0],y,at[2]],up=S**.8,ring=(n,f)=>each(n,()=>{const a=roll(0,tau);f(cos(a),sin(a))});dome([p[0],y+S*.6,p[2]],S*5.6,1.15);quake(at,S*.3)
-   ring(30,(c,s)=>{const q=roll(4.6,5.6)*S;air.puff([p[0]+c*S,y+S*1.9,p[2]+s*S],[c*q,roll(-.4,.8),s*q],{kind:2,wait:.09,life:roll(.8,1.4),size:[S*.4,S*1.1],drag:2.2,tone:.3})})
+   ring(30,(c,s)=>{const q=roll(4.6,5.6)*S;air.puff([p[0]+c*S,y+S*1.9,p[2]+s*S],[c*q,roll(-.4,.8),s*q],{kind:2.2,wait:.09,life:roll(.8,1.4),size:[S*.4,S*1.1],drag:2.2,tone:.3})})
    ring(36,(c,s)=>{const q=roll(2.4,4.8)*S;air.puff([p[0]+c*S*.7,y+S*.2,p[2]+s*S*.7],[c*q,roll(.2,1.2),s*q],{kind:1,life:roll(7,13),size:[S*.5,S*roll(1.3,2.2)],drag:1.7,lift:.3,tone:roll(.1,.7)})})
    ring(34,(c,s)=>{const r=roll(0,.36)*S,q=roll(.25,1);air.puff([p[0]+c*r,y+S*.2,p[2]+s*r],[c*.4,up*2.4*q,s*.4],{wait:roll(0,1.7),life:roll(9,14),size:[S*.5,S*roll(1,1.5)],drag:.5,lift:roll(.35,.8),heat:roll(.5,1.1),tone:roll(.06,.3)})})
    ring(44,(c,s)=>{const r=roll(.1,.5)*S,q=roll(.5,1.15);air.puff([p[0]+c*r,y+S*roll(.6,1.2),p[2]+s*r],[c*up*q,up*roll(2.1,2.8),s*up*q],{wait:roll(.1,.7),life:roll(10,16),size:[S*.8,S*roll(1.7,2.5)],drag:.52,lift:roll(.4,.8),heat:roll(.7,1.35),tone:roll(.05,.26)})})
  }
  const sparks=(at,v,n,q=1)=>each(n,()=>{const w=any();air.puff(at,v.map((k,i)=>k+w[i]*roll(1,5)*q),{kind:3,life:roll(.35,1.2),size:[.1,.04],drag:.5,lift:-5.5,heat:roll(.8,1.3)})})
  const dust=(at,v,size,life,tone=.6)=>air.puff(at,v,{kind:1,life,size:[size*.4,size],drag:1.1,lift:.22,tone})
+ // The same once it has spread: a few wide veils make one cloud.
+ const veil=(at,v,size,life,tone=.4)=>air.puff(at,v,{kind:1.2,life,size:[size*.55,size],drag:1.2,lift:.16,tone})
  // Dust rolling out from under something that is coming down. Between buildings it can only go along
  // the streets, so most of it does, and further than what is thrown up into the open air.
  function billow([x,y,z],w,n,speed,size){
@@ -89,9 +92,10 @@ export function siege(world){
    for(let i=0;i<4;i++)air.puff(p,v.map(w=>w*(.35+.3*i)+roll(-.5,.5)),{kind:1,life:roll(2.2,5),size:[.3,roll(.9,1.7)+i*.3],drag:2.3,lift:roll(-.5,.1),tone:roll(.4,.95)});if(o.style<4)glass(p,v,3,1)})}
 
  // ---- The state of the town, and what its events look like
- function stain([x,,z],{r,soot=0,dust:grey=0}){
-   const n=256,a=city.ash,[u,v]=toTown(x,z),cu=(u-view.u)/view.w*n,cv=(v-view.v)/view.d*n,ru=r/view.w*n,rv=r/view.d*n
-   for(let j=max(0,floor(cv-rv));j<=min(n-1,ceil(cv+rv));j++)for(let i=max(0,floor(cu-ru));i<=min(n-1,ceil(cu+ru));i++){const d=hypot((i+.5-cu)/ru,(j+.5-cv)/rv);if(d>1)continue;const k=(j*n+i)*4,f=1-d*d;a[k]=max(a[k],255*soot*f);a[k+1]=max(a[k+1],255*grey*f)}
+ // `flat` marks where nothing is left standing: no trees, lamps or cars.
+ function stain([x,,z],{r,soot=0,dust:grey=0,flat=0}){
+   const {w,h}=marks,a=city.ash,[u,v]=toTown(x,z),cu=(u-view.u)/view.w*w,cv=(v-view.v)/view.d*h,ru=r/view.w*w,rv=r/view.d*h
+   for(let j=max(0,floor(cv-rv));j<=min(h-1,ceil(cv+rv));j++)for(let i=max(0,floor(cu-ru));i<=min(w-1,ceil(cu+ru));i++){const d=hypot((i+.5-cu)/ru,(j+.5-cv)/rv);if(d>1)continue;const k=(j*w+i)*4,f=1-d*d;a[k]=max(a[k],255*soot*f);a[k+1]=max(a[k+1],255*grey*f);if(flat&&d<.8)a[k+2]=255}
    sooty=true
  }
  const seenAs={
@@ -191,6 +195,108 @@ export function siege(world){
    sparks(at,n.map(k=>k*5),4*power,power);each(1.6,()=>air.puff(plus(at,n,.3),n.map(k=>k*2+roll(-.6,.6)),{life:roll(1,2.4),size:[.4,roll(1.2,2.4)],drag:1.4,lift:2.4,heat:.95,tone:.1}));light(plus(at,n,1.5),150)
  }
 
+ // ---- The ship herself: where she meets a wall, comes out of the other side, or digs into the ground.
+ let rang=-9
+ const strikes={
+   // She tears her way in: glass and masonry come off the wall, and sparks off her plating.
+   bite({at,way,n,v,o,e}){
+     const q=min(1.7,.3+sqrt(e)*.17),back=way.map((w,i)=>n[i]*.6-w*.35);quake(at,.12+q*.3)
+     each(1+q*2.4,()=>{const w=any();dust(plus(at,w,1.8),plus(back.map(k=>k*v*roll(.05,.3)),w,1.2),roll(1.4,3)*q+.6,roll(2,4.5),roll(.3,.95))});each(1+q*2.6,()=>{const w=any();veil(plus(at,w,2.4),plus(back.map(k=>k*v*roll(.03,.2)),w,1),roll(3.4,6.4)*q+1.6,roll(4,8),roll(.4,.95))})
+     each(1+q*4,()=>{const w=any();bits.throw(plus(at,w,1.5),plus(back.map(k=>k*v*roll(.1,.42)),w,2.2),roll(.14,.62)*(.6+q*.4),{floor:base,sort:roll(0,.95)})})
+     if(o?.style<4)glass(at,back.map(k=>k*v*.3),4+q*9,1.3,0,2.6);sparks(at,way.map(w=>-w*v*.22),3+q*5,.8);if(q>.9)light(at,q*130)
+     if(clock-rang>.17){rang=clock;noise('crash',at,min(1.1,.3+q*.45))}
+   },
+   // Out through the far wall, with a good part of the building in front of her.
+   through({at,way,v,o,size}){
+     const r=max(o.w,o.d),big=min(1.6,.4+size/40),out=plus(at,way,r*.4);noise(size>9?'collapse':'rubble',at,big);quake(at,.4+big*.35)
+     each(18+r*2.4,()=>{const w=any(),k=roll(.2,1);bits.throw(plus(out,w,r*.3),way.map((d,i)=>d*v*k*.8+w[i]*roll(1,5)+(i===1?roll(0,3):0)),roll(.2,1)*(.5+big*.5),{floor:base,sort:roll(0,.95)})})
+     each(16+r,()=>{const w=any();dust(plus(out,w,r*.35),way.map((d,i)=>d*v*roll(.1,.6)+w[i]*2),r*roll(.3,.7),roll(5,11),roll(.35,.95))});if(o.style<4)glass(out,way.map(d=>d*v*.5),40,2,0,r*.4)
+   },
+   // Something heavy comes down on her back.
+   struck({at,blast}){if(blast)return;quake(at,.8);noise('rubble',at,1.1);noise('crash',at,.9);sparks(at,[0,3,0],18,1.4);each(14,()=>{const w=upward(.2);bits.throw(plus(at,w,1.5),w.map(k=>k*roll(2,7)),roll(.2,.9),{floor:base,sort:roll(0,.95)});dust(plus(at,w,2),w.map(k=>k*roll(1,4)),roll(1.6,3.6),roll(3,7))})},
+   // Earth thrown up along the way she was going, and a hole where she struck.
+   dig({at,n,v,way,speed}){
+     const S=min(5,.7+v*.13);if(wet(at[0],at[2])){plume(at,S*1.5);noise('plume',at,.9);return}
+     quake(at,min(1,.25+v*.035));noise('crash',at,min(1.2,.4+v*.04));if(v>9)noise('rubble',at,.8);light(plus(at,n,1),S*S*22)
+     each(9+S*5,()=>{const w=upward(.45);air.puff(plus(at,w,S*.4),w.map((k,i)=>k*roll(2,6)*S**.6+way[i]*speed*roll(.1,.5)),{kind:1,life:roll(1.2,2.6),size:[S*.2,S*roll(.4,1)],drag:1,lift:-3.4,tone:roll(0,.45)})})
+     each(10+S*5,()=>{const w=upward(.3);veil(plus(at,w,S*.8),w.map((k,i)=>k*roll(1.4,4.4)*S**.6+way[i]*speed*roll(.05,.4)),S*roll(1.7,3.4)+1,roll(4,9),roll(.05,.6))})
+     each(6+S*4,()=>{const w=upward(.4);bits.throw(at,w.map((k,i)=>k*roll(2,6)*S**.5+way[i]*speed*roll(.05,.45)),roll(.12,.5)*S**.4,{floor:base,sort:roll(0,.5)})})
+     sparks(at,way.map(k=>k*speed*.3),10+S*4,1.3);waves.spread([at[0],at[1]+.16,at[2]],S*4,.7);if(v>8)crater(town,at,min(4.6,S*.85),'ship')
+   },
+   // On her belly: sparks under the keel, dust behind her, and the ground torn open where she has been.
+   slide({at,way,v,built}){
+     if(wet(at[0],at[2]))return;const q=min(1,v/26);quake(at,.1+.22*q);furrow.mark(at,way,2.1+q*1.6,ground);if(built)stain(at,{r:5.6,soot:.24,dust:.8,flat:1})
+     each(1+q*3,()=>{const j=roll(-1,1);air.puff([at[0]-way[2]*j*2.6,at[1]+.1,at[2]+way[0]*j*2.6],[way[0]*v*roll(.05,.4)-way[2]*j*5,roll(1.4,4.6)*(.5+q),way[2]*v*roll(.05,.4)+way[0]*j*5],{kind:1,life:roll(.6,1.5),size:[.3,roll(.7,1.7)*(.5+q)],drag:1.4,lift:-4,tone:built?roll(.3,.8):roll(0,.3)})})
+     each(1.4+q*3.4,()=>{const w=any();veil(plus(at,[w[0]*3.6,.4,w[2]*3.6]),[way[0]*v*roll(-.05,.2)+w[0]*3.4,roll(.3,1.9),way[2]*v*roll(-.05,.2)+w[2]*3.4],roll(3.6,7.4)*(.5+q*.7),roll(4,9),built?roll(.4,.9):roll(.05,.55))})
+     each(1+q*5,()=>{const j=roll(-1.6,1.6);air.puff([at[0]-way[2]*j,at[1]+.15,at[2]+way[0]*j],[-way[0]*v*roll(.1,.5)+roll(-2,2),roll(1,5),-way[2]*v*roll(.1,.5)+roll(-2,2)],{kind:3,life:roll(.4,1.3),size:[.12,.05],drag:.5,lift:-6,heat:roll(.9,1.4)})})
+     each(q*1.6,()=>{const w=upward(.4);bits.throw(at,w.map((k,i)=>k*roll(1,4)+way[i]*v*roll(.1,.5)),roll(.12,.45),{floor:base,sort:roll(0,.5)})})
+   },
+   // On her legs: dust driven out from under her in a ring, more of it off bare ground than off a pad.
+   touch({at,power}){
+     if(wet(at[0],at[2]))return;const y=ground(at[0],at[2]),paved=hypot(at[0],at[2])<21,q=(.3+power*.5)*(paved?.55:1);quake(at,.1+power*.2)
+     each(20+q*26,()=>{const a=roll(0,tau),r=roll(3,8),k=roll(4,10)*(.6+q);veil([at[0]+cos(a)*r,y+.3,at[2]+sin(a)*r],[cos(a)*k,roll(.2,1.4)*q,sin(a)*k],roll(3,6)*(.5+q*.6),roll(2.6,6),paved?roll(.5,.9):roll(.1,.6))})
+   },
+
+   crash(e){strikes.touch({...e,power:1.7});const {at}=e,y=base(at[0],at[2]);noise('rubble',at,.8);each(26,()=>{const w=upward(.35);bits.throw([at[0]+w[0]*6,y+.2,at[2]+w[2]*6],w.map(k=>k*roll(2,6)),roll(.14,.5),{floor:base,sort:roll(0,.5)})})},
+
+   // Into the sea. Her hull drives two sheets of water aside, spray hangs over them, and when the
+   // hole she made falls shut a column shoots up out of the middle of it.
+   splash({at,way,v,sink=4,skips}){
+     const S=min(2.1,.45+v*.024+sink*.035)*(skips?.8:1),beam=[-way[2],0,way[0]],from=(f,side,out=1)=>{const e=9.4*sqrt(max(.04,1-((f+2)/13.5)**2))*out;return [at[0]+way[0]*f+beam[0]*side*e,sea+.1,at[2]+way[2]*f+beam[2]*side*e]}
+     noise('plume',at,.6+S*.5);if(S>1.1)noise('crash',at,.35+S*.2);quake(at,min(1,.25+S*.35));waves.spread([at[0],sea+.09,at[2]],14+S*17,5+S*2,{water:true});foam.mark(at,way,5+S*2.6,()=>sea)
+     each(64*S,()=>{const side=Math.random()<.5?-1:1,f=roll(-11,11),q=roll(.35,1)*S,late=max(0,(4-f)/max(v,12))*roll(.4,1);air.puff(from(f,side),[way[0]*v*roll(.08,.42)+beam[0]*side*q*roll(4,11),q*roll(4.5,12),way[2]*v*roll(.08,.42)+beam[2]*side*q*roll(4,11)],{kind:2,wait:late,life:roll(1.2,2.9),size:[.55*S,roll(1.5,3.6)*S],drag:.42,lift:-5.4,tone:roll(.55,1)})})
+     each(40*S,()=>{const side=Math.random()<.5?-1:1,f=roll(-11,12),q=roll(.6,1.3)*S;air.puff(from(f,side),[way[0]*v*roll(.1,.6)+beam[0]*side*q*roll(3,12),q*roll(5,14),way[2]*v*roll(.1,.6)+beam[2]*side*q*roll(3,12)],{kind:2,wait:roll(0,.25),life:roll(1,2.4),size:[.12,.3+.2*S],drag:.2,lift:-6.5,tone:1})})
+     each(26*S,()=>{const side=roll(-1,1),f=roll(-10,10);air.puff(plus(from(f,side),[0,roll(.5,3)*S,0]),[way[0]*v*roll(.05,.25)+beam[0]*side*4,roll(.6,3.4)*S,way[2]*v*roll(.05,.25)+beam[2]*side*4],{kind:2.2,wait:roll(.05,.6),life:roll(3.4,7.5),size:[2.2*S,roll(5,9)*S],drag:1.1,lift:-.12,tone:.5})})
+     if(!skips)each(30*S,()=>{const a=roll(0,tau),r=roll(0,1.7)*S,late=roll(0,.5);air.puff([at[0]+way[0]*2+cos(a)*r,sea,at[2]+way[2]*2+sin(a)*r],[cos(a)*1.1+way[0]*v*.16,S*roll(6,15)*(1-late),sin(a)*1.1+way[2]*v*.16],{kind:2,wait:.62+late,life:roll(1.6,3.2),size:[.7*S,roll(1.6,3.2)*S],drag:.4,lift:-5.2,tone:roll(.7,1)})})
+     bubbles(at,16*S,8)
+   },
+   // Up out of it again: the sea is lifted with her and falls back.
+   surface({at,way,v}){
+     const beam=[-way[2],0,way[0]];noise('plume',at,.7);waves.spread([at[0],sea+.09,at[2]],24,5.5,{water:true})
+     each(70,()=>{const f=roll(-12,13),b=roll(-1,1)*9.4*sqrt(max(.04,1-(f/14)**2));air.puff([at[0]+way[0]*f+beam[0]*b,sea+roll(0,1.4),at[2]+way[2]*f+beam[2]*b],[way[0]*v*roll(.3,.8)+beam[0]*b*.4,roll(3,8),way[2]*v*roll(.3,.8)+beam[2]*b*.4],{kind:2,life:roll(1,2.3),size:[.5,roll(1.2,3)],drag:.5,lift:-6,tone:roll(.6,1)})})
+     each(18,()=>{const f=roll(-12,13),b=roll(-9,9);air.puff([at[0]+way[0]*f+beam[0]*b,sea+1,at[2]+way[2]*f+beam[2]*b],[way[0]*v*.3,roll(.5,2),way[2]*v*.3],{kind:2.2,life:roll(3,6),size:[2,roll(5,8)],drag:1.1,lift:-.1,tone:.5})})
+   },
+   // Under way in it: her bow turns the water over to both sides and leaves a white road behind.
+   wade({at,way,v,sub}){
+     const q=min(1.5,v/20),wide=2.4+7*min(1,sub*2.2),beam=[-way[2],0,way[0]];foam.mark(at,way,wide,()=>sea);quake(at,.05+q*.12)
+     each(.6+q*7,()=>{const side=Math.random()<.5?-1:1,a=roll(0,1.35),f=cos(a)*wide*1.25,b=side*sin(a)*wide,k=roll(.4,1)*q;air.puff([at[0]+way[0]*f+beam[0]*b,sea+.05,at[2]+way[2]*f+beam[2]*b],[way[0]*v*roll(.3,.75)+beam[0]*side*k*roll(3,8),k*roll(2,6.4),way[2]*v*roll(.3,.75)+beam[2]*side*k*roll(3,8)],{kind:2,life:roll(.7,1.7),size:[.3,roll(.7,2.1)*(.5+q*.6)],drag:.6,lift:-5.6,tone:roll(.5,1)})})
+     if(q>.4)each(q*2,()=>{const f=roll(-10,8),b=roll(-1,1)*wide;air.puff([at[0]+way[0]*f+beam[0]*b,sea+.6,at[2]+way[2]*f+beam[2]*b],[way[0]*v*.3,roll(.3,1.6),way[2]*v*.3],{kind:2.2,life:roll(2.4,5),size:[1.6,roll(3.4,6.6)],drag:1.1,lift:-.08,tone:.5})})
+   },
+   // The end of her: everything that was left aboard goes up at once.
+   end({at,way,water}){
+     const [x,,z]=at,y=base(x,z);quake(at,1);noise('detonate',at,1.6);noise('blast',at,1.2)
+     if(water){plume(at,15);dome([x,sea,z],44,1.3);fireball([x,sea+3,z],6,{dirt:0});return}
+     fireball([x,y+2.5,z],10);mushroom([x,y,z],8.5);crater(town,[x,y,z],8,'ship');blast(town,[x,y+2.5,z],440,64,'ship');embers.push({at:[x,y+1,z],r:7,until:clock+75})
+     for(let i=0;i<5;i++){const a=roll(0,tau),r=roll(7,17);embers.push({at:[x+cos(a)*r,base(x+cos(a)*r,z+sin(a)*r)+.3,z+sin(a)*r],r:roll(1.2,2.6),until:clock+roll(35,60)})}
+     each(90,()=>{const w=upward(.25);bits.throw([x+w[0]*4,y+2,z+w[2]*4],w.map((k,i)=>k*roll(7,24)+way[i]*4),roll(.2,1.1),{floor:base,sort:roll(.6,.95),burnt:roll(0,1)})})
+   },
+   // What she has shipped runs off her again.
+   pour({list,v,left}){for(const at of list)each(.6+left*3.4,()=>{const k=roll(0,1);air.puff([at[0]+roll(-.3,.3),at[1]-k*1.4,at[2]+roll(-.3,.3)],[v[0]*.95,v[1]-1.6-k*4,v[2]*.95],{kind:2,life:roll(.8,1.5),size:[.15,roll(.24,.6)*(.6+left*.6)],drag:.2,lift:-7,tone:1})})}
+ }
+ // Air going up through the water in strings.
+ const bubbles=(at,n,wide)=>each(n,()=>{const w=any();air.puff([at[0]+w[0]*wide,min(sea-.6,at[1]+w[1]*wide*.4),at[2]+w[2]*wide],[w[0],roll(0,1.4),w[2]],{kind:2,life:roll(1,2.6),size:[.16,roll(.3,.95)],drag:1.3,lift:roll(2,4.4),tone:1})})
+
+ // Her own wounds burn and smoke, and the smoke stays behind in the air when she has gone on.
+ // It is laid by the distance she covers, so that it is one trail at any speed.
+ function trail(list,way,v,dt){
+   for(const {at,r,heat} of list.slice(0,4)){
+     // Under water it is the air inside her that gets out.
+     if(at[1]<sea-.2&&wet(at[0],at[2])){each(dt*(6+r*14),()=>bubbles(at,1,r*.5));continue}
+     const thick=.4+.6*heat,gone=v*dt,back=()=>{const k=gone*Math.random();return at.map((c,i)=>c-way[i]*k)}
+     // Close behind the wound it is thick and quick; what lasts is wide and slow.
+     each(gone*.8*thick+dt*4,()=>{const w=any();air.puff(plus(back(),w,r*.4),way.map((k,i)=>k*v*roll(.35,.6)+w[i]*.6),{life:roll(.7,1.5),size:[.4+r*.5,(1.2+r*1.4)*roll(.7,1.2)],drag:1.4,lift:roll(.6,1.8),heat:roll(0,.3)*heat,tone:roll(.02,.16)})})
+     each(gone*.75*thick+dt*2,()=>{const w=any();air.puff(plus(back(),w,r*.6),way.map((k,i)=>k*v*roll(.2,.4)+w[i]*.8),{kind:.2,life:roll(5,10),size:[1.3+r,(4.4+r*3.4)*roll(.7,1.3)],drag:1.3,lift:roll(.4,1.3),tone:roll(.03,.3)})})
+     if(heat>.2)each(dt*20*heat,()=>{const w=any();air.puff(plus(at,w,r*.35),way.map((k,i)=>k*v*.75+w[i]*.5),{kind:.4,life:roll(.25,.6),size:[.2+r*.4,.3+r*roll(.5,1.1)],drag:1.6,lift:2.4,heat:roll(.5,.84),tone:.04})})
+   }
+ }
+
+ // Engines and pieces of the saucer that have come off her, and what they do where they land.
+ const parts=castoffs(root,{trail,hit({at,size,roof,wet:under}){
+   if(under){plume(at,size*1.1);noise('plume',at,1.1);return}
+   fireball(plus(at,[0,size*.25,0]),size*.9,{chunks:1.6});dome(at,size*3.4,.8);noise('detonate',at,1.2);noise('rubble',at,.8);if(!roof)crater(town,at,size*.5,'ship')
+   blast(town,plus(at,[0,.6,0]),70+size*24,size*3.4,'ship');embers.push({at:plus(at,[0,.4,0]),r:size*.5,until:clock+60})
+ }})
+
  // What the weapons hit this frame: gunnery.js has already done the damage.
  function hits(events){
    for(const e of events){
@@ -201,17 +307,17 @@ export function siege(world){
    }
  }
 
- return {root,near:[air.mesh,waves.mesh,...domes.map(d=>d.o),...bolt.children,...rays.flatMap(r=>[...r.g.children,r.tip])],air,bits,flash,get town(){return town},get shake(){return shake},fireball,mushroom,dome,glass,slash,plume,sparks,dust,billow,cut,noise,quake,stain,waves,hits,
+ return {root,near:[air.mesh,waves.mesh,foam.mesh,...domes.map(d=>d.o),...bolt.children,...rays.flatMap(r=>[...r.g.children,r.tip])],air,bits,flash,get town(){return town},get shake(){return shake},fireball,mushroom,dome,glass,slash,plume,sparks,dust,billow,cut,noise,quake,stain,waves,hits,strike:e=>strikes[e.kind]?.(e),trail,drop:parts.take,
    // What the lens must draw after the sky: everything of ours that is lit up and see-through.
-   glowing(){const out=[air.mesh,waves.mesh];for(const d of domes)if(d.o.visible)out.push(d.o);if(bolt.visible)out.push(...bolt.children);for(const s of shots)if(s.g.visible)s.g.traverse(o=>{if(o.isSprite)out.push(o)});for(const r of rays)if(r.g.visible)out.push(...r.g.children,r.tip);return out},
+   glowing(){const out=[air.mesh,waves.mesh,foam.mesh];for(const d of domes)if(d.o.visible)out.push(d.o);if(bolt.visible)out.push(...bolt.children);for(const s of shots)if(s.g.visible)s.g.traverse(o=>{if(o.isSprite)out.push(o)});for(const r of rays)if(r.g.visible)out.push(...r.g.children,r.tip);return out},
    // Take on the damage done so far to the city of one system.
    visit(where,who,burnt){
-     name=where;if(!old.has(name))old.set(name,ruins({...who},burnt));town=old.get(name);occupy(town);falling.clear();embers.length=0;for(const s of city.sets)s.loose.clear();air.clear();bits.clear();waves.clear();mounds.clear();city.ash.fill(0)
+     name=where;if(!old.has(name))old.set(name,ruins({...who},burnt));town=old.get(name);occupy(town);falling.clear();embers.length=0;for(const s of city.sets)s.loose.clear();air.clear();bits.clear();waves.clear();mounds.clear();furrow.clear();foam.clear();parts.clear();city.ash.fill(0)
      for(const b of town.of.values()){show(b.o.id);if(b.gone){const r=max(b.o.w,b.o.d);mounds.pile([b.o.x,b.o.y,b.o.z],b.o.w,b.o.d,b.top,heading+b.o.turn,brick[b.o.style],true);stain([b.o.x,0,b.o.z],{r:r*.9+4,soot:.15,dust:1})}}
      for(const c of town.scars)stain([c.x,0,c.z],{r:c.r*2.4,soot:.9});layBowls();lay=false;sooty=true
    },
    forget(name){name?old.delete(name):old.clear()},
-   update(dt,{time,camera,renderer,depth,star,hull,air:at,arms,haze=0,still=false,lean=false}){
+   update(dt,{time,camera,indoors=false,renderer,depth,star,sunk=null,hull,air:at,arms,haze=0,still=false,lean=false}){
      clock=time;share=lean?.5:1;eye.copy(camera.position);world.land.updateWorldMatrix(true,false);root.worldToLocal(eye);side.setFromMatrixColumn(camera.matrixWorld,0).applyAxisAngle(up,at.yaw);air.uniforms.murk.value.set(haze?0:.0006,1/150,haze,0);flow.value=town.life*(1-.92*town.fled)
      const said=still?[]:step(town,dt);for(const e of said)seenAs[e.kind]?.(e)
      if(!still){for(const [id,b] of falling){if(!b.fall||b.fall.lies&&b.fall.settle>=1)falling.delete(id);else shed(plan().lots[id],b,dt);town.changed.add(id)}burning(dt)}
@@ -219,7 +325,7 @@ export function siege(world){
      if(lay){lay=false;layBowls()}if(sooty){sooty=false;city.soot.needsUpdate=true;city.stale()}
      for(const d of domes)if(d.o.visible){d.t+=dt/d.life;d.o.visible=d.t<1;d.o.scale.setScalar(max(.1,d.r*(1-(1-d.t)**3)));d.o.material.uniforms.age.value=d.t}
      if(bolt.visible){wake.t+=dt;const k=exp(-wake.t*13);bolt.visible=k>.02;bolt.scale.x=bolt.scale.z=1+wake.t*5;for(const m of bolt.children)m.material.opacity=m.userData.full*k}
-     weapons(arms,dt,hull,at);mounds.update(dt);bits.update();waves.update();air.update(time,camera,world.land,renderer,{depth,star})
+     if(!still)parts.update(dt);weapons(arms,dt,hull,at);mounds.update(dt);bits.update();waves.update();air.update(time,camera,world.land,renderer,{depth,star,indoors,sunk})
      flash.power*=exp(-dt*5.5);if(flash.power<.5)flash.power=0;shake*=exp(-dt*2.4)
      return said
    },

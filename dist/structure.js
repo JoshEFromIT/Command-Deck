@@ -61,11 +61,12 @@ export function spotOn(section,a,b){
 export const bend={bow:.015,port:.015,starboard:.015,bridge:.3,engineering:.24,spine:.2,portPod:.4,starboardPod:.4}
 
 export class Structure{
- constructor(){this.sequence=0;this.level='Standard';this.restore()}
+ // `outside` is the pressure of the air she flies in, against that of the cabin: 0 in space, 1 at sea level.
+ constructor(){this.sequence=0;this.level='Standard';this.outside=0;this.restore()}
  get rule(){return severities[this.level]}
  restore(){
    this.hp=Object.fromEntries(Object.keys(sections).map(k=>[k,100]))
-   this.wounds=[];this.events=[];this.shed={};this.spent=false;this.failing={};this.dying=0;this.pulse=0;this.missing=0;this.wounded=0;this.away=0;this.ferry=0;this.chains=[];this.care=0;this.t=0
+   this.wounds=[];this.events=[];this.shed={};this.spent=false;this.failing={};this.dying=0;this.ended=false;this.pulse=0;this.missing=0;this.wounded=0;this.away=0;this.ferry=0;this.chains=[];this.care=0;this.t=0
    this.aboard=Object.fromEntries(Object.entries(sections).map(([k,v])=>[k,v.crew]))
  }
  // The yard makes the hull whole; it cannot bring anybody back. Personnel can only send new people.
@@ -74,16 +75,17 @@ export class Structure{
  emit(kind,wound,more){this.events.push({id:++this.sequence,t:this.t,kind,wound,section:wound?.section,...more});if(this.events.length>24)this.events.shift()}
  // `force` runs from 0 (a graze) to 100 (a heavy torpedo).
  // `level` overrides the ship's own damage level; a blast that is part of a chain starts no other.
- hit({p,n,force,section=sectionAt(p),level=this.level,chained=false}){
+ // What scrapes along her leaves a gash: `along` is its direction and `long` its length in widths.
+ hit({p,n,force,section=sectionAt(p),level=this.level,chained=false,along=null,long=1,cost=1}){
    if(this.shed[section])return null
    const rule=severities[level],people=force;if(!chained)force*=rule.blow
-   this.hp[section]=clamp(this.hp[section]-force*(sections[section].sheds?.55:.42),0,100)
+   this.hp[section]=clamp(this.hp[section]-force*cost*(sections[section].sheds?.55:.42),0,100)
    const r=clamp(.16+force*.0115,.2,chained?1.05:rule.hole),through=force>=38||this.hp[section]<45&&force>14
    // A second hit in the same place opens the first hole wider.
    let w=this.wounds.find(o=>Math.hypot(...o.p.map((v,i)=>v-p[i]))<(o.r+r)*.62)
-   if(w){w.r=Math.min(Math.max(1.7,w.r,rule.hole*!chained),Math.hypot(w.r,r*.8));w.heat=1;w.sealed='';w.open=0;if(through&&!w.deep){w.deep=true;this.emit('breach',w)}}
+   if(w){w.r=Math.min(Math.max(1.7,w.r,rule.hole*!chained),Math.hypot(w.r,r*.8));w.heat=1;w.sealed='';w.open=0;if(along&&long>w.long){w.along=along;w.long=long}if(through&&!w.deep){w.deep=true;this.emit('breach',w)}}
    else{
-     w={id:++this.sequence,section,p:[...p],n:[...n],r,deep:through,heat:1,open:0,sealed:'',born:this.t}
+     w={id:++this.sequence,section,p:[...p],n:[...n],r,along,long,deep:through,heat:1,open:0,sealed:'',born:this.t}
      this.wounds.push(w);if(this.wounds.length>capacity)this.wounds.splice(this.wounds.indexOf([...this.wounds].sort((a,b)=>a.deep-b.deep||a.r-b.r)[0]),1)
      this.emit(through?'breach':'scorch',w)
    }
@@ -132,6 +134,11 @@ export class Structure{
    this.dying=.001
    for(const [k,after] of Object.entries({starboardPod:2.6,portPod:4.2,port:5.4,starboard:7,bow:8.4}))if(!this.shed[k])this.failing[k]={t:sections[k].tears-after,next:.2}
  }
+ // She has hit the ground: what was still holding lets go at once.
+ end(){
+   this.ended=true;this.dying=Math.max(this.dying,10.401)
+   for(const k of ['portPod','starboardPod','port','starboard','bow'])if(!this.shed[k])this.tear(k)
+ }
  noise(k){return (this.sequence*k)%1}
  blast(section,scale=1){
    const a=this.noise(.618),b=this.noise(.382),at=spotOn(section,a,b)
@@ -177,7 +184,7 @@ export class Structure{
      if(!w.deep||w.sealed)continue
      const before=w.open;w.open+=dt
      // Whoever was in the compartment has moments. Fewer are lost each second as it empties.
-     if(Math.floor(before/1.3)!==Math.floor(w.open/1.3)&&w.r>.38&&w.open<4.2)this.lose(w.section,Math.ceil(w.r*(w.r>1.35?5:3)),w)
+     if(Math.floor(before/1.3)!==Math.floor(w.open/1.3)&&w.r>.38&&w.open<4.2&&this.outside<.6)this.lose(w.section,Math.ceil(w.r*(w.r>1.35?5:3)),w)
      if(w.open>(power?fieldDelay:bulkheadDelay)*(w.r>1.3?this.rule.hold:1)){w.sealed=power?'field':'bulkhead';this.emit('sealed',w)}
    }
    if(this.wounded&&(this.care+=dt/22)>=1){

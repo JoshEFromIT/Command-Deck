@@ -6,7 +6,7 @@ import {canHover,fieldTop,top} from './aero.js'
 import {programmes} from './autopilot.js'
 import {guide,grade,call,pad} from './glide.js'
 import {rise} from './lift.js'
-import {ground} from './world.js'
+import {ground,over} from './world.js'
 import {begin,run,floor,place,current} from './landing.js'
 const {abs,hypot,round,max}=Math
 export function conn(p,s,{sound=()=>{},store}={}){
@@ -102,7 +102,7 @@ export function conn(p,s,{sound=()=>{},store}={}){
      if(ctrl.burn){hover(false);return {x:ctrl.x||0,y,thrust:s.speedNow/100,sens:p.sens}}
      return {x:ctrl.x||0,ahead:-(ctrl.y||0),rudder:turn,lift:p.landing?floor(p.landing,a,lift):lift,sens:p.sens}
    }
-   return {x:ctrl.x||0,y,rudder:ctrl.yaw||0,thrust:s.speedNow/100,brake:max(ctrl.right||0,step<0&&!p.motion.target?1:0),sens:p.sens}
+   return {x:ctrl.x||0,y,rudder:ctrl.yaw||0,thrust:s.speedNow/100,brake:max(ctrl.right||0,step<0&&!p.motion.target?1:0),sens:p.sens,bold:p.guard===false?2:1}
  }
  // After the physics: the field takes hold or lets go, and heights are called on the way down.
  const before=()=>({agl:p.air.agl,hover:p.air.hover})
@@ -110,7 +110,8 @@ export function conn(p,s,{sound=()=>{},store}={}){
    const a=p.air
    if(a.v>38)a.manual.hover=false
    if(!p.auto){
-     if(!a.hover&&!a.manual.hover&&a.sub<.02&&a.agl<36&&a.v<15&&p.motion.target<=20&&!a.contact)hover(true)
+     // Over a city it is the roofs that count, not the streets between them.
+     if(!a.hover&&!a.manual.hover&&a.sub<.02&&(a.agl<36||a.agl<fieldTop-10&&a.v<15&&a.h-over(a.x,a.z)<36)&&a.v<15&&p.motion.target<=20&&!a.contact)hover(true)
      else if(a.hover&&a.agl>fieldTop){a.hover=false;p.lever=0;p.motion.target=50;say('Above the lift field · Under way',2.4);sound('fieldoff')}
    }
    if(was.hover&&!a.hover&&a.sub>.2){p.motion.target=0;say('Afloat · Push to dive, hover to take off',3)}

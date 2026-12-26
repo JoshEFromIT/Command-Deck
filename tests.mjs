@@ -489,12 +489,14 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  assert(lots.length>900&&trees.length>4000&&people>1e6,'a city of '+lots.length+' buildings and '+people+' people');assert(Math.max(...lots.map(o=>o.h))>110)
  for(const [u,v] of [[0,0],[-150,90],[120,-200]]){const [a,b]=city.toTown(...city.toWorld(u,v));assert(Math.abs(a-u)+Math.abs(b-v)<1e-9)}
  let crossed=0;for(const o of lots){
-   assert(city.dry(o.u,o.v)<-.7,'building '+o.id+' stands on land');assert.equal(over(o.x,o.z)>=o.y+o.h-1e-9,true,'its roof is where the flight model looks')
+   assert(o.y===city.port.y?city.offPort(o.x,o.z)<-1&&Math.abs(floor(o.x,o.z)-o.y)<1e-9:city.dry(o.u,o.v)<-.7,'building '+o.id+' stands on land');assert.equal(over(o.x,o.z)>=o.y+o.h-1e-9,true,'its roof is where the flight model looks')
    for(const q of city.plan().index.near(o.x,o.z,1))if(q.id<o.id&&q.name!=='podium'&&o.name!=='podium'&&Math.abs(q.x-o.x)<Math.min(q.w,q.d,o.w,o.d)*.4&&Math.abs(q.z-o.z)<Math.min(q.w,q.d,o.w,o.d)*.4)crossed++}
  assert(crossed<6,crossed+' buildings stand in one another')
  for(const b of city.bridges)assert(city.water(b.u,b.v)<-8,'bridges cross water')
  const spire=lots.find(o=>o.name==='spire'),level=[spire.x-60,spire.y+70,spire.z],hit=city.trace([level[0],level[1],level[2]],[1,0,0],200);assert(hit&&hit.t>0&&hit.n[0]<0,'a line meets the first wall in its way')
  assert.equal(city.trace([spire.x,spire.y+300,spire.z],[0,-1,0],400).lot,spire,'and from above the spire');assert.equal(city.trace([spire.x-200,400,spire.z],[1,0,0],400),null)
+ const quay=lots.filter(o=>o.y===city.port.y);assert(quay.length>50&&quay.some(o=>o.name==='control')&&quay.filter(o=>o.kind==='fuel').length===6,'the port of Pad 07 is part of the plan')
+ assert(quay.every(o=>{const r=Math.hypot(o.x,o.z);return r>52&&!(r>66.4&&r<70.6)}),'its ring road is clear');assert(city.open(0,0,15)&&!city.open(quay[0].x,quay[0].z,6)&&city.street(0,30)===null&&city.street(35,0)>-1.2)
  const {x,z}=sites.skyport;assert(city.open(x,z,17)&&Math.abs(floor(x,z)-sites.skyport.h)<.01,'the Skyport is clear and level');assert(!city.open(spire.x,spire.z,8))
  // Low over the rooftops with the crew's help, she never meets one.
  for(const lane of [-140,-60,20,90]){const a=Object.assign(airState(),{x:lane,z:-150,h:26,v:38,yaw:0});let close=99;for(let t=0;t<16;t+=1/60){fly(a,{thrust:.5},{ground:floor,over,assist:true},1/60);close=Math.min(close,a.h-over(a.x,a.z))}assert(close>1,'lane '+lane+' clears the roofs by '+close.toFixed(1))}
@@ -506,7 +508,7 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
 }
 {
  // What breaks, what burns and what falls on what. The renderer only draws this.
- const {plan,without,within,standing}=await import('./dist/capital.js'),{ruins,occupy,step,blast,ram,crater,craters,strength,souls,aged,hurt}=await import('./dist/ruin.js')
+ const {plan,without,within,standing}=await import('./dist/capital.js'),{ruins,occupy,step,blast,crater,craters,strength,souls,aged,hurt}=await import('./dist/ruin.js')
  const {lots}=plan(),mid=lots.find(o=>o.kind==='mid'&&o.h>18),house=lots.find(o=>o.kind==='old'),tank=lots.find(o=>o.kind==='fuel'),tower=lots.filter(o=>o.kind==='core').sort((a,b)=>b.h-a.h)[3]
  const fresh=()=>{const t=ruins({name:'Test',life:1});occupy(t);return t}
  const wait=(t,sec)=>{const seen={};for(let i=0;i<sec*60;i++)for(const e of step(t,1/60)){assert(e.at.every(Number.isFinite));seen[e.kind]=(seen[e.kind]||0)+1}for(const b of t.of.values())assert([b.hp,b.top,b.burn,b.hot].every(Number.isFinite)&&b.top>=0&&b.top<=b.o.h);return seen}
@@ -518,9 +520,6 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  occupy(fresh());assert.equal(standing(tower),tower.h,'another world still has its tower')
  t=fresh();blast(t,without(tank,0,tank.h+.5,0),60,7);seen=wait(t,12);assert(seen.blast>=2,'fuel stores set each other off')
  t=fresh();for(let i=0;i<4;i++)hurt(t,house,[0,1,0],2,{heat:9});const alight=()=>[...t.of.values()].filter(b=>b.fire>0||b.burn>.3).length,was=alight();wait(t,150);assert(alight()>was+1,'old streets burn from house to house')
- // A ship that runs into a building spends energy on it, and no more than it had.
- t=fresh();assert.equal(ram(t,mid,without(mid,mid.w/2,8,0),[1,0,0],40,4),40);assert(!t.of.get(mid.id).doom)
- t=fresh();const all=ram(t,mid,without(mid,mid.w/2,8,0),[1,0,0],4000,6);assert(all>40&&all<4000);wait(t,20);assert(standing(mid)<mid.h*.6)
  t=fresh();for(let i=0;i<40;i++)crater(t,[400+i*9,0,300],2);assert.equal(t.scars.length,craters);crater(t,[400+39*9+1,0,300],2);assert(t.scars.some(c=>c.r>2.3),'two blasts in one place make one larger crater')
  assert(aged(.5).size>lots.length*.35&&aged(.5).size<lots.length*.65);assert(strength(tower)>strength(house)*3);occupy(fresh())
  // The guns: one aim point, and whatever stands in the way is hit first.
@@ -589,6 +588,64 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(let i=0;i<60*9;i++)officer.update(1/60);assert(officer.fire('rail')&&!officer.fire('rail'),'the rail gun has to charge again');assert(officer.update(1/60).some(e=>e.kind==='rail'))
  p.walk=true;officer.update(1/60);assert(!p.guns.armed,'made safe when the captain leaves the helm');occupy(fresh())
  console.log('Weapons over a planet, fires, falling buildings and craters passed')
+}
+{// Running into things: what gives way and what does not, and what it leads to.
+ const {collide,hull}=await import('./dist/collide.js'),{crash}=await import('./dist/crash.js'),{plan,standing,turn,toWorld,trace,port}=await import('./dist/capital.js'),{ruins,occupy,step,slot}=await import('./dist/ruin.js')
+ const {ground,over}=await import('./dist/world.js'),{report}=await import('./dist/tally.js'),{castoffs}=await import('./dist/castoff.js'),{raised,spring}=await import('./dist/perch.js'),{conn}=await import('./dist/conn.js'),{airState,fly,keel,sea,canHover,settled}=await import('./dist/aero.js')
+ const {lots}=plan(),city=lots.filter(o=>o.y!==port.y),fresh=()=>{const t=ruins({name:'Test',life:1});occupy(t);return t},cruise={thrust:.6}
+ // A tower with a clear run up to it, and the way in; a street of houses, open ground and open sea.
+ const way=o=>{for(let i=0;i<24;i++){const yaw=i*Math.PI/12,f=[-Math.sin(yaw),0,-Math.cos(yaw)];if([-10,-5,0,5,10].every(k=>{const h=trace([o.x-f[0]*46-f[2]*k,o.y+20,o.z-f[2]*46+f[0]*k],f,60);return !h||h.lot===o||h.t>50}))return yaw}},
+  tower=city.filter(o=>o.kind==='core'&&o.name!=='podium'&&o.h>45).sort((a,b)=>b.h-a.h).find(o=>way(o)!==undefined),yaw=way(tower),past=a=>-(a.x-tower.x)*Math.sin(yaw)-(a.z-tower.z)*Math.cos(yaw),house=city.find(o=>o.kind==='old'),plain={x:330,z:640},bay={x:-700,z:150}
+ // Sends her at a place, from `far` away and `y` above its foot, and counts what happens on the way.
+ const sent=(o,{yaw=0,y=20,v=38,far=35,side=0,sec=6,fps=60,assist=false,until=()=>false,town=fresh(),...more}={},input={})=>{
+   const fx=-Math.sin(yaw),fz=-Math.cos(yaw),a=Object.assign(airState(),{x:o.x-fx*far+Math.cos(yaw)*side,z:o.z-fz*far-Math.sin(yaw)*side,h:(o.y??Math.max(sea,ground(o.x,o.z)))+y-keel,yaw,v},more),seen=[],n={};let least=v,low=99
+   const world={ground,over,drive:1,assist,dead:more.dead,solid:(q,dt)=>collide(q,{town,ground},dt)}
+   for(let s=0;s<sec&&!until(a,n);s+=1/fps){for(const e of fly(a,typeof input==='function'?input(a,s):input,world,1/fps)){seen.push(e);n[e.kind]=(n[e.kind]||0)+1}step(town,1/fps);least=Math.min(least,a.v);low=Math.min(low,a.h-ground(a.x,a.z));assert([a.x,a.z,a.h,a.v,a.vh,a.slip,a.yaw,a.bank,a.pitch,a.spin,a.nod].every(Number.isFinite))}
+   return {t:town,a,seen,n,least,low}}
+ // A tower holds a slow ship and takes a deep slot for it; a fast one goes through, and what stood above comes down.
+ let r=sent(tower,{v:12,yaw});assert(r.a.v<1&&r.n.crunch&&!r.n.through&&standing(tower)===tower.h&&past(r.a)<-8,'a slow ship stops in the wall')
+ const cut=r.t.of.get(tower.id).holes;assert(cut.length&&cut.every(h=>h[4]===slot&&h[3]<11&&h[3]/slot<5),'the slot is as wide as she is and no higher')
+ r=sent(tower,{v:60,sec:9,yaw},cruise);assert(r.n.through>=1&&past(r.a)>tower.d,'a fast one comes out on the other side');assert(standing(tower)<tower.h*.4&&r.t.toll.down>=1,'and the tower comes down')
+ // The books: everything lost there was lost to the ship.
+ {const b=report(r.t);assert.deepEqual(b.causes.map(c=>c.key),['ship']);assert(b.people.dead>0&&b.value>0);for(const k of ['dead','value','down'])assert(Math.abs(r.t.toll.by.ship[k]-r.t.toll[k])<1e-6*Math.max(1,r.t.toll[k]))}
+ // Every tear lies on her plating, and faces outward.
+ const shape=hull();for(const e of r.seen)if(e.kind==='crunch'){const [x,y,z]=e.p,at=shape.at(x,z);assert(!at||y>at[0]-.6&&y<at[1]+.6,'a tear at '+e.p);assert(Math.abs(Math.hypot(...e.n)-1)<.01&&e.force<=100)}
+ // The same crash at any frame rate.
+ {const [a,b,c]=[20,60,120].map(fps=>sent(tower,{v:44,sec:5,fps,yaw},cruise));assert(Math.hypot(b.a.x-c.a.x,b.a.z-c.a.z)<1);assert(Math.hypot(a.a.x-c.a.x,a.a.z-c.a.z)<8);assert.equal(new Set([a,b,c].map(q=>q.t.toll.down)).size,1)}
+ // Houses only slow her. Along a wall she is turned aside and keeps going. The port can be hit like the city.
+ r=sent(house,{v:24,y:3.4,far:26,sec:1.6});assert(r.t.toll.down>=3&&r.a.v>5,'a street of houses gives way')
+ r=sent(tower,{v:34,side:tower.w/2+9.6,yaw:-(turn+tower.turn),sec:2.6},cruise);assert(r.n.crunch&&standing(tower)===tower.h&&r.least>12&&Math.abs(r.a.yaw+turn+tower.turn)>.15,'a glancing blow turns her aside')
+ {const o=lots.find(o=>o.y===port.y&&o.name==='glass');r=sent(o,{yaw:-Math.PI/2,v:44,y:14,far:40},cruise);assert(r.n.through&&standing(o)<o.h,'a tower of the port comes down too')}
+ // Ground throws her off, and she slides to a stop on her belly. The sea lets a fast flat ship skip and swallows a steep one, once each.
+ r=sent({x:560,z:-300},{y:44,sec:8},{y:1,bold:1,thrust:.6});assert(r.n.dig&&r.n.crunch>2&&r.low>-2,'a hillside is not a tunnel')
+ r=sent(plain,{y:18.7,far:0,yaw:-Math.PI/2,v:34,vh:-3,sec:14,until:a=>settled(a)},{y:.7,bold:2});assert(settled(r.a)&&r.n.slide>20&&r.low>-2.2,'she slides to a stop')
+ r=sent(bay,{y:12.7,far:0,yaw:Math.PI/2,v:46,sec:9},{y:.1,bold:2,thrust:.1});assert(r.n.splash<=2&&r.seen.find(e=>e.kind==='splash').skips&&r.n.pour>5&&r.n.wade>5,'she skips, streaming, and then swims')
+ r=sent(bay,{y:64.7,far:0,yaw:Math.PI/2,v:34,sec:7},{y:1,bold:2,thrust:.1});assert(r.n.splash===1&&r.seen.find(e=>e.kind==='splash').damage>5&&r.a.sub===1,'nose down she goes under')
+ // The crew climb away from the ground, until the captain holds the dive and means it.
+ const dive={y:50,far:0,yaw:-Math.PI/2,sec:7,assist:true,until:(a,n)=>n.dig||n.touch||n.crash};r=sent(plain,dive,{y:1,thrust:.5});assert(!r.n.dig&&r.low>8,'the crew climb');r=sent(plain,dive,{y:1,bold:1,thrust:.5});assert(r.n.dig||r.n.crash,'the captain insists')
+ // Each blow costs her plating and people, and it goes into the same books. The shields take a share.
+ {const harm=shield=>{const s=new Ship(),p={},t=fresh(),c=crash(p,s,{town:()=>t});s.shield=shield;for(const e of sent(tower,{v:38,town:t,yaw},cruise).seen){s.t+=1/60;c.take(e)}return {s,t,c}},bare=harm(0),kept=harm(100)
+  assert(bare.s.hp.hull<90&&bare.s.frame.wounds.length>3&&kept.s.hp.hull>bare.s.hp.hull&&kept.s.shield<100);assert(bare.t.toll.own.blows>3&&Math.abs(bare.t.toll.own.hull-(100-bare.s.hp.hull))<12,'her own losses are in the books')
+  assert(bare.c.pace(1/60)<1&&bare.c.pace(1/60,true)>.3);for(let i=0;i<240;i++)bare.c.pace(1/60);assert.equal(bare.c.pace(1/60),1,'time runs on as before')}
+ // Lost over the city she falls, and it ends once, where she comes down.
+ {const s=new Ship(),shown=[],c=crash({},s,{show:e=>shown.push(e.kind)});s.perish=1;r=sent({x:tower.x,z:tower.z+60},{y:110,far:0,v:40,sec:18,dead:true});const ends=r.seen.filter(e=>c.last(e));assert(ends.length===1&&shown.includes('end')&&s.frame.ended&&s.perish>=10.3);assert(!c.last({kind:'dig'}),'only once')}
+ // Parts torn off in the air fall, break through a roof, sink, or stay where they lie.
+ {const part=(x,y,z)=>({position:{x,y,z},rotation:{x:0,y:0,z:0},visible:true,removeFromParent(){this.gone=true}}),marks=[],c=castoffs({attach(){}},{hit:e=>marks.push(e)}),onRoof=part(tower.x,tower.h+40,tower.z),atSea=part(bay.x,60,bay.z),onLand=part(plain.x,ground(plain.x,plain.z)+40,plain.z)
+  for(const o of [onRoof,atSea,onLand])c.take(o,{v:[0,0,0],spin:[.4,.2,.1],size:4});for(let i=0;i<60*20;i++)c.update(1/60)
+  assert.equal(marks.length,3);assert(marks.some(e=>e.roof)&&!onRoof.visible&&marks.some(e=>e.wet)&&!atSea.visible&&onLand.visible&&onLand.position.y<ground(plain.x,plain.z)+2);c.clear();assert(onLand.gone&&!c.list.length)}
+ // Whatever she has hit, with ruined engines the lift field still gets her out of it.
+ {const tall=city.filter(o=>o.h>10);for(let i=0;i<8;i++){const o=tall[(i*137+11)%tall.length],t=fresh(),q=sent(o,{yaw:i*2.4,v:[14,26,38,52][i%4],y:Math.min(o.h*.6,6+i%5*6),far:16+o.w/2,town:t,sec:5},(a,s)=>({thrust:s<3?.6:0,bold:2})).a,world={ground,over,drive:.1,assist:true,solid:(a,dt)=>collide(a,{town:t,ground},dt)};let s=0
+  for(;s<40&&q.agl<70&&q.h<over(q.x,q.z)+40;s+=1/30){if(!q.hover&&canHover(q))q.hover=true;fly(q,q.hover?{lift:1,ahead:s%16>8?-1:0,x:s%32>24?.8:0}:{brake:1,y:-.3},world,1/30);step(t,1/30)}assert(s<40,'case '+i+': free again after a crash')}}
+ // The crew bring her down on the pad from every side, over the towers of the port, without touching one.
+ for(let i=0;i<8;i++){const t=fresh(),b=i*Math.PI/4,p={air:Object.assign(airState(),{x:Math.cos(b)*150,z:Math.sin(b)*150,yaw:b+2,v:30}),airborne:true,auto:null,landing:null,touch:null,lever:0,sens:1,motion:{target:0},planet:'Caldera'},s=new Ship(),c=conn(p,s,{});p.air.h=Math.max(60,over(p.air.x,p.air.z)+30);c.engage('land')
+  let bumps=0,down=false;for(let k=0;k<60*110&&!down;k++){const was=c.before();for(const e of fly(p.air,c.stick({},0,1/60),{ground,over,drive:1,assist:true,solid:(a,dt)=>collide(a,{town:t,ground},dt)},1/60))if(['crunch','bite','dig','struck'].includes(e.kind))bumps++;c.after(was);down=settled(p.air)}assert(down&&!bumps&&Math.hypot(p.air.x,p.air.z)<4,'from bearing '+i+' she lands on the pad and touches nothing')}
+ // Among the towers the outside camera rises until it can see her, and does so without a jerk.
+ {let seen=0,all=0,jerk=0;for(const [lane,h,v,way] of [[-22,14,26,.02],[-56,22,34,-.4]]){const [x,z]=toWorld(lane,200),a=Object.assign(airState(),{x,z,h,v,yaw:-turn}),keep=spring();let last=null
+   for(let t=0;t<10;t+=1/60){fly(a,{thrust:.35},{ground,over:ground,assist:false},1/60);a.h=h;a.vh=0;const up=raised(keep,a,way+a.yaw,.2,37,1/60);if(trace([a.x,a.h+7.1,a.z],[0,1,0],1)){last=null;continue}const q=.2+up,c=Math.cos(q);all++;if(!trace([a.x,a.h+7.1,a.z],[Math.sin(way+a.yaw)*c,Math.sin(q),Math.cos(way+a.yaw)*c],37))seen++;if(last!==null)jerk=Math.max(jerk,Math.abs(up-last)*60);last=up}}
+  assert(seen/all>.9&&jerk<2.5,'seen '+Math.round(seen/all*100)+'% of the time')}
+ // Near the ground there is air outside as well, so a hole in her costs no breath.
+ {const holed=outside=>{const s=new Ship();s.shield=0;for(const x of [-4,4])s.wreck([x,1.6,-7],[0,1,0],80,'Catastrophic',{quiet:true});s.frame.outside=outside;for(let i=0;i<60*10;i++)s.update(1/60);return s.pressure};assert(holed(1)>95&&holed(0)<80&&holed(.4)>holed(0)+5)}
+ occupy(fresh());console.log('Collisions with buildings, ground and water passed')
 }
 {// The ground every pilot flies over: water round the pad and under the quay, a sea to the west,
  // levelled landing places, and a mesh that agrees with the function it was drawn from.

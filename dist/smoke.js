@@ -8,7 +8,8 @@
 import {T} from './art.js'
 import {heavens,heaven,level,falls,sunward} from './air.js'
 const {exp,min,max,floor,log2,abs}=Math
-export const kinds={smoke:0,flame:.4,dust:1,water:2,spark:3,ember:3.3,glass:4}
+// `haze`, `drift` and `mist` are smoke, dust and spray that have already spread: soft, thin, and made to overlap.
+export const kinds={smoke:0,haze:.2,flame:.4,dust:1,drift:1.2,water:2,mist:2.2,spark:3,ember:3.3,glass:4}
 const row=16                                 // numbers per puff
 
 // ---- Sixteen puffs drawn once: where each is solid, how thick, and which way its heads face.
@@ -25,7 +26,7 @@ function sheet(renderer){
  const stage=new T.Scene(),quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthTest:false,depthWrite:false,vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:heads}))
  quad.frustumCulled=false;stage.add(quad);const was=renderer.getRenderTarget();renderer.setRenderTarget(out);renderer.render(stage,new T.OrthographicCamera(-1,1,1,-1,0,1));renderer.setRenderTarget(was);quad.geometry.dispose();quad.material.dispose();return out.texture
 }
-const vertexShader=`attribute vec4 from,vel,body,look;uniform float clock,tall;uniform vec3 wind;uniform vec4 murk;
+const vertexShader=`attribute vec4 from,vel,body,look;uniform float clock,tall;uniform vec3 wind,deep0;uniform vec4 murk;
 varying vec2 at;varying vec4 vLook;varying float age,old,deep,size,fade,far;varying vec3 air,sun;
 ${falls}${heaven}
 void main(){
@@ -37,16 +38,18 @@ void main(){
   if(kind>2.5){vec3 q=turned*(drift+(vel.xyz-drift)*e);vec2 d=normalize(q.xy+1e-4);float long0=size+length(q.xy)*.045;at=position.xy;v.xy+=d*position.y*long0+vec2(-d.y,d.x)*position.x*max(size*.3,-v.z*.0011);}
   else{float tile=floor(fract(look.w*13.7)*16.);
     // Flames and spray are drawn out along the way they move; smoke and dust turn over as they grow.
-    if(kind>1.5||kind>.3&&kind<.5){vec3 q=turned*(drift+(vel.xyz-drift)*e);vec2 d=normalize(q.xy+vec2(0.,.02)),c=vec2(d.y,-d.x);float s=1.+min(1.5,length(q.xy)*(kind<1.?.22:.13));v.xy+=(c*position.x+d*position.y*s)*size;sun.xy=vec2(dot(sun.xy,c),dot(sun.xy,d));}
+    if(abs(kind-2.)<.1||abs(kind-.4)<.1){vec3 q=turned*(drift+(vel.xyz-drift)*e);vec2 d=normalize(q.xy+vec2(0.,.02)),c=vec2(d.y,-d.x);float s=1.+min(1.5,length(q.xy)*(kind<1.?.22:.13));v.xy+=(c*position.x+d*position.y*s)*size;sun.xy=vec2(dot(sun.xy,c),dot(sun.xy,d));}
     else{float r=look.w*6.2832+(fract(look.w*7.)-.5)*2.2*(1.-exp(-age*2.)),c=cos(r),s=sin(r);mat2 m=mat2(c,s,-s,c);v.xy+=m*position.xy*size;sun.xy=sun.xy*m;}
     v.z+=size*.2;at=(vec2(mod(tile,4.),floor(tile/4.))+position.xy*.98+.5)/4.;}
   deep=-v.z;gl_Position=projectionMatrix*v;
   fade=smoothstep(0.,.05,age+step(.5,look.x))*(1.-smoothstep(.55,1.,age))*(kind>2.5?1.:smoothstep(.35,1.3,deep/size));
   // The air between here and the eye, thinner with height.
   float up=ray.y/max(l,.01),g=up*l*murk.y,y=max(0.,(home*(cameraPosition-modelMatrix[3].xyz)).y);far=1.-exp(-murk.x*l*exp(-y*murk.y)*(abs(g)<.001?1.:(1.-exp(-g))/g)-pow(l*murk.z,2.));
-  vec3 way=ray/max(l,.01);air=pow(max(heaven(normalize(vec3(way.x,max(way.y,.02),way.z))),0.),vec3(2.2));
+  vec3 way=ray/max(l,.01);air=mix(pow(max(heaven(normalize(vec3(way.x,max(way.y,.02),way.z))),0.),vec3(2.2)),deep0,murk.w);
 }`
-const fragmentShader=`varying vec2 at;varying vec4 vLook;varying float age,old,deep,size,fade,far;varying vec3 air,sun;uniform sampler2D puffs,depth;uniform vec4 lens;uniform vec3 sunlight,skylight;
+const fragmentShader=`varying vec2 at;varying vec4 vLook;varying float age,old,deep,size,fade,far;varying vec3 air,sun;uniform sampler2D puffs,depth;uniform vec4 lens;uniform float split;uniform vec3 sunlight,skylight;
+float hh(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float nn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1.,0.)),f.x),mix(hh(i+vec2(0.,1.)),hh(i+1.),f.x),f.y);}
 vec3 burning(float t){return mix(mix(vec3(.55,.07,.008),vec3(2.7,.7,.085),smoothstep(.1,.42,t)),vec3(7.2,3.7,1.),smoothstep(.45,1.1,t))*smoothstep(.05,.3,t);}
 void main(){
   float kind=vLook.z;
@@ -56,16 +59,16 @@ void main(){
   else{
     vec4 k=texture2D(puffs,at);
     // It wears through where it is thin first.
-    float thin0=kind<.5?mix(.34,.85,age):.62,worn=age*age*.72-.05-.12*(kind<.5?0.:1.),a=smoothstep(worn,worn+thin0,k.g)*k.r*fade*(kind<.5?1.:.72);
+    float soft=1.-step(.05,abs(fract(kind)-.2)),thin0=mix(kind<.5?mix(.34,.85,age):.62,1.05,soft),worn=age*age*.72-.05-.12*(kind<.5?0.:1.),a=smoothstep(worn,worn+thin0,k.g)*k.r*fade*(kind<.5?1.:.72)*(1.-.42*soft);
     // Spray comes apart into drops.
-    if(kind>1.5)a*=smoothstep(0.,.42,texture2D(puffs,fract(at*vec2(11.,4.)+vLook.w*7.)).g+.5-age*.95)*mix(.3,1.15,vLook.y);
+    if(abs(kind-2.)<.1){vec2 g=fract(at*4.)+floor(vLook.w*61.)*3.;float torn=nn(g*vec2(8.,3.6))*.5+nn(g*vec2(19.,8.))*.32+nn(g*vec2(41.,19.))*.18;a*=smoothstep(age*.72-.12,age*.62+.2,torn)*mix(.3,1.,vLook.y)*mix(1.,.8,age);}
     if(a<.004)discard;
     // Soft where it meets something solid.
-    if(lens.w>.5){float z=texture2D(depth,gl_FragCoord.xy*lens.xy).x;if(z<1.){float solid=lens.z*9400./(9400.-(9400.-lens.z)*z);a*=clamp((solid-deep)/(size*.34),0.,1.);}}
+    if(lens.w>.5){float z=texture2D(depth,gl_FragCoord.xy*lens.xy).x;if(z<split)z/=split;if(z<1.){float solid=lens.z*9400./(9400.-(9400.-lens.z)*z);a*=clamp((solid-deep)/(size*.34),0.,1.);}}
     // Young smoke is all heads; as it spreads they run together into one soft shape.
-    vec2 q=k.ba*2.-1.,b=fract(at*4.)*2.-1.;float calm=clamp(.1+age*.95,0.,.72);vec3 n=normalize(mix(vec3(q,sqrt(max(.05,1.-dot(q,q)))),vec3(b,sqrt(max(.05,1.-dot(b,b)))),calm));
+    vec2 q=k.ba*2.-1.,b=fract(at*4.)*2.-1.;float calm=mix(clamp(.1+age*.95,0.,.72),.86,soft);vec3 n=normalize(mix(vec3(q,sqrt(max(.05,1.-dot(q,q)))),vec3(b,sqrt(max(.05,1.-dot(b,b)))),calm));
     float lit=clamp(dot(n,sun)*.58+.42,0.,1.);lit=lit*lit*mix(1.,.62,mix(k.g,.5,calm))+max(0.,-sun.z)*(1.-k.g)*.3;
-    vec3 base=kind<.5?mix(vec3(.018,.0165,.016),vec3(.42,.41,.4),vLook.y):kind<1.5?mix(vec3(.12,.098,.074),vec3(.255,.24,.218),vLook.y):vec3(.62,.7,.74);
+    vec3 base=kind<.5?mix(vec3(.018,.0165,.016),vec3(.42,.41,.4),vLook.y):kind<1.5?mix(vec3(.12,.098,.074),vec3(.255,.24,.218),vLook.y):vec3(.36,.42,.46);
     vec3 c=base*(sunlight*lit+skylight*(.62+.38*n.y));
     // Fire cools by the second, last where it is thickest.
     float cool=exp(-old*1.25),hot=vLook.x>0.?clamp(vLook.x*cool+(k.g-.5)*step(.2,vLook.x)*pow(cool,.75)*.9,0.,1.4):0.;
@@ -81,7 +84,7 @@ export function smoke(parent,room=4096){
  const own=new Float32Array(room*row),sorted=new Float32Array(room*row),buffer=new T.InstancedInterleavedBuffer(sorted,row,1),g=new T.InstancedBufferGeometry();buffer.setUsage(T.DynamicDrawUsage)
  g.setAttribute('position',new T.Float32BufferAttribute([-.5,-.5,0,.5,-.5,0,.5,.5,0,-.5,.5,0],3));g.setIndex([0,1,2,0,2,3])
  for(const [k,o] of [['from',0],['vel',4],['body',8],['look',12]])g.setAttribute(k,new T.InterleavedBufferAttribute(buffer,4,o));g.instanceCount=0
- const u={...heavens,upright:level.upright,pivot:level.pivot,clock:{value:0},tall:{value:720},wind:{value:new T.Vector3(1.15,0,.55)},murk:{value:new T.Vector4(.0006,1/150,0,0)},puffs:{value:null},depth:{value:null},lens:{value:new T.Vector4(1,1,.5,0)},sunlight:{value:new T.Vector3(2.1,2,1.8)},skylight:{value:new T.Vector3(.34,.42,.52)}}
+ const u={...heavens,upright:level.upright,pivot:level.pivot,clock:{value:0},tall:{value:720},wind:{value:new T.Vector3(1.15,0,.55)},murk:{value:new T.Vector4(.0006,1/150,0,0)},deep0:{value:new T.Color()},puffs:{value:null},depth:{value:null},lens:{value:new T.Vector4(1,1,.5,0)},split:{value:1},sunlight:{value:new T.Vector3(2.1,2,1.8)},skylight:{value:new T.Vector3(.34,.42,.52)}}
  const o=new T.Mesh(g,new T.ShaderMaterial({uniforms:u,vertexShader,fragmentShader,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}))
  o.frustumCulled=false;o.castShadow=o.receiveShadow=false;o.renderOrder=6;o.userData.keep=true;parent.add(o)
  let n=0,over=0,now=0;const eye=new T.Matrix4(),steps=256,tally=new Uint32Array(steps+1),keyOf=new Uint16Array(room),seen=new Uint16Array(room)
@@ -94,8 +97,9 @@ export function smoke(parent,room=4096){
      own[k+8]=size[0];own[k+9]=size[1];own[k+10]=drag;own[k+11]=lift;own[k+12]=heat;own[k+13]=tone;own[k+14]=kind;own[k+15]=Math.random()
    },
    // Lets go of what has faded and hands the rest over in order, the farthest first.
-   update(clock,camera,land,renderer,{depth=null,near=.5,star}={}){
-     now=u.clock.value=clock;u.puffs.value??=sheet(renderer);const pixels=renderer.domElement;u.depth.value=depth;u.lens.value.set(1/pixels.width,1/pixels.height,near,depth?1:0);if(star)u.sunlight.value.set(2.15*star.r,2.02*star.g,1.84*star.b)
+   // `sunk` is the colour of the water when the eye is under it: then light and air are the sea's.
+   update(clock,camera,land,renderer,{depth=null,near=.5,indoors=false,star,sunk=null}={}){
+     now=u.clock.value=clock;u.puffs.value??=sheet(renderer);const pixels=renderer.domElement;u.depth.value=depth;u.split.value=indoors?.5:1;u.lens.value.set(1/pixels.width,1/pixels.height,near,depth?1:0);if(star)u.sunlight.value.set(2.15*star.r,2.02*star.g,1.84*star.b).multiplyScalar(sunk?.2:1);u.murk.value.w=sunk?1:0;if(sunk)u.deep0.value.copy(sunk)
      const m=eye.multiplyMatrices(camera.matrixWorldInverse,land.matrixWorld).elements,{x:wx,z:wz}=u.wind.value;tally.fill(0);let many=0
      for(let i=0;i<n;i++){
        let k=i*row;const t=clock-own[k+3]

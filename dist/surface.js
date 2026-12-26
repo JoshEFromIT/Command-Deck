@@ -1,7 +1,7 @@
 // The planet's surface: sky, ground, sea and the places people have built on it.
 // Heights come from world.js, so the mesh and the flight model can never disagree.
 import {paint,panel,tile,T,PI,tau,V,group,rng,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,trim,bake,screenColor} from './art.js'
-import {terrain,elevation,relief,sites,reach,horizon} from './world.js'
+import {terrain,elevation,relief,ground as floorAt,sites,reach,horizon} from './world.js'
 import {bend,level,falls,heaven,heavens,sunward,skyShare} from './air.js'
 import {grove,wild,woodland} from './woods.js'
 import {port} from './port.js'
@@ -194,18 +194,9 @@ function habitat(parent){
  for(let k=0;k<8;k++){const f=k*tau/8;halo(g,Math.sin(f)*21,1,Math.cos(f)*21,2.4,2.4,k%2?0x7fd6ff:0xffc58a,.75)}
  bake(g);return g
 }
-// Droplets thrown up by a water entry, dust under the hover jets, and drifting motes below.
+// Dust or vapour under the hover jets, and motes that drift by under water.
 function spray(parent){
- const rand=rng(911),N=420,seeds=new Float32Array(N*3),up=new Float32Array(N)
- for(let i=0;i<N;i++){const a=rand()*tau,r=.25+rand();seeds.set([Math.sin(a)*r,rand(),Math.cos(a)*r],i*3);up[i]=rand()}
- const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(seeds,3));g.setAttribute('up',new T.BufferAttribute(up,1))
- const u={age:{value:9},power:{value:1},tint:{value:new T.Color(0xeaf6fb)},settle:{value:0}}
- const drops=new T.Points(g,new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,
-   vertexShader:`attribute float up;uniform float age,power;varying float a;
-   void main(){float t=age*(.8+up*.5);vec3 p=vec3(position.x*(5.+15.*power*t),(6.+21.*up)*power*t-9.*t*t,position.z*(9.+15.*power*t));
-    a=(1.-smoothstep(.9,2.2+up,t))*step(-1.,p.y);vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=(150.+420.*up*(.5+t))*(.4+power)/-v.z;}`,
-   fragmentShader:`varying float a;uniform vec3 tint;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(tint,a*.42*smoothstep(.5,.05,d));${screenColor}}`}))
- drops.frustumCulled=false;parent.add(drops)
+ const rand=rng(911)
  // Ground wash: dust, spray or vapour rolling out from under the thrusters.
  const W=420,jet=new Float32Array(W*4);for(let i=0;i<W*4;i++)jet[i]=rand()
  const jg=new T.BufferGeometry();jg.setAttribute('position',new T.BufferAttribute(new Float32Array(W*3),3));jg.setAttribute('jet',new T.BufferAttribute(jet,4))
@@ -227,7 +218,7 @@ function spray(parent){
     vec4 v=viewMatrix*vec4(q+vec3(0.,4.,0.),1.);a=smoothstep(45.,12.,length(q));gl_Position=projectionMatrix*v;gl_PointSize=(18.+34.*position.z)/-v.z*4.;}`,
    fragmentShader:`varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(.62,.86,.9,a*.5*smoothstep(.5,.1,d));${screenColor}}`}))
  snow.frustumCulled=false;parent.add(snow);snow.visible=false
- return {drops,snow,wash,v,u,w,burst(power,dust=false){u.age.value=0;u.power.value=power;u.tint.value.set(dust?0xb7a58c:0xeaf6fb)}}
+ return {snow,wash,v,w}
 }
 
 export function landscape(parent){
@@ -275,7 +266,7 @@ export function landscape(parent){
  return {land,near,forest,sky,city,
  // What the thrusters do to whatever is under the ship.
  blow(x,z,power,tall){
-   const h=Math.hypot(x,z)<21?0:elevation(x,z),wet=h<sea,dry=h>.5||!wet,{wash,v}=fx,on=power>.015
+   const h=floorAt(x,z),wet=h<sea,dry=h>.5||!wet,{wash,v}=fx,on=power>.015
    shared.wash.value.set(x,z,wet?power:0);wash.visible=on;if(!on)return
    v.at.value.set(x,Math.max(h,sea),z);v.power.value=power*(h===0?.42:1);v.time.value=shared.time.value;v.tall.value=tall
    v.hue.value.set(!dry||h===0?0xe8f2f8:shared.molten.value?0x6f625a:shared.cold.value?0xf2f8ff:0xc9b492)

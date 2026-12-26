@@ -30,12 +30,14 @@ const fortune=()=>all||=plan().lots.reduce((n,o)=>n+worth(o),0)
 
 // ---- The books
 const blank=()=>({dead:0,injured:0,value:0,down:0,hurt:0,cars:0})
-export const ledger=()=>({...blank(),homes:0,pits:0,emptied:0,kinds:{},by:{},swept:new Set(),since:null,last:-99})
+export const ledger=()=>({...blank(),homes:0,pits:0,emptied:0,own:{hull:0,crew:0,blows:0},kinds:{},by:{},swept:new Set(),since:null,last:-99})
 const page=(toll,by)=>toll.by[by||'other']??={used:0,...blank()}
 function enter({toll,t},kind,by,what){
  for(const book of [toll,toll.kinds[kind]??=blank(),page(toll,by)])for(const k in what)book[k]+=what[k]
  toll.since??=t;toll.last=t
 }
+// What a collision has cost the ship: how much of her hull, in hundredths, and how many of her crew.
+export function dented(town,hull,crew){const {own}=town.toll;own.hull+=max(0,hull);own.crew+=max(0,crew);own.blows++}
 // A shot fired, or for the beams the seconds they burned.
 export const used=(town,by,n=1)=>{page(town.toll,by).used+=n}
 
@@ -90,7 +92,7 @@ export function report(town){
    people:{all:people,dead,injured,here,away:max(0,people-here-dead-injured)},homes:toll.homes,
    down:toll.down,hurt:toll.hurt,of:plan().lots.length,cars:toll.cars,pits:toll.pits,
    fires:[...town.live].filter(b=>b.hot>.08&&!b.gone).length,
-   value:toll.value,share:toll.value/fortune(),
+   value:toll.value,share:toll.value/fortune(),own:toll.own,
    kinds:listed(toll.kinds,kinds).filter(k=>k.down||k.hurt||k.value>.05).sort((a,b)=>b.value-a.value||b.down-a.down),
    causes:listed(toll.by,causes).filter(c=>c.used||c.hurt||c.down||c.value)
  }

@@ -5,7 +5,7 @@
 import {T,group} from './art.js'
 import {forms,block,slab,round} from './skyline.js'
 import {plan,shapes,shapesOf,dry,level,bed,bounds,bridges,channel,turn as heading,toWorld,standing,dice} from './capital.js'
-import {walls,broken,sliced,paving,fitting,shared,picture,view,daylight} from './masonry.js'
+import {walls,broken,carved,sliced,paving,fitting,shared,picture,view,marks,daylight} from './masonry.js'
 import {bend} from './air.js'
 import {traffic,flow} from './traffic.js'
 import {rooftops} from './rooftops.js'
@@ -59,7 +59,9 @@ const more={
  arcology:g=>{for(let i=0;i<9;i++){const r=.5-i*.045;block(g,slab(r,r,.12),{y0:i*.1,y1:i*.1+.085});block(g,slab(r-.03,r-.03,.11),{y0:i*.1+.085,y1:i*.1+.1,roof:false})}turned(g,20,[[.11,.9],[.09,1],[0,1.04,mark.glass]])},
  arena:g=>turned(g,44,[[.44,0],[.5,.62],[.46,.95,mark.canopy],[.27,1,mark.canopy],[.265,.97,mark.dark],[.42,.7,mark.dark],[.2,.1,mark.roof],[0,.1,mark.grass]]),
  hall:g=>{shell(g,.5,-.3,1,.5);shell(g,-.5,.22,.66,.4)},
- block:g=>{block(g,slab(.5,.5,.01),{y0:0,y1:.965});block(g,slab(.14,.3,.01),{x:-.2,y0:.965,y1:1})}
+ block:g=>{block(g,slab(.5,.5,.01),{y0:0,y1:.965});block(g,slab(.14,.3,.01),{x:-.2,y0:.965,y1:1})},
+ // A control tower: a stalk drawn in toward the top, and a cab whose glass leans out over the field.
+ control:g=>turned(g,30,[[.3,0],[.21,.26],[.165,.58],[.17,.8],[.37,.828,mark.canopy],[.37,.842,mark.canopy],[.34,.85,mark.glass],[.475,.93,mark.glass],[.5,.936,mark.canopy],[.49,.952,mark.canopy],[.2,.957,mark.roof],[.19,.99,mark.canopy],[0,1,mark.roof]])
 }
 const drafts=shapesOf.map((name,i)=>i<9?forms[i]:more[name])
 const drawn=draw=>{const out={p:[],n:[],u:[],w:[]};draw(out);return out}
@@ -70,7 +72,7 @@ export function crowd(parent,geometry,material,room,rows={}){
  const g=geometry.clone(),extra=Object.entries(rows).map(([k,w])=>{const a=new T.InstancedBufferAttribute(new Float32Array(room*w),w);a.setUsage(T.DynamicDrawUsage);g.setAttribute(k,a);return [k,a]}),mesh=new T.InstancedMesh(g,material,room),where=new Map(),who=[]
  mesh.count=0;mesh.frustumCulled=false;mesh.userData.keep=true;mesh.castShadow=mesh.receiveShadow=false;parent.add(mesh)
  const write=(slot,matrix,data)=>{mesh.setMatrixAt(slot,matrix);mesh.instanceMatrix.needsUpdate=true;for(const [k,a] of extra)if(data?.[k]){a.array.set(data[k],slot*a.itemSize);a.needsUpdate=true}}
- return {mesh,where,put(id,matrix,data){let slot=where.get(id);if(slot===undefined){if(mesh.count>=room)return;slot=mesh.count++;where.set(id,slot);who[slot]=id}write(slot,matrix,data)},
+ return {mesh,where,room,put(id,matrix,data){let slot=where.get(id);if(slot===undefined){if(mesh.count>=room)return;slot=mesh.count++;where.set(id,slot);who[slot]=id}write(slot,matrix,data)},
    drop(id){const slot=where.get(id);if(slot===undefined)return;const last=--mesh.count,w=mesh.instanceMatrix.array;where.delete(id)
      if(last!==slot){w.copyWithin(slot*16,last*16,last*16+16);for(const [,a] of extra)a.array.copyWithin(slot*a.itemSize,last*a.itemSize,(last+1)*a.itemSize);who[slot]=who[last];where.set(who[slot],slot)}
      mesh.instanceMatrix.needsUpdate=true;for(const [,a] of extra)a.needsUpdate=true},
@@ -153,7 +155,7 @@ function avenue(parent,trees){
    Object.assign(s.uniforms,shared,{leaves:{value:leaves}})
    s.vertexShader='uniform sampler2D soot;attribute vec4 where;attribute vec2 sort;attribute float side;varying vec2 vLeaf;varying float vTone;varying vec3 vLand;\n'+townOf+s.vertexShader
     .replace('#include <begin_vertex>',`float turn0=sort.x*6.28+side*1.5708,form=sort.y;vec2 way=vec2(cos(turn0),sin(turn0));vec2 grown=(form>2.5?vec2(.36,.95)*1.5:form>1.5?vec2(.66,1.27):form>.5?vec2(.8,1.36):vec2(1.,1.3))*where.w;
-      float gone=texture2D(soot,cityAt(where.xz)).r;grown*=1.-smoothstep(.45,.7,gone);
+      vec4 marks=texture2D(soot,cityAt(where.xz));float gone=max(marks.r,marks.b);grown*=1.-smoothstep(.45,.7,gone);
       vec3 transformed=side<1.5?vec3(way.x*position.x*grown.x,position.y*grown.y,way.y*position.x*grown.x):vec3(position.x*grown.x*way.x-(position.y*2.-1.)*grown.x*way.y,grown.y*(form>2.5?.25:.7),position.x*grown.x*way.y+(position.y*2.-1.)*grown.x*way.x);
       transformed+=where.xyz;vLand=transformed;vLeaf=vec2((form+uv.x)*.25,side<1.5?.5+uv.y*.5:uv.y*.5);vTone=(.7+.5*fract(sort.x*7.))*(1.-.8*smoothstep(.1,.45,gone));`)
     .replace('#include <beginnormal_vertex>','float spin0=sort.x*6.28+side*1.5708;vec3 objectNormal=normalize(side<1.5?vec3(cos(spin0)*position.x*.55,.7+.5*position.y,sin(spin0)*position.x*.55):vec3(position.x*.4,1.,(position.y*2.-1.)*.4));')
@@ -169,20 +171,20 @@ function avenue(parent,trees){
 }
 
 export function downtown(parent){
- const root=group(parent),{lots,trees}=plan(),near=walls(),hurt=broken(),shapesDrawn=drafts.map(drawn)
+ const root=group(parent),{lots,trees}=plan(),near=walls(),hurt=broken(),pierced=carved(),shapesDrawn=drafts.map(drawn)
  // The state of every building in one small picture: how high its top now stands.
  const heights=new Float32Array(64*32*4),states={value:new T.DataTexture(heights,64,32,T.RGBAFormat,T.FloatType)};for(const o of lots)heights.set([o.y+o.h,0,0,1],o.id*4);states.value.needsUpdate=true
- const n=256,ash=new Uint8Array(n*n*4),soot=new T.DataTexture(ash,n,n,T.RGBAFormat,T.UnsignedByteType);soot.minFilter=soot.magFilter=T.LinearFilter;soot.needsUpdate=true;shared.soot.value=soot
+ const ash=new Uint8Array(marks.w*marks.h*4),soot=new T.DataTexture(ash,marks.w,marks.h,T.RGBAFormat,T.UnsignedByteType);soot.minFilter=soot.magFilter=T.LinearFilter;soot.needsUpdate=true;shared.soot.value=soot
  const sets=shapesOf.map((name,i)=>{
    const mine=lots.filter(o=>o.form===i),g=solid(shapesDrawn[i]),room=max(1,mine.length),harm={look:4,harm:4,woundA:4,woundB:4,woundC:4}
-   const set={sound:crowd(root,g,near,room,{look:4}),broken:crowd(root,g,hurt,room,harm),loose:crowd(root,g,hurt,min(30,room),harm)};for(const o of mine)set.sound.put(o.id,matrixOf(o),{look:lookOf(o)});return set
+   const set={sound:crowd(root,g,near,room,{look:4}),broken:crowd(root,g,hurt,room,harm),loose:crowd(root,g,hurt,min(30,room),harm),carved:crowd(root,g,pierced,min(24,room),harm)};for(const o of mine)set.sound.put(o.id,matrixOf(o),{look:lookOf(o)});return set
  })
  const ground=streets(root),steel=structures(root),plants=rooftops(root,states,shapesDrawn),green=avenue(root,trees),moving=traffic(root)
  // Near things first, so that what they hide is not worked out twice.
  const leaf=new T.BufferGeometry();leaf.setAttribute('position',new T.Float32BufferAttribute([-.5,0,0,.5,0,0,.5,1,0,-.5,1,0],3));leaf.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0],3));leaf.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));leaf.setIndex([0,1,2,0,2,3])
  const open=crowd(root,leaf,sliced(),64,{look:4,harm:4,woundA:4,woundB:4,woundC:4});open.mesh.renderOrder=-2.3          // the cut faces of blocks that have lost a side
- for(const s of sets)for(const k of ['sound','broken','loose'])s[k].mesh.renderOrder=-2.3;steel.renderOrder=-2.25;ground.renderOrder=-2.2
- const materials=[near,hurt,open.mesh.material,ground.material,steel.material,...plants.materials,green.mesh.material];for(const m of materials){bend(m);m.transparent=m.forceSinglePass=true}
+ for(const s of sets)for(const k of ['sound','broken','loose','carved'])s[k].mesh.renderOrder=-2.3;steel.renderOrder=-2.25;ground.renderOrder=-2.2
+ const materials=[near,hurt,pierced,open.mesh.material,ground.material,steel.material,...plants.materials,green.mesh.material];for(const m of materials){bend(m);m.transparent=m.forceSinglePass=true}
  materials.push(...moving.materials);const share=materials.map(m=>m.opacity),sheer=new Set([green.mesh.material,moving.craft.wake.material,...plants.materials.slice(1)])
  let shot=null,stale=true,taken=-9
  // `fine` is what is too small to show in a reflection.
@@ -191,12 +193,15 @@ export function downtown(parent){
    // or tablet can leave out every wall that another one hides. Leaves, wakes and shadows stay sheer.
    fade(value){root.visible=value>.002;materials.forEach((m,i)=>{m.opacity=value*share[i];m.blending=value>.998&&!sheer.has(m)?T.NoBlending:T.NormalBlending})},
    // What a building looks like now: `harm` null means sound.
-   show(o,harm){const s=sets[o.form],m=matrixOf(o),cut=harm?.woundC[3]===-1;if(cut)open.put(o.id,m,{look:lookOf(o),...harm});else open.drop(o.id);if(!harm){s.broken.drop(o.id);s.sound.put(o.id,m,{look:lookOf(o)})}else{s.sound.drop(o.id);s.broken.put(o.id,m,{look:lookOf(o),...harm})}heights[o.id*4]=o.y+(cut?0:standing(o));states.value.needsUpdate=true;stale=true},
+   show(o,harm){const s=sets[o.form],m=matrixOf(o),cut=harm?.woundC[3]===-1;if(cut)open.put(o.id,m,{look:lookOf(o),...harm});else open.drop(o.id);
+     // Those with a cut in them are drawn with depth, as long as there is room for more of that kind.
+     const slotted=harm&&[harm.woundA,harm.woundB,harm.woundC].some(w=>w[3]>50)&&(s.carved.where.has(o.id)||s.carved.mesh.count<s.carved.room),to=!harm?'sound':slotted?'carved':'broken'
+     for(const k of ['sound','broken','carved'])if(k!==to)s[k].drop(o.id);s[to].put(o.id,m,{look:lookOf(o),...harm});heights[o.id*4]=o.y+(cut?0:standing(o));states.value.needsUpdate=true;stale=true},
    stale(){stale=true},
    // The same plan stands on every world; what differs is who, if anyone, still lives in it.
    settle({life=0,bare=false}={}){flow.value=life;shared.power.value=life?1:0;green.mesh.visible=!bare;for(const o of lots)this.show(o,null)},
    // Once a frame: where the eye is in the land, and new pictures from above if something has changed.
    see(camera,land,renderer,size){
      if(!root.visible)return;const light=size<1000;shared.finery.value=light?.4:1;land.updateMatrixWorld();moving.update(shared.clock.value,camera,land,light);green.thin(light?.5:1);land.worldToLocal(shared.eyeLand.value.setFromMatrixPosition(camera.matrixWorld))
-     if(shot&&shot.size!==size){shot.tall.dispose();shot.out.dispose();shot=null;stale=true}if(!shot){shot=picture(renderer,sets.flatMap(s=>[{mesh:s.sound.mesh},{mesh:s.broken.mesh,broken:true}]),green.mesh.geometry,size);shot.size=size}const now=shared.clock.value;if(stale&&!(now-taken<.4&&now>=taken)){stale=false;taken=now;shot.take()}}}
+     if(shot&&shot.size!==size){shot.tall.dispose();shot.out.dispose();shot=null;stale=true}if(!shot){shot=picture(renderer,sets.flatMap(s=>[{mesh:s.sound.mesh},{mesh:s.broken.mesh,broken:true},{mesh:s.carved.mesh,broken:true}]),green.mesh.geometry,size);shot.size=size}const now=shared.clock.value;if(stale&&!(now-taken<.4&&now>=taken)){stale=false;taken=now;shot.take()}}}
 }

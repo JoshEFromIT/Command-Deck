@@ -3,7 +3,7 @@
 // this one plan, so what you see is what you can land on, hit or fly into.
 //
 // Town coordinates: `u` runs inland from the harbour and `v` runs south, in units of six metres.
-const {cos,sin,hypot,min,max,abs,floor,PI,round,exp,sign}=Math
+const {cos,sin,hypot,min,max,abs,floor,PI,round,exp,sign,atan2}=Math
 export const origin={x:-20,z:-440},turn=.1
 const C=cos(turn),S=sin(turn)
 export const toTown=(x,z)=>{const a=x-origin.x,b=z-origin.z;return [a*C+b*S,b*C-a*S]}
@@ -45,8 +45,21 @@ export function shape(x,z,h){
  const edge=bed+(level(u)-bed)*smooth(bounds.west-20,bounds.west+12,u),t=smooth(0,165,d)
  return edge+(h-edge)*t
 }
-// Height of the streets, or the floor of the water between them; null outside the city.
+// ---- Pad 07's port: a quay in the shape of a slice of a ring round the landing pad, from one
+// bearing to another in degrees, and a causeway that slopes down to it.
+export const deck=21                         // the landing deck, in the middle of it all
+export const port={r0:50,r1:101,from:-46,to:36,y:-1.2,way:{x0:20,x1:51.2,half:2.7}},degree=PI/180
+export const causeway=x=>-.64-.036*(x-35.6)
+// How far a place is from the port's own ground; below zero on it.
+export function offPort(x,z){
+ const r=hypot(x,z),{r0,r1,from,to,way}=port,m=(way.x0+way.x1)/2
+ return min(max(r0-r,r-r1,(abs(atan2(z,x)/degree-(from+to)/2)-(to-from)/2)*degree*r),max(abs(x-m)-(way.x1-way.x0)/2,abs(z)-way.half))
+}
+// The same for the nearest edge of anything built: the city or the port.
+export const offTown=(x,z)=>min(outline(...toTown(x,z)),offPort(x,z))
+// Height of the streets, or the floor of the water between them; null outside the city and the port.
 export function street(x,z){
+ if(z>-75&&z<62&&x>19&&x<103)return offPort(x,z)>0?null:hypot(x,z)>port.r0?port.y:causeway(x)
  if(x<-280||x>230||z<-740||z>-150)return null
  const [u,v]=toTown(x,z);if(outline(u,v)>0)return null
  return water(u,v)<0?bed:level(u)
@@ -72,7 +85,7 @@ function kindOf(i,j,u,v){
  const h=lift(u,v);return h>38?'core':h>15?'mid':v>195||v<-190?'villa':'homes'
 }
 // Shapes, in the order the renderer builds them.
-export const shapesOf=['stepped','glass','drum','twin','terraces','sail','hexagon','needle','spire','plain','court','corner','gable','shed','tank','stack','cooling','podium','arcology','arena','hall','block']
+export const shapesOf=['stepped','glass','drum','twin','terraces','sail','hexagon','needle','spire','plain','court','corner','gable','shed','tank','stack','cooling','podium','arcology','arena','hall','block','control']
 const F=Object.fromEntries(shapesOf.map((k,i)=>[k,i]))
 let made=null
 export const plan=()=>made??=build()
@@ -161,9 +174,28 @@ function build(){
  for(const [at,w] of cross)if(w>=3.8)for(let u=bounds.west+16;u<bounds.east-8;u+=3.7)for(const s of [-1,1])if(clear(long,u)&&water(u,at+s*(w/2+.7))>1.5)tree(u,at+s*(w/2+.55),.7)
  // A belt of trees where the city meets the country.
  for(let k=0;k<5200;k++){const u=near(bounds.west+50,bounds.east+12),v=near(bounds.north-12,bounds.south+12),d=outline(u,v);if(d<-1&&d>-11)tree(u,v,1.05)}
+ harbour(lots,rand)
  const souls=o=>round(o.w*o.d*o.h*({core:2.1,mid:1.9,landmark:1.4,homes:2.2,old:1.7,villa:.5}[o.kind]||.12))
  let people=0;for(const o of lots)people+=o.people=souls(o)
  return {lots,trees,blocks,people,index:hash(lots)}
+}
+// What stands on the quay: a terminal along the water, the towers of a small town, hangars,
+// fuel tanks, stores and the control tower. Places are given as a distance and a bearing from the
+// pad. It comes after the city, so that the city stays the one it was.
+const towers=[['glass',78,-9,8.4,27,0],['needle',86,4,7,33,2],['sail',79,9,7.6,22,0],['stepped',88,-19,9,17,1],['drum',77,-24,7.4,13,2],['terraces',90,15,10,12,1,8],['hexagon',92,-6,7,21,0],['twin',78,20,9,15,2],['stepped',95,24,8,9,1],['terraces',96,-30,10,8,1],['drum',74.5,2,5.4,8,0],['glass',95,-13,6.4,14,2],['stepped',86,29,7,7,1,9]]
+function harbour(lots,rand){
+ const own=[],put=(form,r,deg,w,h,d,style,{kind='works',skew=0,clear=0}={})=>{
+   const x=r*cos(deg*degree),z=r*sin(deg*degree),[u,v]=toTown(x,z),o={id:lots.length,form:F[form],u,v,x,z,w,d,h,y:port.y,turn:(deg+skew)*degree-turn,style,seed:rand(),kind,name:form}
+   if(clear&&(own.some(q=>hypot(q.x-x,q.z-z)<(max(q.w,q.d)+max(w,d))*.56+clear)||r-w/2<71.8))return
+   own.push(o);lots.push(o)
+ }
+ // The terminal follows the quay in eight parts; the middle of it has a second hall on top.
+ for(let i=0;i<8;i++)put('podium',59.2,-22.5+i*5,7.6,i>1&&i<6?4.4:2.9,5.24,0)
+ put('control',53.6,22.4,4.6,20,4.6,5)
+ for(const [form,r,deg,w,h,style,d=w] of towers)put(form,r,deg,w,h,d,style,{kind:'mid',skew:rand()*24-12})
+ put('shed',60,-33.5,10.4,4.2,14,4);put('shed',74.5,-36,10.4,4.2,14,4)
+ for(let i=0;i<6;i++)put('tank',56+i%3*4.4,28.4+floor(i/3)*4.2,3.3,3.2,3.3,5,{kind:'fuel'})
+ for(let i=0;i<600&&own.length<56;i++){const w=2.6+rand()*3.4;put(['plain','block','corner'][floor(rand()*3)],74+rand()*24.5,-42.5+rand()*75,w,1.4+rand()*2.8,2.6+rand()*3.4,[1,3,1,5][floor(rand()*4)],{skew:rand()<.5?0:90,clear:.5})}
 }
 // ---- Finding what is near a place: the lots by the squares of ground they touch.
 export const square=24
@@ -205,12 +237,13 @@ export function roof(x,z,but=null){
 }
 // Whether a ship this wide can come down here: on clear ground, or on water with room for her.
 export function open(x,z,r){
- const [u,v]=toTown(x,z),d=outline(u,v);if(d>r)return true
+ const [u,v]=toTown(x,z),d=outline(u,v),q=offPort(x,z);if(d>r)return q>r||q<-r&&plan().index.near(x,z,r).every(o=>standing(o)<1)
  const w=water(u,v);if(d>-r||abs(w)<r)return false
  return w<0||plan().index.near(x,z,r).every(o=>standing(o)<1)
 }
 // First thing a line meets: `t` along it, the lot, and which face. Boxes stand in for buildings.
-export function trace(from,dir,far){
+// Lots whose number is in `skip` are looked through.
+export function trace(from,dir,far,skip=null){
  const {index}=plan();let best=null
  const visit=o=>{
    const [a,y,b]=within(o,...from),t=turn+o.turn,c=cos(t),s=sin(t),p=[a,y,b],d=[dir[0]*c+dir[2]*s,dir[1],dir[2]*c-dir[0]*s],lo=[-o.w/2,0,-o.d/2],hi=[o.w/2,standing(o),o.d/2]
@@ -231,7 +264,7 @@ export function trace(from,dir,far){
  // Walk the squares under the line, nearest first, and stop at the first that holds a hit.
  const flat=hypot(dir[0],dir[2]),step=square*.5/max(flat,.05),seen=new Set()
  for(let t=0;t<=far+step;t+=step){
-   for(const o of index.at(from[0]+dir[0]*t,from[2]+dir[2]*t))if(!seen.has(o.id)){seen.add(o.id);visit(o)}
+   for(const o of index.at(from[0]+dir[0]*t,from[2]+dir[2]*t))if(!seen.has(o.id)){seen.add(o.id);if(!skip?.has(o.id))visit(o)}
    if(best&&best.t<t-step)break
    if(flat<.05)break
  }

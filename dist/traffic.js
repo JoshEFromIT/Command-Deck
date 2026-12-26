@@ -42,7 +42,7 @@ const steer=`
  }
  vec2 t=way.x<.5?vec2(way.w,along):vec2(along,way.w),d=way.x<.5?vec2(0.,way.z):vec2(way.z,0.);float ct=${cos(turn).toFixed(6)},st=${sin(turn).toFixed(6)};
  vec3 here=vec3(${origin.x.toFixed(1)}+t.x*ct-t.y*st,levelAt(t.x)+.02,${origin.z.toFixed(1)}+t.x*st+t.y*ct);vec2 face=vec2(d.x*ct-d.y*st,d.x*st+d.y*ct);
- vec2 m=(t-vec2(-300.,-330.))/vec2(560.,630.);grow*=step(slot.z,flow)*(1.-step(.3,texture2D(soot,m).r));
+ vec2 m=(t-vec2(-300.,-330.))/vec2(560.,630.);grow*=step(slot.z,flow)*(1.-step(.3,max(texture2D(soot,m).r,texture2D(soot,m).b)));
  vec3 objectNormal=vec3(-normal.x*face.y-normal.z*face.x,normal.y,normal.x*face.x-normal.z*face.y);
 `
 // A car seen from above and the side: a body, a cabin with raked glass, and wheels.

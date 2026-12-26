@@ -8,7 +8,7 @@ import {stars,linked} from './stars.js'
 import {ashore} from './floors.js'
 import {lastDeck,number} from './ship.js'
 import {current} from './landing.js'
-import {outline,toTown} from './capital.js'
+import {offTown} from './capital.js'
 import {summary} from './tally.js'
 
 // What the ship is doing, which decides what can be ordered.
@@ -146,7 +146,7 @@ export function read(id,s,p){
 export const slots=(s,p,page)=>pages[page].slots(s,p).map(id=>id?read(id,s,p):null)
 
 // Nothing can be set down among buildings, so over the city the weapons take that place.
-const overTown=p=>p.air.agl>16&&outline(...toTown(p.air.x,p.air.z))<70
+const overTown=p=>p.air.agl>16&&offTown(p.air.x,p.air.z)<70
 // The action bar: the few orders that make sense at this moment, most useful first.
 export function bar(s,p){
  const now=situation(s,p),flying=p.auto&&['land','orbit'].includes(p.auto.name)
