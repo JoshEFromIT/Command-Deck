@@ -5,12 +5,12 @@
 // There is one aim point. A tap sets it, the mouse carries it, a lock keeps it on a building,
 // and with none of these it is the ground ahead of the bow. Everything is fired at that point,
 // and hits whatever stands in the way first.
-import {plan,trace,without,within,standing,outline,toTown} from './capital.js'
+import {plan,trace,without,within,standing,roof,outline,toTown} from './capital.js'
 import {ground} from './world.js'
 import {sea} from './aero.js'
 import {hardpoints} from './hullform.js'
 import {hurt,blast,crater,souls} from './ruin.js'
-const {min,max,hypot,sin,cos,abs,sign,sqrt,cbrt,exp}=Math
+const {min,max,hypot,sin,cos,abs,sign,sqrt,cbrt,exp,round}=Math
 
 // `power` is in the units ruin.js measures buildings in, `reach` how far the blast carries,
 // `size` about the radius of the fire, `pit` the crater it leaves in open ground.
@@ -21,7 +21,7 @@ export const arms={
 }
 const words={stepped:'Stepped tower',glass:'Glass tower',drum:'Round tower',twin:'Twin towers',terraces:'Terrace tower',sail:'Sail tower',hexagon:'Hexagon tower',needle:'Needle',spire:'The Spire',plain:'City block',court:'Courtyard block',corner:'Corner block',gable:'Old houses',shed:'Works hall',tank:'Fuel tank',stack:'Works chimney',cooling:'Cooling tower',podium:'Podium tower',arcology:'Arcology',arena:'Arena',hall:'Market hall',block:'City block'}
 export const nameOf=o=>o.kind==='fuel'?'Fuel tank':words[o.name]||'Building'
-export const gunnery=()=>({armed:false,free:false,point:null,ray:null,lock:null,aim:null,on:null,range:0,trigger:false,beam:0,hit:null,rounds:[],wait:0,debt:0,scorch:null,side:0,stock:0,counted:0,told:0})
+export const gunnery=()=>({armed:false,free:false,point:null,ray:null,lock:null,aim:null,on:null,range:0,trigger:false,beam:0,hit:null,rounds:[],part:.46,look:0,clear:true,wait:0,debt:0,scorch:null,side:0,stock:0,counted:0,told:0})
 
 const unit=v=>{const l=hypot(...v)||1;return v.map(k=>k/l)},from=(a,b)=>b.map((v,i)=>v-a[i])
 // A place on the ship, given in her own frame, as it stands over the land.
@@ -51,7 +51,12 @@ export function ahead(a){const [x,z]=forward(a),far=min(420,90+a.h*1.5),p=aboard
 export function sight(g,a){
  const p=aboard(a,[0,-1,-12]);if(g.lock&&standing(g.lock)<Math.max(1,g.lock.h*.12))g.lock=null
  let h=null
- if(g.lock)h={at:middle(g.lock),lot:g.lock}
+ if(g.lock){
+   // The guns shoot straight, so aim at a part of it that can be seen from here, and look again now and then.
+   const o=g.lock,at=part=>without(o,0,standing(o)*part,0),seen=part=>strike(p,unit(from(p,at(part))))?.lot===o
+   if(g.look--<=0){g.look=12;const part=[g.part,.46,.7,.9,.22].find(seen);g.clear=part!==undefined;g.part=part??.46}
+   h={at:at(g.part),lot:o}
+ }
  else if(g.ray)h=strike(...g.ray)
  else if(g.point)h={at:g.point,lot:g.on&&standing(g.on)>1?g.on:null}
  h??=strike(p,ahead(a));if(!h)return g.aim=null
@@ -66,7 +71,7 @@ export function targets(a,far=460,many=9){
  }
  return out.sort((p,q)=>q.score-p.score).slice(0,many).map(t=>t.o)
 }
-export function next(g,a){const list=targets(a);if(!list.length){g.lock=null;return null}g.point=g.ray=null;return g.lock=list[(list.indexOf(g.lock)+1)%list.length]}
+export function next(g,a){const p=aboard(a,[0,-1,-12]),open=o=>[.46,.9].some(part=>strike(p,unit(from(p,without(o,0,standing(o)*part,0))))?.lot===o),all=targets(a),list=[...all.filter(open),...all.filter(o=>!open(o))];g.look=0;g.part=.46;if(!list.length){g.lock=null;return null}g.point=g.ray=null;return g.lock=list[(list.indexOf(g.lock)+1)%list.length]}
 export function point(g,hit){g.lock=null;g.ray=null;g.point=hit?.at||null;g.on=hit?.lot||null}
 
 // ---- Permission. A place where people still are is not fired on without the captain's word.
@@ -74,17 +79,31 @@ export const people=(g,town)=>g.aim&&inTown(g.aim)&&town.fled<.85?souls(town):0
 export const held=(g,town)=>!g.free&&people(g,town)>0
 
 // ---- Firing
+// The way over whatever stands between: the line from here to there, pulled tight over the roofs
+// like a string. It gives the corners to fly round, and none when the way is clear.
+export function route(p,aim,lot){
+ const dx=aim[0]-p[0],dz=aim[2]-p[2],far=hypot(dx,dz);if(far<12)return []
+ const n=min(100,max(6,round(far/4.5))),line=[[0,p[1]]]
+ for(let i=1;i<n;i++){
+   let top=-99;for(const e of [-4,0,4]){const x=p[0]+dx*i/n-dz/far*e,z=p[2]+dz*i/n+dx/far*e;top=max(top,roof(x,z,lot)??ground(x,z))}
+   line.push([i/n*far,max(top,sea)+6])
+ }
+ line.push([far,aim[1]])
+ const hull=[];for(const c of line){while(hull.length>1){const a=hull.at(-2),b=hull.at(-1);if((b[0]-a[0])*(c[1]-a[1])<(b[1]-a[1])*(c[0]-a[0]))break;hull.pop()}hull.push(c)}
+ return hull.slice(1,-1).map(([d,y])=>[p[0]+dx*d/far,y,p[2]+dz*d/far])
+}
 export function launch(g,kind,a){
  const tube=hardpoints.tubes[g.side^=1],p=aboard(a,tube),[x,z]=forward(a),c=cos(a.yaw),s=sin(a.yaw),out=sign(tube[0]),up=kind==='missile'?5:-1
  g.wait=arms[kind].wait
  const r={kind,p,v:[x*(a.v+30)+c*(a.slip+out*9),(a.vh||0)+up,z*(a.v+30)-s*(a.slip+out*9)],aim:[...g.aim],lot:g.lock||g.on,age:0,whirl:Math.random()*6.28}
- g.rounds.push(r);return r
+ const to=unit([r.aim[0]-p[0],0,r.aim[2]-p[2]]);r.way=[to[0],to[2]];r.via=route(p,r.aim,r.lot);g.rounds.push(r);return r
 }
 // They turn toward the mark harder and harder, so that they leave straight and arrive on it.
 function guide(r,dt){
  const R=arms[r.kind];r.age+=dt
  if(r.lot&&standing(r.lot)<r.aim[1]-r.lot.y)r.aim=standing(r.lot)>1?middle(r.lot):[r.lot.x,r.lot.y+.4,r.lot.z]
- const to=unit(from(r.p,r.aim)),k=min(1,dt*R.turn*min(2.6,.35+r.age*1.7))
+ while(r.via.length){const d=from(r.p,r.via[0]);if(hypot(d[0],d[2])>6&&d[0]*r.way[0]+d[2]*r.way[1]>0)break;r.via.shift()}
+ const to=unit(from(r.p,r.via[0]||r.aim)),k=min(1,dt*R.turn*min(2.6,.35+r.age*1.7))
  if(r.kind==='missile'){const w=.34*exp(-r.age*.9),q=r.whirl+r.age*8;to[0]+=cos(q)*w*to[2];to[2]-=cos(q)*w*to[0];to[1]+=sin(q)*w}
  for(let i=0;i<3;i++)r.v[i]+=(to[i]*R.speed-r.v[i])*k
 }

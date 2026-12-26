@@ -57,5 +57,5 @@ export function gunner(p,s,{sound=()=>{},town=()=>null,store={missile:24,torpedo
 export function reading(g,town){
  if(!g.armed||!g.aim)return null
  const o=g.on,b=o&&town?.of.get(o.id),beyond=g.range>arms.beam.far
- return {name:o?nameOf(o):g.hit?.water||town&&!inTown(g.aim)?'':'Street',note:round(g.range*6).toLocaleString('en-US')+' m'+(beyond?' · Out of range':g.lock?' · Locked':''),left:o?b?max(0,min(1,b.gone||b.fall?0:b.hp/b.full)):1:null}
+ return {name:o?nameOf(o):g.hit?.water||town&&!inTown(g.aim)?'':'Street',note:round(g.range*6).toLocaleString('en-US')+' m'+(beyond?' · Out of range':g.lock?g.clear?' · Locked':' · Locked, beams blocked':''),left:o?b?max(0,min(1,b.gone||b.fall?0:b.hp/b.full)):1:null}
 }

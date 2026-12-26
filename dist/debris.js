@@ -52,19 +52,28 @@ export function rings(parent,room=20){
 
 // ---- Bowls. The ground is left out inside them (see `scars`), and this is what lies there instead.
 export function bowls(parent,room){
- const p=[],index=[],rows=[[0,-.43],[.16,-.415],[.32,-.36],[.48,-.27],[.64,-.16],[.79,-.045],[.92,.052],[1.02,.085],[1.14,.072],[1.34,.034],[1.62,.004],[2,-.03],[2.4,-.085]],n=36,rand=rng(4021),wobble=Array.from({length:3},()=>[rand()*tau,floor(rand()*4)+3])
+ const p=[],index=[],rows=[[0,-.43],[.16,-.415],[.32,-.36],[.48,-.27],[.64,-.16],[.79,-.045],[.92,.052],[1.02,.085],[1.14,.072],[1.34,.036],[1.6,.018],[1.85,.012],[2.1,.009],[2.35,.006]],n=36,rand=rng(4021),wobble=Array.from({length:3},()=>[rand()*tau,floor(rand()*4)+3])
  for(const [r,y] of rows)for(let i=0;i<n;i++){const a=i/n*tau,w=1+.05*wobble.reduce((s,[f,k])=>s+sin(a*k+f),0)*min(1,r*1.4);p.push(cos(a)*r*w,y+(r>.3&&r<1.7?.032*(sin(a*9+r*7)+sin(a*4-r*11))*rand():0),sin(a)*r*w)}
  for(let j=0;j<rows.length-1;j++)for(let i=0;i<n;i++){const a=j*n+i,b=j*n+(i+1)%n;index.push(a,b,a+n,b,b+n,a+n)}
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(index);g.computeVertexNormals()
- const m=bend(surface('bowl',{varyings:'varying vec3 vLand,vBit;\n',vertex:'vBit=position;vLand=(instanceMatrix*vec4(position,1.)).xyz;',
+ // They all lie in one sheet, point by point on the real ground, so that a rim follows its slope.
+ const m=p.length/3,g=new T.BufferGeometry(),place=new T.BufferAttribute(new Float32Array(room*m*3),3),normal=new T.BufferAttribute(new Float32Array(room*m*3),3),done=[]
+ g.setAttribute('position',place);g.setAttribute('normal',normal);g.setAttribute('bit',new T.BufferAttribute(Float32Array.from({length:room*m*3},(_,i)=>p[i%p.length]),3));g.setIndex(Array.from({length:room*index.length},(_,i)=>index[i%index.length]+floor(i/index.length)*m));g.setDrawRange(0,0)
+ const material=bend(surface('bowl',{varyings:'varying vec3 vLand,vBit;\n',tools:'attribute vec3 bit;\n',vertex:'vBit=bit;vLand=position;',
   // Earth in beds, with stones in it, burnt toward the middle and thrown out in rays round the rim.
   body:`day=daylight(vLand);{vec2 p=vLand.xz;float r=length(vBit.xz),n=n2(p*1.3)*.4+n2(p*4.1)*.3+n2(p*11.)*.3,fine=n2(p*27.),ray=n2(vec2(atan(vBit.z,vBit.x)*8.,r*1.3)),wall=smoothstep(1.,.75,r)*smoothstep(.1,.4,r);
    vec3 c=mix(vec3(.105,.08,.058),vec3(.25,.205,.155),n);c*=mix(1.,.72+.6*n2(vec2(vBit.y*34.+n*2.5,3.)),wall);c=mix(c,vec3(.23,.215,.19)*(.5+.7*fine),smoothstep(.7,.8,n2(p*8.3)*.65+fine*.35)*.8);
-   c=mix(c,vec3(.02,.018,.016),smoothstep(1.3,.1,r+.7*(ray-.5))*.82);diffuseColor.rgb=c;diffuseColor.a*=(1.-smoothstep(1.15,2.05,r+(ray-.5)*1.1+(n-.5)*.5))*(1.-smoothstep(1.75,2.3,r));rough=.96;lean=vec3(n-.5,0.,n2(p*4.1+9.)-.5)*.7;}`,options:{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}})),mesh=new T.InstancedMesh(g,m,room)
- m.transparent=true;mesh.count=0;mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.keep=true;mesh.renderOrder=-1.9;parent.add(mesh)
- const q=new T.Matrix4(),turn=new T.Quaternion(),spin=new T.Quaternion(),up=new T.Vector3(0,1,0),n0=new T.Vector3(),at=new T.Vector3(),size=new T.Vector3()
- // `lie` tells how the ground slopes under a place.
- return {mesh,material:m,lay(list,lie){list.forEach((c,i)=>{const e=c.r*.7,h=(a,b)=>lie(c.x+a,c.z+b);n0.set(h(-e,0)-h(e,0),2*e,h(0,-e)-h(0,e)).normalize();turn.setFromUnitVectors(up,n0).multiply(spin.setFromAxisAngle(up,c.x*7+c.z));mesh.setMatrixAt(i,q.compose(at.set(c.x,lie(c.x,c.z)+.03,c.z),turn,size.setScalar(c.r)))});mesh.count=list.length;mesh.instanceMatrix.needsUpdate=true}}
+   c=mix(c,vec3(.02,.018,.016),smoothstep(1.3,.1,r+.7*(ray-.5))*.82);diffuseColor.rgb=c;diffuseColor.a*=(1.-smoothstep(1.15,2.05,r+(ray-.5)*1.1+(n-.5)*.5))*(1.-smoothstep(1.75,2.3,r));rough=.96;lean=vec3(n-.5,0.,n2(p*4.1+9.)-.5)*.7;}`,options:{polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-8}})),mesh=new T.Mesh(g,material)
+ material.transparent=true;mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.keep=true;mesh.renderOrder=-1.9;parent.add(mesh)
+ function drape(c,at,lie){
+   const q=place.array,u=normal.array,k=at*m*3,y0=lie(c.x,c.z);u.fill(0,k,k+m*3)
+   for(let i=0;i<m*3;i+=3){const x=c.x+p[i]*c.r,z=c.z+p[i+2]*c.r;q[k+i]=x;q[k+i+1]=max(lie(x,z),y0-c.r*1.4)+p[i+1]*c.r+.03;q[k+i+2]=z}
+   for(let t=0;t<index.length;t+=3){const [a,b,d]=[index[t]*3+k,index[t+1]*3+k,index[t+2]*3+k],e=[q[b]-q[a],q[b+1]-q[a+1],q[b+2]-q[a+2]],f=[q[d]-q[a],q[d+1]-q[a+1],q[d+2]-q[a+2]],o=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]],s=o[1]<0?-1:1;for(const v of [a,b,d]){u[v]+=o[0]*s;u[v+1]+=o[1]*s;u[v+2]+=o[2]*s}}
+   for(let i=k;i<k+m*3;i+=3){const l=hypot(u[i],u[i+1],u[i+2])||1;u[i]/=l;u[i+1]/=l;u[i+2]/=l}
+ }
+ // `lie` tells the height of the ground at a place. Only a crater that is new or has grown is laid again.
+ return {mesh,material,lay(list,lie){
+   list.forEach((c,i)=>{const key=c.x+'|'+c.z+'|'+c.r;if(done[i]===key)return;done[i]=key;drape(c,i,lie);place.needsUpdate=normal.needsUpdate=true});done.length=list.length;g.setDrawRange(0,list.length*index.length)
+ }}
 }
 
 // ---- Heaps: a mound of broken floors with slabs and beams standing out of it.

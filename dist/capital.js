@@ -188,10 +188,10 @@ export function within(o,x,y,z){
 }
 export function without(o,a,y,b){const t=turn+o.turn,c=cos(t),s=sin(t);return [o.x+a*c-b*s,o.y+y,o.z+a*s+b*c]}
 export const standing=o=>o.top??o.h
-// The top of whatever stands at a place, or the street.
-export function roof(x,z){
+// The top of whatever stands at a place, or the street. One building can be left out of it.
+export function roof(x,z,but=null){
  const base=street(x,z);if(base===null)return null
- let top=base;for(const o of plan().index.at(x,z)){const [a,,b]=within(o,x,0,z);if(abs(a)<o.w/2&&abs(b)<o.d/2)top=max(top,o.y+standing(o))}
+ let top=base;for(const o of plan().index.at(x,z)){if(o===but)continue;const [a,,b]=within(o,x,0,z);if(abs(a)<o.w/2&&abs(b)<o.d/2)top=max(top,o.y+standing(o))}
  return top
 }
 // Whether a ship this wide can come down here: on clear ground, or on water with room for her.

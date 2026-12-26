@@ -531,6 +531,10 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
    const t=fresh(),g=G.gunnery(),a=over();g.armed=g.free=true;assert(G.next(g,a));G.sight(g,a);G.launch(g,kind,a);const hit=let0(g,t,a,9)
    assert.equal(hit.length,1,kind+' arrives once');assert(hit[0].lot&&t.toll.hurt>0&&!g.rounds.length)
  }
+ // From low down among the towers, a missile climbs over what is in the way and comes down on what was chosen.
+ {let sent=0,right=0;for(const [x,z,h,yaw] of [[-20,-60,40,0],[60,-40,20,.3],[-150,-60,25,-.2],[-300,-250,30,-1.4]])for(let k=0;k<4;k++)for(const kind of ['missile','torpedo']){
+   const t=fresh(),g=G.gunnery(),a=over({x,z,h,yaw});g.armed=g.free=true;let o;for(let i=0;i<=k;i++)o=G.next(g,a);G.sight(g,a);G.launch(g,kind,a);let hit;for(let i=0;i<720&&!hit;i++){G.sight(g,a);hit=G.work(g,t,a,1/60)[0];step(t,1/60)}sent++;if(hit?.lot===o)right++}
+  assert(right>sent*.9,right+' of '+sent+' hit the building they were sent to')}
  {const t=fresh(),g=G.gunnery(),a=over({x:-420,z:0,yaw:Math.PI/2});g.armed=g.free=true;G.sight(g,a);assert(ground(g.aim[0],g.aim[2])<-4.43);G.launch(g,'torpedo',a);assert(let0(g,t,a,9)[0].water,'at sea it raises a column of water')}
  {const t=fresh(),g=G.gunnery(),a=over({x:200,z:250,h:60,yaw:2.4});g.armed=g.free=g.trigger=true;let0(g,t,a,4);assert(t.scars.length>=1&&t.scars[0].r>1,'a beam held on open ground digs')}
  {const t=fresh(),g=G.gunnery();G.sight(g,over());g.aim=without(house,0,1,0);assert(G.held(g,t));t.fled=.9;assert(!G.held(g,t))}
