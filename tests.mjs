@@ -328,3 +328,23 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(const [k,list] of Object.entries(housing))for(const [d,r] of list)assert.equal(sectionOf(d,r),k)
  console.log('Damage levels, chain blasts, casualties, lifeboats and reactor passed')
 }
+
+{
+ // Disaster sequences: cue sheets are in order, use verbs the stage knows, and always give time,
+ // weight and light back at the end, however the frames fall.
+ const {sequences,verbs,Director,fitting}=await import('./dist/sequences.js')
+ for(const [k,{beats,length,harm,hidden,at}] of Object.entries(sequences)){
+   assert(beats.every(([t,verb],i)=>verbs.includes(verb)&&t>=(beats[i-1]?.[0]??0)&&t<length),k+' cue sheet');assert(harm<=100);assert(hidden||at.length===4,k+' has a place')
+   for(const dt of [1/20,1/60,.3]){
+     const d=new Director(),told=[];assert(d.start(k));let slowest=1,lightest=1,n=0;while(d.active&&n++<5000){d.update(dt,(...a)=>told.push(a));slowest=Math.min(slowest,d.pace);lightest=Math.min(lightest,d.gravity)}
+     assert.equal(told.length,beats.length,k+' plays every beat once');assert.deepEqual(told.map(a=>a[0]),beats.map(b=>b[1]))
+     assert.equal(d.pace,1);assert.equal(d.gravity,1);assert.equal(d.darkness,0);assert(!d.shut);assert(slowest>=0&&slowest<=1)
+     if(k==='weightless'&&dt<.1)assert(lightest<.01,'gravity goes entirely')
+     for(let i=0;i<100;i++)d.update(.05,()=>assert.fail('nothing after the end'));assert.equal(d.trauma,0)
+   }
+ }
+ {const d=new Director();assert(!d.start('picnic'));d.start('surge');d.update(8,()=>{});d.stop();assert(!d.active&&d.pace===1&&d.gravity===1)}
+ // Whatever happens and wherever, the answer is a sequence that exists, or nothing.
+ for(const kind of ['breach','critical','failing'])for(let i=0;i<64;i++){const name=fitting({kind,reactor:!!(i&1),passage:!!(i&2),bridge:!!(i&4),outer:!!(i&8),wrecked:!!(i&16)},(i*.37)%1);assert(name===''||sequences[name]&&!sequences[name].hidden)}
+ console.log('Disaster cue sheets, timing and recovery passed')
+}

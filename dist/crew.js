@@ -66,7 +66,7 @@ function fitted(clip,ratio){
 
 class Actor{
  constructor(level,[d,x,z,id,{clip='idle',yaw=0,round=null,sit=false}],random){
-   Object.assign(this,{d,id,path:round,rest:clip,sit,i:0,wait:0,pace:0,turn:0,nod:0,adrift:0,name:roster[id][0],home:[x,z,yaw]})
+   Object.assign(this,{d,id,path:round,duck:0,rest:clip,sit,i:0,wait:0,pace:0,turn:0,nod:0,adrift:0,name:roster[id][0],home:[x,z,yaw]})
    this.g=group(level,x,0,z);this.g.rotation.y=yaw
    this.g.scale.setScalar(.985+random()*.03)
    this.offset=random()*9
@@ -91,6 +91,7 @@ class Actor{
  }
  // Move along the round. Returns the speed reached this frame.
  walk(dt,s,prox,near){
+   if(this.duck>.35)return 0
    const at=this.g.position,[px,pz]=this.path[this.i],dx=px-at.x,dz=pz-at.z,r=Math.hypot(dx,dz)
    if(near&&prox<1.66&&!s.alert){this.wait=.23;return 0}
    if(this.wait>0){this.wait-=dt;return 0}
@@ -107,16 +108,21 @@ class Actor{
    L_Thigh.rotateZ(1.42);R_Thigh.rotateZ(1.42);L_Calf.rotateZ(-1.36);R_Calf.rotateZ(-1.36);this.body.position.y=-.4
  }
  // Turn the head toward the captain, and brace the body when the ship is hit.
- pose(dt,watch,turn,brace,t){
+ pose(dt,watch,turn,brace,t,duck=0){
    const k=-Math.expm1(-dt*5),{Neck,Head,Spine1}=this.bones
    this.turn+=((watch?clamp(turn,-1.1,1.1):0)-this.turn)*k
    // Bip bones point along X, so a yaw is a rotation about their local X axis.
    Neck.rotateX(-this.turn*.4);Head.rotateX(-this.turn*.55)
    if(brace>.01)Spine1.rotateZ(brace*(.24+.06*Math.sin(t*31)))
+   // Close to a blast: down on bent knees with the head tucked in.
+   if(duck>.01){
+     const {L_Thigh,R_Thigh,L_Calf,R_Calf}=this.bones;if(!this.sit){L_Thigh.rotateZ(duck*.85);R_Thigh.rotateZ(duck*.6);L_Calf.rotateZ(-duck*1.3);R_Calf.rotateZ(-duck*1.1);this.body.position.y=-.16*duck}
+     Spine1.rotateZ(duck*.5);Neck.rotateZ(duck*.3)
+   }
  }
  // Weightless and pulled along: arms and legs trail and grasp.
  flail(t){
-   const b=this.bones,k=Math.min(1,this.adrift*3),w=t*7+this.offset
+   const b=this.bones,k=this.air?.75:Math.min(1,this.adrift*3),w=t*(this.air?2.6:7)+this.offset
    b.L_UpperArm.rotateY(k*(.9+.5*Math.sin(w)));b.R_UpperArm.rotateY(-k*(.9+.5*Math.cos(w*1.1)))
    b.L_Thigh.rotateZ(k*(.5+.45*Math.sin(w*.8)));b.R_Thigh.rotateZ(k*(.2-.5*Math.sin(w*.9)))
    b.L_Calf.rotateZ(-k*(.6+.3*Math.cos(w)));b.R_Calf.rotateZ(-k*(.7+.3*Math.sin(w)))
@@ -142,15 +148,30 @@ class Actor{
    const o=this.down,u=clamp(o.t/.75,0,1),v=clamp((o.t-o.rise)/2.4,0,1),k=u*u*(3-2*u)*(1-v*v*(3-2*v)),b=this.bones;o.t+=dt
    this.g.rotation.set(k*o.face*PI/2,this.g.rotation.y,k*o.roll*.4,'YXZ');this.g.position.y=.15*k
    b.L_UpperArm.rotateY(k*(.7+o.roll));b.R_UpperArm.rotateY(-k*(.5-o.roll));b.L_Thigh.rotateZ(k*(.35+o.roll*.5));b.L_Calf.rotateZ(-k*(.5+o.roll*.6));b.R_Calf.rotateZ(-k*.15);b.Neck.rotateX(k*o.roll)
-   if(v===1){this.down=null;this.g.rotation.set(0,this.g.rotation.y,0);this.g.position.y=0}
+   if(v===1){this.down=null;this.g.rotation.set(0,this.g.rotation.y,0);this.g.position.y=0;if(this.sit)this.g.position.set(this.home[0],0,this.home[1])}
+ }
+ // Caught by a blast: thrown backward off their feet, away from it, to land where they land.
+ toss(from,k,dead){
+   const at=this.g.position,dx=at.x-from.x,dz=at.z-from.z,far=Math.hypot(dx,dz)||1,push=clamp(7.5-far*.7,2.6,6.4)
+   this.air={v:V(dx/far*push,3+k*1.6,dz/far*push),pitch:0,spin:-(2.2+k*1.4),dead,k};this.g.rotation.y=Math.atan2(-dx,-dz);this.adrift=0;this.down=this.posed=null;this.pace=0
+ }
+ // In the air, with weight or without it. Coming down, they stay down for a while.
+ fly(dt,g,free,t){
+   const o=this.air,at=this.g.position,v=o.v
+   if(g<.5){v.multiplyScalar(Math.exp(-dt*.35));v.y+=dt*(at.y<.5?.34:at.y>1.5?-.3:.04*Math.sin(t+this.offset));o.spin*=Math.exp(-dt*.2)}else v.y-=9.8*g*dt
+   const x=at.x+v.x*dt,z=at.z+v.z*dt;if(free(x,at.z,this.d))at.x=x;else v.x*=-.3;if(free(at.x,z,this.d))at.z=z;else v.z*=-.3
+   at.y=Math.min(2.1,at.y+v.y*dt);o.pitch=clamp(o.pitch+o.spin*dt,-1.5,1.5)
+   if(at.y<=0&&v.y<0&&g>.5){at.y=0;this.air=null;this.drop(o.dead,o.k);const face=o.pitch<0?-1:1;Object.assign(this.down,{t:.75*clamp(Math.abs(o.pitch)/1.57,.25,1),face})}
+   this.g.rotation.set(o.pitch,this.g.rotation.y,g<.5?.25*Math.sin(t*.5+this.offset):0,'YXZ')
  }
  update(dt,s,p,deck){
    if(this.adrift&&!this.lost)this.swept(dt)
    const at=this.g.position,dx=p.x-at.x,dz=p.z-at.z,prox=Math.hypot(dx,dz)
    if(this.lost){this.g.visible=false;return}
-   this.g.visible=prox>.42||this.adrift>0
+   this.duck+=(clamp((p.trembling||0)*1.4-.15,0,1)-this.duck)*-Math.expm1(-dt*(p.trembling>.3?9:2.2))
+   this.g.visible=prox>.62||this.adrift>0
    let speed=0,near=false,turn=0
-   if(!this.adrift&&!this.down){
+   if(!this.adrift&&!this.down&&!this.air){
      near=prox<3.5&&p.walk&&room(p.x,p.z,deck)===room(at.x,at.z,deck)
      const face=Math.atan2(dx,dz)-this.g.rotation.y
      turn=Math.atan2(Math.sin(face),Math.cos(face))
@@ -158,15 +179,15 @@ class Actor{
    }
    if(!this.mixer)return
    const talking=p.menu==='officer'&&p.officer===this.id&&prox<4.5
-   const name=this.adrift||this.down?'idle':speed>.05?walkClip(speed):talking?'talk':this.path?(near?'listen':'look'):s.alert&&this.rest==='idle'?'look':this.rest
+   const name=this.adrift||this.down||this.air?'idle':speed>.05?walkClip(speed):talking?'talk':this.path?(near?'listen':'look'):s.alert&&this.rest==='idle'?'look':this.rest
    this.play(name)
    if(strideSpeed[name])this.now.timeScale=speed/strideSpeed[name]
    this.mixer.update(this.down?0:dt)
-   if(this.down)this.body.position.y=0
+   if(this.down||this.air)this.body.position.y=0
    else if(this.sit&&!this.adrift)this.settle()
-   if(this.adrift)this.flail(s.t)
+   if(this.adrift||this.air)this.flail(s.t)
    else if(this.down){if(this.posed)for(const [b,q] of this.posed)b.quaternion.copy(q);else this.posed=Object.values(this.bones).map(b=>[b,b.quaternion.clone()]);this.lie(dt);if(!this.down)this.posed=null}
-   else this.pose(dt,near&&Math.abs(turn)<2.3,turn,s.hit*s.energy,s.t)
+   else this.pose(dt,near&&Math.abs(turn)<2.3,turn,s.hit*s.energy,s.t,this.duck)
  }
 }
 
@@ -192,7 +213,7 @@ export function populate(levels){
  // A blast in some rooms: `n` people go down, `killed` of them for good. Where nobody happened
  // to be posted, people who were working there are found on the deck.
  fall(rooms,n,killed,free){
-   const inRoom=(a,d,r)=>a.d===d&&room(a.g.position.x,a.g.position.z,a.d)===r,list=all.filter(a=>!a.lost&&!a.adrift&&!a.down&&rooms.some(([d,r])=>inRoom(a,d,r))).sort(()=>random()-.5)
+   const inRoom=(a,d,r)=>a.d===d&&room(a.g.position.x,a.g.position.z,a.d)===r,list=all.filter(a=>!a.lost&&!a.adrift&&!a.down&&!a.air&&rooms.some(([d,r])=>inRoom(a,d,r))).sort(()=>random()-.5)
    for(let i=0;i<Math.min(n,7);i++){
      let a=list[i];const k=random()
      if(!a){
@@ -205,18 +226,47 @@ export function populate(levels){
      a.drop(i<killed,k)
    }
  },
+ // A blast at `from` throws the `n` people nearest to it. Where nobody was posted close by,
+ // whoever had come to help is.
+ hurl(d,r,from,n,free){
+   const near=all.filter(a=>a.d===d&&!a.lost&&!a.adrift&&!a.down&&!a.air&&a.g.position.distanceTo(from)<6.5&&room(a.g.position.x,a.g.position.z,d)===r).sort((a,b)=>a.g.position.distanceTo(from)-b.g.position.distanceTo(from))
+   for(let i=0;i<n;i++){
+     let a=near[i]
+     if(!a){
+       if(all.filter(o=>o.extra).length>=14)break
+       for(let j=0;j<24&&!a;j++){const w=random()*6.28,far=1.1+random()*1.4,x=from.x+Math.sin(w)*far,z=from.z+Math.cos(w)*far
+         if(room(x,z,d)===r&&free(x,z,d)&&free(x+.4,z,d)&&free(x,z+.4,d)){a=new Actor(levels[d],[d,x,z,Math.floor(random()*8),{yaw:random()*6.28}],random);a.extra=true;all.push(a);figures.push(a.g)}}
+       if(!a)continue
+     }else if(a.sit){const y=a.g.rotation.y,x=a.g.position.x-Math.sin(y)*1.05,z=a.g.position.z-Math.cos(y)*1.05;if(free(x,z,d))a.g.position.set(x,0,z)}
+     a.toss(from,random(),random()<.3)
+   }
+ },
+ // A wall of fire at `at` along an axis, moving in direction `dir`, takes whoever it reaches.
+ engulf(d,r,axis,at,dir,free){
+   for(const a of all){const g=a.g.position,gap=(g[axis]-at)*dir
+     if(a.d===d&&!a.lost&&!a.adrift&&!a.down&&!a.air&&gap>-2.5&&gap<1.4&&room(g.x,g.z,d)===r)a.toss(V(axis==='x'?at-dir*1.5:g.x,0,axis==='z'?at-dir*1.5:g.z),random(),random()<.5)}
+ },
+ beside:(d,{x,z},far)=>all.some(a=>a.d===d&&!a.lost&&!a.adrift&&Math.hypot(a.g.position.x-x,a.g.position.z-z)<far),
+ // Without weight everyone leaves the deck; when it comes back they all arrive at once.
+ drift(d,g,dt,t,free){
+   for(const a of all){
+     if(a.air){a.fly(dt,g,free,t);continue}
+     if(g>.5||a.d!==d||a.lost||a.adrift||a.down)continue
+     a.air={v:V((random()-.5)*.5,.35+random()*.4,(random()-.5)*.5),pitch:0,spin:(random()-.5)*.5,k:random(),dead:false}
+   }
+ },
  // Back to a full crew, once the ship has been to port or everyone is on their feet.
  muster({missing,wounded}){
    if(missing)return
-   for(let i=all.length-1;i>=0;i--){const a=all[i];if(!a.lost&&!a.adrift&&!(a.down&&!wounded)&&!(a.extra&&!a.down&&!wounded))continue
+   for(let i=all.length-1;i>=0;i--){const a=all[i];if(a.air)continue;if(!a.lost&&!a.adrift&&!(a.down&&!wounded)&&!(a.extra&&!a.down&&!wounded))continue
      if(a.extra){a.g.removeFromParent();all.splice(i,1);figures.splice(i,1)}
-     else{a.lost=false;a.adrift=0;a.down=a.posed=null;a.i=0;a.g.position.set(a.home[0],0,a.home[1]);a.g.rotation.set(0,a.home[2],0)}}
+     else{a.lost=false;a.adrift=0;a.air=a.down=a.posed=null;a.i=0;a.g.position.set(a.home[0],0,a.home[1]);a.g.rotation.set(0,a.home[2],0)}}
  },
  closest(p,camera){
    if(!p.walk||p.ground||p.out||p.route||p.seat||p.lift)return null
    let best=null,score=99
    for(const a of all){
-     if(!a.g.visible||a.d!==p.deck||a.adrift||a.down)continue
+     if(!a.g.visible||a.d!==p.deck||a.adrift||a.down||a.air)continue
      const {x,z}=a.g.position,dist=Math.hypot(x-p.x,z-p.z)
      if(dist>3.85||room(x,z,p.deck)!==room(p.x,p.z,p.deck))continue
      const at=V(x,p.levelY+1.52*a.g.scale.y,z).project(camera)

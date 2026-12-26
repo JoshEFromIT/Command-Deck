@@ -1,5 +1,6 @@
 // A small on-site Foley bank is blended with procedural cues. The simulation
 // remains responsive while samples decode, even if audio is suspended.
+const disasters=['blast','crash','groan','glass','powerdown','firefront']
 export function shipAudio(p){
  let ac,bus,buffer,bed=[],nextAlarm=0,nextStep=0,nextPing=0,nextDoor=0,low=false,muted=false
  let lastDoor='',nextArc=0,nextGroan=0,nextChirp=0,heel=1,rumble=null,echo=null,reactor=null
@@ -14,7 +15,7 @@ export function shipAudio(p){
    const filter=ac.createBiquadFilter()
    filter.type='lowpass';filter.Q.value=.45
    const distant=['discharge','detonation'].includes(key)&&!p.out
-   filter.frequency.value=distant?(p.walk?1090:2480):p.out&&key==='alarm'?1580:15500
+   filter.frequency.value=distant?(p.walk?1090:2480):p.out&&key==='klaxon'?1580:15500
    src.connect(filter);filter.connect(level)
    if(ac.createStereoPanner){
      const lr=ac.createStereoPanner()
@@ -30,7 +31,7 @@ export function shipAudio(p){
    return {src,level}
  }
  function loadBank(){
-   for(let key of ['door','reactor','engine','alarm','hull','discharge','lock','slide','steps-carpet','steps-deck','steps-ground','entry','detonation','arc']){
+   for(let key of ['door','reactor','engine','klaxon','hull','discharge','lock','slide','steps-carpet','steps-deck','steps-ground','entry','detonation','arc',...disasters]){
      fetch(key==='reactor'?'./assets/engine.mp3':key==='door'?'./assets/door.mp3':'./sound/'+key+'.mp3').then(r=>{if(!r.ok)throw Error('Sample unavailable');return r.arrayBuffer()})
        .then(b=>ac.decodeAudioData(b)).then(b=>{
          if(key==='engine'||key==='reactor'){
@@ -60,7 +61,9 @@ export function shipAudio(p){
    bus=ac.createGain()
    const comp=ac.createDynamicsCompressor()
    comp.threshold.value=-16;comp.ratio.value=5
-   bus.connect(comp);comp.connect(ac.destination);bus.gain.value=p.sound?p.volume:0
+   // Everything passes through the captain's ears: a blast close by dulls them for a while.
+   ears=ac.createBiquadFilter();ears.type='lowpass';ears.frequency.value=19000;ears.Q.value=.3
+   bus.connect(comp);comp.connect(ears);ears.connect(ac.destination);bus.gain.value=p.sound?p.volume:0
    echo=ac.createGain();echo.gain.value=.085
    const tail=ac.createConvolver()
    const ir=ac.createBuffer(2,Math.floor(.95*ac.sampleRate),ac.sampleRate)
@@ -83,7 +86,7 @@ export function shipAudio(p){
    a.connect(lowpass);lowpass.connect(ga);ga.connect(bus);a.start()
    windowAir={lowpass,ga}
  }
- let windowAir
+ let windowAir,ears
  function unlock(){
    if(!p.sound)return
    try{
@@ -144,18 +147,17 @@ export function shipAudio(p){
       for(let i=0;i<4;i++)tone(420+i*154,511+i*113,.224,.055,'sine',i*.24)
       break
     case 'alarm':
-      if(sample('alarm',p.out?.42:.63,.94)){nextAlarm=now+5.4;break}
-      for(let j=0;j<2;j++){
-        tone(355,707,.7,.116,'triangle',j*.81,.32)
-        tone(357,705,.69,.074,'sine',j*.81,.27)
-        tone(705,338,.34,.077,'sine',j*.81+.31)
-      }
-      nextAlarm=now+3.9;break
+      // Three blasts, then a gap so orders can be heard.
+      if(sample('klaxon',p.out?.34:.46)){nextAlarm=now+6.6;break}
+      for(let j=0;j<3;j++){tone(96,387,.74,.12,'sawtooth',j*1.12,.08);tone(192,774,.72,.05,'square',j*1.12,.08)}
+      nextAlarm=now+6;break
     case 'oxygen':
       for(let i=0;i<3;i++)tone(900,862,.173,.107,'sine',.23*i,.022)
       noise(1200,2850,1.15,.054,.04,'bandpass')
       nextAlarm=now+3.3;break
     case 'hull':
+      // The hull is going: the same horn, lower and with less rest between.
+      if(sample('klaxon',p.out?.36:.5,.8)){nextAlarm=now+5.6;break}
       tone(230,127,.64,.18,'triangle',0,.065);tone(210,109,.77,.125,'triangle',.46,.061)
       nextAlarm=now+3.4;break
     case 'warn':
@@ -228,6 +230,7 @@ export function shipAudio(p){
    lastDoor=opened
    if(walking&&!p.out&&nextStep<t){sound('step');nextStep=t+(p.brisk?.31:.46)}
    if(nextPing<t&&p.ambience&&!p.out&&!p.walk&&!s.alert){tone(1080,740,.44,.013);nextPing=t+6.2}
+   slide(ears.frequency,19000*(320/19000)**Math.min(1,(p.deaf||0)*1.5),p.deaf>.9?.02:.2)
    const rate=s.speedNow/100,inside=!p.out&&!p.ground
    const severity=p.faultSound?.level||0
    if(severity>.04&&p.ambience&&nextArc<t){
@@ -266,5 +269,7 @@ export function shipAudio(p){
    slide(windowAir.lowpass.frequency,380+(p.airborne?900:0)+rate*1200+(emergency?1750:0),.3)
    slide(windowAir.ga.gain,p.ambience?.033+(p.airborne?.12:0)+rate*.036+(p.ground?.123:0)+(p.deck===4&&p.openBay&&inside?.07:0)+severity*.113+(p.gale||0)*.3:0,.3)
  }
- return {sound,create,unlock,update,volume,pause(on){muted=on;volume()}}
+ // A sound from a disaster: recorded, at its own strength, with a little variety.
+ function cue(name,gain=1,pan=0){if(!disasters.includes(name)){sound(name,pan);return}if(p.sound&&!muted)sample(name,.8*gain,.94+Math.random()*.12,pan)}
+ return {sound,cue,create,unlock,update,volume,pause(on){muted=on;volume()}}
 }

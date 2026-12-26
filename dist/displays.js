@@ -186,12 +186,14 @@ export function displays(){
  }
  const damage=panels.damage=section()
  const screens=Object.fromEntries(Object.entries(panels).map(([k,v])=>[k,v.material]))
- let last=-1,mode=''
+ let last=-1,mode='',failing=false
  return {screens,panels,material:damage.material,pick(uv){
    const x=uv.x*1024-8,y=(1-uv.y)*512-65
    return x>714?Object.keys(systems)[Math.floor((y-5)/56)]:Object.keys(systems).find(k=>damage.canvas.getContext('2d').isPointInPath(new Path2D(profile[k]),x,y))
  },update(s,p){
    if(p.out||p.ground)return
+   // Without power each screen fails in its own way: most go out, some come and go.
+   const dark=p.dark||0;if(dark||failing){failing=dark>0;Object.values(screens).forEach((m,i)=>{const n=Math.sin(Math.floor(s.t*4+i*.4)*12.9898+i*78.2)*43758.5453,on=n-Math.floor(n)>.3+dark*.45;m.color?.setScalar(1-dark*(on?.25:.96))})}
    const key=[p.deck,p.walk,p.z>32,p.lift?.to,s.alert,s.repair].join()
    if(s.t-last<.1&&key===mode)return
    mode=key;last=s.t

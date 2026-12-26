@@ -75,6 +75,38 @@ for(let d=0;d<decks.length;d++){
  for(const [o,m] of before)assert.equal(o.material,m,'walls restored')
  assert.equal(inside.people.all.length,crew);assert(!inside.people.all.some(a=>a.lost||a.adrift||a.down))
 }
+// Every disaster, played through in the room it belongs to: nothing drawn is out of range, the
+// captain is never walled in, and once the ship has been refitted no trace of it is left.
+{
+ const {theatre}=await import('./dist/stage.js'),{room}=await import('./dist/ship.js'),heard=[],stage=theatre(inside,{say(){},sound:n=>heard.push(n)})
+ const blockers=inside.blockers.length,crew=inside.people.all.length,sound=x=>Number.isFinite(x)&&Math.abs(x)<200
+ // Events are numbered for the life of the game, so each new ship carries on from the last.
+ let told=1e4;const launch=()=>{const v=new Ship();v.frame.sequence=v.heard=told+=1e3;return v}
+ for(const [name,{at,hidden}] of Object.entries(stage.sequences)){
+   const v=launch(),q={...p,out:false,menu:'',tilt:0,walk:true,pace:1};[q.deck,q.x,q.z,q.look]=at||[1,0,34,0];q.levelY=-6*q.deck;if(!hidden)assert(stage.suits(name,q),name+' suits its room');assert(inside.canMove(q.x,q.z,q.deck),name+' start')
+   for(let i=0;i<4;i++){v.update(.05);faults.update(v,q);stage.update(v,q,.05)}
+   assert(stage.start(name,v,q));let thrown=0,aloft=0,dark=0,walled=0,falls=0,steps=0
+   while(stage.director.active&&steps++<900){
+     const dt=.05*q.pace;v.update(dt);faults.update(v,q);stage.update(v,q,dt);inside.update(v,q,dt)
+     if(q.fall){falls++;if((q.fall.t+=dt)>3.8)q.fall=null}
+     for(const a of inside.people.all)if(a.d===q.deck&&!a.lost&&!a.adrift){const {x,y,z}=a.g.position;assert(sound(x)&&sound(y)&&sound(z)&&y>=0&&y<3,name+' crew');if(a.air)thrown++}
+     aloft=Math.max(aloft,q.loft);dark=Math.max(dark,q.dark);if(inside.sealed)walled++
+     assert(inside.canMove(q.x,q.z,q.deck)||q.deck!==at?.[0],name+' leaves room to stand')
+   }
+   assert(!stage.director.active,name+' ends');assert.equal(q.pace,1);assert(dark>.2);assert(name==='firestorm'?walled:!walled,name+' doors');if(name==='weightless'||name==='doom')assert(aloft>.98)
+   if(!hidden){assert(falls,name+' knocks you down');assert(thrown,name+' throws someone');assert(v.frame.missing+v.frame.wounded>0,name+' costs')}
+   for(let i=0;i<200&&!q.settled;i++){v.update(.05);faults.update(v,q);stage.update(v,q,.05);inside.update(v,q,.05)}
+   v.restored();for(let i=0;i<4;i++){v.update(.05);faults.update(v,q);stage.update(v,q,.05);inside.update(v,q,.05)}
+   assert.equal(inside.blockers.length,blockers,name+' clears the deck');for(let i=0;i<400&&inside.people.all.some(a=>a.air);i++){v.update(.05);faults.update(v,q);stage.update(v,q,.05)}
+   faults.update(v,q);assert.equal(inside.people.all.length,crew,name+' crew back');assert(!inside.people.all.some(a=>a.lost||a.adrift||a.down||a.air))
+ }
+ for(const n of ['blast','crash','groan','powerdown','firefront','glass'])assert(heard.includes(n),n+' is heard')
+ // A hard hit near the captain starts one without being asked; one far away does not.
+ const at=[2,0,27.6,0],go=(section,level)=>{const v=launch(),q={...p,out:false,menu:'',tilt:0,walk:true,pace:1};v.grade(level);[q.deck,q.x,q.z,q.look]=at;q.levelY=-12;for(let i=0;i<500;i++)stage.update(v,q,.05);const a=spots.spotOn(section,.5,.5);v.wreck(a.p,a.n,95);faults.update(v,q);stage.update(v,q,.05);const on=stage.director.name;v.restored();for(let i=0;i<4;i++){v.update(.05);faults.update(v,q);stage.update(v,q,.05)}return on}
+ const spots=await import('./dist/structure.js');assert.equal(go('port','Catastrophic'),'');assert(go('engineering','Catastrophic'))
+ stage.root.removeFromParent();inside.sealed=false
+ console.log('Six disasters and the last moments played through in their rooms')
+}
 for(const [k,[room,x,z,ax,az,look,d]] of Object.entries(sites)){
  const path=route({x:0,z:41.5,deck:d},inside,{point:[ax,az,look,d]})
  assert(path,'Route to '+k)

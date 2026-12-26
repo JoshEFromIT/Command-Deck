@@ -64,6 +64,7 @@ function tablet(p,screen,x,y,z,w,h,tilt,yaw=0){
 // Upright white light bar on a splayed bracket.
 function baton(p,x,y,z,lean){const g=group(p,x,y,z);g.rotation.set(-.12,0,lean);rounded(g,bone,0,.17,-.02,.1,.44,.05,.02);box(g,beam,0,.18,.012,.055,.36,.012)}
 
+const emergency=new T.Color(1.15,.07,.03)
 export function bridge(b,{end,block,screens}){
  const opening={w:14.3,h:3.02,y:2.5,r:.72,z:15.3}
  // ---- Deck, ceiling and skylight.
@@ -180,10 +181,11 @@ export function bridge(b,{end,block,screens}){
    for(const y of [1.12,3.58])box(g,beam,0,y,.075,3.9,.028,.02);rounded(g,shell,0,.5,.12,4.2,.9,.4,.06);box(g,amber,0,.92,.325,3.9,.014,.01)
  }
  return {update(s,p,dt){
-   const power=1-s.blackout*(.64+.27*Math.cos(s.t*23)),pulse=s.alert?.75+.25*Math.cos(s.t*4.8):1
+   const dark=p.dark||0,power=(1-s.blackout*(.64+.27*Math.cos(s.t*23)))*(1-.8*dark),pulse=s.alert?.75+.25*Math.cos(s.t*4.8):1
    beam.color.set(s.alert?0xffb9a4:0xeaf5ff).multiplyScalar(2.1*power);amber.color.set(s.alert?0xff3a22:0xff9a4c).multiplyScalar(1.7*power*pulse);ice.color.set(s.alert?0xff6a50:0x6cc6ff).multiplyScalar(1.5*power)
+   if(dark>0){beam.color.lerp(emergency,dark*.95);ice.color.lerp(emergency,dark*.9);amber.color.lerp(emergency,dark*.6)}
    const live=p.deck===0&&p.z<33&&!p.out
-   glassPane.visible=wire.g.visible=live&&s.blackout<.5
+   glassPane.visible=wire.g.visible=live&&s.blackout<.5&&!(p.dark>.5)
    if(live){screen.update(s,p);wire.update(s,dt)}
  }}
 }

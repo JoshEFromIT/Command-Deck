@@ -13,6 +13,14 @@ Pilot the Meridian heavy cruiser, explore six connected decks, deliver supplies 
 
 The campaign has four contracts, nine transfers, ten supply units and ten survivors. Mission acceptance and completed transfers are saved in local storage when available. A reload restores that progress in the same browser. Ship position, damage and unfinished transfers reset.
 
+## Damage and disasters
+
+Combat → Damage level sets how badly a hit can hurt: Standard, Severe or Catastrophic. Combat → Damage trial strikes your own ship once the interlocks are released, and stages six disasters around you on foot: console overload, overhead collapse, fire front, gravity failure, explosive decompression and reactor surge. Hard hits near you in battle set the same sequences off. Refit restores the ship and crew.
+
+Settings → Motion effects → Gentle reduces camera shake and turns off slow motion. It starts on Gentle when your system asks for reduced motion.
+
+To add a disaster, add a row to `dist/sequences.js`: a list of times, verbs and arguments. `dist/stage.js` holds what each verb looks and sounds like.
+
 ## Controls
 
 | Action | Keyboard or touch |

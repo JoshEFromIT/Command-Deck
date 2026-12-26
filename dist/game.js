@@ -9,6 +9,7 @@ import {probes} from './probe.js'
 import {fixtures} from './fixtures.js'
 import {volume,opening,facing} from './rooms.js'
 import {damageArt} from './faults.js'
+import {theatre} from './stage.js'
 import {trouble,following,reachable,vantage,alarm} from './trouble.js'
 import {plan,endpoint,route,approachAngle,floorMap} from './passage.js'
 import {skyState,orbitHeight,motionState,viewDynamics,flySpace,smooth5,ease,zoomed,zoomBy} from './motion.js'
@@ -37,9 +38,9 @@ const p={map:true,page:'flight',stand:null,officer:0,ambience:true,alarms:true,o
   instant:false,brisk:false,dim:false,scan:-100,coffee:-100,filter:-100,seat:null,route:null,out:true,walk:false,ground:false,deck:0,levelY:0,x:0,z:26.45,look:0,tilt:0,
   orbit:Math.atan2(home.x,home.z),elev:Math.asin(home.y),sector:'Vesper',planet:'Caldera',landed:false,trip:null,lift:null,
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
-p.motion=motionState(p);p.follow=true;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
+p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off'}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');if(m)p.calm=m==='gentle'}catch{}
 p.missions=new Missions(checkpoint)
 let savedLevel;try{savedLevel=checkpoint?.getItem('meridian.damage')}catch{}
 const audio=shipAudio(p),{sound,unlock}=audio
@@ -63,7 +64,7 @@ const space=universe(scene),planetDirection=space.world.position.clone().normali
 installGlass(station)
 const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),map=floorMap($('map'))
 const rescue=rescuePod(scene,inside)
-const scars=damageArt(inside),cinema=filmicFX(scene,ship,space)
+const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space)
 let vapor
 const fog=new T.FogExp2(0xf5d6c1,.0055)
 let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0
@@ -222,8 +223,16 @@ function trial(k){
  if(k==='trial-refit'){const kills=s.kills;s.restored();s.kills=kills;p.live=false;s.say('Refit complete · All sections sound',3);drawMenu(s,p,true);return}
  if(!p.live)return
  if(k==='trial-aim'){menu('');stopPath();flip(true);p.aim=true;s.say('Tap the hull to strike it',4);return}
+ if(k.startsWith('trial-stage-')){disaster(k.slice(12));return}
  const section=k.slice(10);if(s.frame.shed[section])return
  const {p:point,n}=spotOn(section,Math.random(),Math.random());s.wreck(point,n,strikes[p.force][1],strikes[p.force][2]);drawMenu(s,p,true)
+}
+// Plays a disaster where the captain stands if the room suits it, and otherwise where it belongs.
+function disaster(name){
+ const at=drama.sequences[name].at;menu('')
+ if(!drama.suits(name,p)){stopPath();visit(7);[p.deck,p.x,p.z,p.look]=at;p.levelY=-6*p.deck}
+ else{stand();stopPath();flip(false)}
+ p.tilt=.03;p.fall=null;drama.start(name,s,p)
 }
 // Where a tap lands on the hull, in the ship's own frame.
 function strikeHull(x,y){
@@ -267,6 +276,7 @@ function act(k){
      shadowKey=null;slow=0;fast=0;resize();drawMenu(s,p,true);return
    }
    if(k==='severity'){const all=Object.keys(severities);s.grade(all[(all.indexOf(s.level)+1)%all.length]);try{checkpoint?.setItem('meridian.damage',s.level)}catch{};drawMenu(s,p,true);return}
+   if(k==='calm'){p.calm=!p.calm;try{checkpoint?.setItem('meridian.motion',p.calm?'gentle':'full')}catch{};drawMenu(s,p,true);return}
    if(k==='follow'){p.follow=!p.follow;try{checkpoint?.setItem('meridian.follow',p.follow?'on':'off')}catch{};drawMenu(s,p,true);return}
    if(k==='livery'){p.livery=wear(next(p.livery));try{checkpoint?.setItem('meridian.livery',p.livery)}catch{};shadowKey=null;probe.off();drawMenu(s,p,true);return}
    if(k==='volume'){p.volume=p.volume>.98?.2:p.volume+.2;audio.volume();drawMenu(s,p,true);return}
@@ -595,6 +605,7 @@ function footing(x,z){
 }
 function walk(dt,x,y){
  if(p.out)return
+ if(p.fall||p.loft>.25){p.vx=p.vz=0;return}   // off your feet
  const hasInput=Math.hypot(x,y)>.05
  if(hasInput){if(p.route)stopPath();stand();p.gaze=null}
  if(p.seat)return
@@ -715,6 +726,19 @@ function pin(point){
  beacon.style.setProperty('--turn',Math.atan2(-y*innerHeight,x*innerWidth)+'rad')
  return inside
 }
+// What the captain's own body does in a disaster: shaken, thrown to the deck, or adrift.
+function stagger(dt){
+ const {trembling:q=0,loft=0,fall}=p,t=s.t,shake=q*q*(p.walk?1:.55)
+ if(shake>.001){
+   cam.position.x+=shake*.05*Math.sin(t*37);cam.position.y+=shake*.045*Math.sin(t*43+1);cam.rotation.x+=shake*.022*Math.sin(t*29+2);cam.rotation.z+=shake*.03*Math.sin(t*23);cam.fov+=shake*3
+ }
+ if(loft>.001){cam.position.y+=loft*(.78+.16*Math.sin(t*.7));cam.rotation.z+=loft*.34*Math.sin(t*.42);cam.rotation.x+=loft*.12*Math.sin(t*.53+1)}
+ if(fall){
+   // Down in a third of a second, dazed for two, then up on one knee and back to standing.
+   fall.t+=dt;const u=clamp(fall.t/.34,0,1),v=clamp((fall.t-2.3)/1.5,0,1),k=u*u*(1-smooth(v)),calm=p.calm?.35:1
+   cam.position.y+=(p.levelY+.36-cam.position.y)*k;cam.rotation.z+=fall.side*k*calm*(.82+.05*Math.sin(t*1.9));cam.rotation.x+=k*calm*.2+(u<1?.12*Math.sin(u*PI):0);if(v===1)p.fall=null
+ }
+}
 function draw(dt){
  const outside=p.out||p.ground,ext=p.out
  const phase=p.trip?p.trip.t/p.trip.duration:0
@@ -770,7 +794,7 @@ function draw(dt){
  haven.update(s,p)
  inside.root.visible=!outside
  if(!outside)station.update(s,p)
- scars.update(s,p)
+ scars.update(s,p);drama.update(s,p,dt)
  if(!outside){inside.update(s,p,Math.min(.26,dt));facilities.update(s,p)}
  if(ext){
    // A longer lens as the view backs away flattens perspective, which reads as size.
@@ -811,16 +835,18 @@ function draw(dt){
    cam.fov=(p.walk?(cam.aspect<1?84:69):(cam.aspect<1?61:49))*clamp(m.zoom,.38,1.12)+wave*12
    cam.position.set(p.x+.08*lurch,p.ground?footing(p.x,p.z)+p.air.h+.39:deckY+cameraY+.078*recoil*Math.sin(s.t*48),p.z+.13*lurch+(p.walk?0:s.kick*.115))
    cam.rotation.set(p.tilt+(p.walk?0:m.pitch*.79-.018)-(p.airborne?.062:0),p.look,jitter-s.heel.z*.42-(p.walk?0:m.bank*.57)+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
+   stagger(dt)
  }
  cam.updateProjectionMatrix();cam.updateMatrixWorld()
  p.near=facilities.select(p,cam,cam.aspect)
  p.person=inside.people.closest(p,cam)
  if(p.person&&p.near?.action!=='helm'&&(!p.near||!p.near.active||Math.abs(p.person.u-.5)<.082)&&!/^(fault-|hull)/.test(p.near?.action||''))p.near=p.person
+ if(p.fall||p.loft>.25)p.near=null
  map(s,p,inside)
  lighting(outside)
  if(!outside){
    const flicker=1-Math.min(.67,recoil*(.53+.47*Math.sin(s.t*31)))
-   ambient.intensity*=flicker;sun.intensity*=flicker
+   ambient.intensity*=flicker*(1-.78*p.dark);sun.intensity*=flicker*(1-.85*p.dark)
    // Fire, arcs and the containment field light the room they are in.
    shine.color.set(0xff4830)
    if(p.faultSound.level>.03&&p.faultSound.at){
@@ -830,7 +856,7 @@ function draw(dt){
  }
  const id=outside?null:p.lift?9:room(p.x,p.z,p.deck),dim=id===2&&p.dim
  if(dim)sun.intensity*=.25
- ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(1-p.strain*(.45+.35*(Math.sin(s.t*13)*Math.sin(s.t*2.9)>.35)))*(dim?.2:s.alert?.62:1),tint:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
+ ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:Math.max(.17*p.dark,(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(1-p.strain*(.45+.35*(Math.sin(s.t*13)*Math.sin(s.t*2.9)>.35)))*(1-.86*p.dark)*(dim?.2:s.alert?.62:1)),tint:p.dark>.6?0xff5a44:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
  if(outside&&planet){
    ambient.intensity=.7+density*.45;sun.intensity=2.5;sun.color.set(0xfff1df)
    ambient.color.set(0xcfe2f5);ambient.groundColor.set(0x77715f)
@@ -854,7 +880,7 @@ function draw(dt){
    }
  }
  planetMarker()
- $('wash').style.opacity=jumping?(.05*wave+.5*Math.exp(-Math.pow((phase-.5)/.043,2))):0
+ $('wash').style.opacity=Math.max(jumping?.05*wave+.5*Math.exp(-Math.pow((phase-.5)/.043,2)):0,Math.min(.86,drama.white**2)*(p.calm?.4:1))
  $('edge').style.opacity=Math.min(.86,s.hit+(s.alert?.21+.09*Math.sin(s.t*4):0))
  // Static orbital lighting can reuse the depth pass between camera movements.
  const change=p.sector+outside+p.deck+String(p.landed)+String(p.airborne)+String(berth)
@@ -864,7 +890,7 @@ function draw(dt){
    shadowKey=change
  }
  if(p.graphics==='Performance')probe.off()
- else if(!outside)scene.environment=probe.room(volume(id,p.levelY),[p.lift?'lift':id+'/'+p.deck,s.alert,s.blackout>.2,dim,p.livery,inside.furnished()].join(),inside.people.figures)
+ else if(!outside)scene.environment=probe.room(volume(id,p.levelY),[p.lift?'lift':id+'/'+p.deck,s.alert,s.blackout>.2||p.dark>.5,dim,p.livery,inside.furnished()].join(),[...inside.people.figures,drama.root])
  else if(planet&&air.h<460)scene.environment=probe.sky(ship.hull.position,[ship.hull])
  else probe.off()
  camera.enabled=camera.supported&&p.graphics!=='Performance'&&quality>.7
@@ -909,6 +935,7 @@ function frame(ms){
  if(p.menu&&!live.has(p.menu)&&!$('load').hidden){draw(0);$('load').hidden=true}
  if(p.menu&&!live.has(p.menu)){requestAnimationFrame(frame);return}
  if(p.menu)dt*=.25
+ dt*=p.pace??1                         // a blow close by stretches time for a moment
  const running=s.running
  // Flight pitch follows a yoke when inverted: push to dive, pull to climb.
  const pitch=(ctrl.y||0)*(p.invert?-1:1)
@@ -946,7 +973,9 @@ function frame(ms){
  s.update(dt,!p.walk&&!p.trip&&!p.landed&&!p.airborne&&!p.docked&&ctrl.fire)
  followDamage()
  // Cut to a slow outside camera when the ship is lost: her end should be seen, not read about.
- if(s.perish&&!p.watching){p.watching=true;menu('');helm();flip(true);p.orbit=2.3;p.elev=.42;p.zoom=p.motion.zoom=1.6}
+ const aboard=s.perish&&s.perish<5.2&&p.walk&&!p.out&&!p.ground&&!p.lift
+ if(aboard&&p.menu)menu('')
+ if(s.perish&&!p.watching&&!aboard){p.watching=true;menu('');helm();flip(true);p.orbit=2.3;p.elev=.42;p.zoom=p.motion.zoom=1.6}
  if(p.watching){if(s.perish){p.orbit+=dt*.055;p.motion.target=0}else p.watching=false}
  if(s.running!==running&&p.menu==='systems')drawMenu(s,p,true)
  if(s.report&&!s.failed&&!s.perish&&!s.reported&&s.t>=(s.debriefAt??=s.t+3.4)&&!p.trip&&!p.menu){s.reported=true;menu('debrief')}

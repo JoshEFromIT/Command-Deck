@@ -35,7 +35,7 @@ export class Ship {
     this.level='Standard';this.message='';this.until=0;this.restored()
   }
   restored(){
-    this.frame=new Structure();this.frame.level=this.level;this.core=null;this.ejected=false;this.castoff=0;this.heel={x:0,z:0,vx:0,vz:0};this.heard=0;this.perish=0;this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
+    const told=this.frame?.sequence||0;this.frame=new Structure();this.frame.sequence=told;this.frame.level=this.level;this.core=null;this.ejected=false;this.castoff=0;this.heel={x:0,z:0,vx:0,vz:0};this.heard=told;this.perish=0;this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
     this.purged=-100;this.history=[];this.nextSample=this.t;this.heat=32;this.cooling=false;this.flushes=2;this.spares=2
     this.filters=2;this.farm=0;this.coffee=3;this.cup=false;this.caffeine=0;this.shade=false
     this.hp={air:100,drive:100,field:100,guns:100,hull:100}
