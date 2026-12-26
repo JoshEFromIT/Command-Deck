@@ -1,0 +1,354 @@
+export const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(n,b))
+export const systems={air:'Life support',drive:'Engines',guns:'Weapons',field:'Shield grid',hull:'Hull'}
+export const places=['Bridge','Habitation corridor','Captain’s quarters','Crew lounge','Medical bay','Hydroponics','Engineering','Command corridor','Engineering corridor','Lift','Surface','Boarding bridge','Haven atrium','Airlock','Stellar cartography','Shuttle hangar','Tactical operations','Science corridor','Hangar corridor','Tactical corridor']
+export const decks=['Command','Habitation','Engineering','Science','Flight bay','Tactical']
+export const entries=[[0,28.8,0,0],[0,37,0,1],[-4.4,15,Math.PI/2,1],[4.4,15,-Math.PI/2,1],[-4.4,31,Math.PI/2,1],[4.4,31,-Math.PI/2,1],[0,27.55,0,2],[0,32,Math.PI,0],[0,30.8,Math.PI,2],[0,41.5,0,0],[0,0,0,2],[8,35,-Math.PI/2,0],[28.6,35,-Math.PI/2,0],[.54,35,-Math.PI/2,0],[0,23.95,0,3],[0,24.7,0,4],[0,24.48,0,5],[0,33,0,3],[0,33,0,4],[0,33,0,5]]
+export function room(x,z,deck){
+  if(deck===0&&x>=18)return 12
+  if(deck===0&&x>2.75&&z>32.82&&z<37.18)return 11
+  if(z>=39)return 9
+  if(deck===0)return z<31?0:7
+  if(deck===2)return z<29?6:8
+  if(deck>=3)return deck+(z<29?11:14)
+  if(Math.abs(x)<2.75)return 1
+  return (z<23?2:4)+(x>0?1:0)
+}
+// Location on the ship, service panel centre and accessible approach.
+export const sites={
+  air:[5,9.28,23.32,9.28,25.13,0,1],
+  hull:[0,-3.24,30.67,-3.24,28.7,Math.PI,0],
+  drive:[6,0,12.35,0,14.02,0,2],
+  field:[16,-6.4,12.35,-6.4,14.45,0,5],
+  guns:[16,6.4,12.35,6.4,14.45,0,5]
+}
+export const limit={air:91,drive:86,guns:88,field:90,hull:84}
+export const stores={parts:8,reserve:2,cells:120,missiles:24,tubes:4,berth:2,pod:1}
+const cycle=['field','drive','air','guns','hull']
+export class Ship {
+  constructor(sound=()=>{}){
+    this.sound=sound
+    this.volleyId=0;this.duelStart=0;this.auto=false;this.boost=false;this.assist=false;this.kills=0
+    this.sequence=0;this.shots=0;this.t=0;this.speed=0;this.bearing=0;this.angle=0
+    this.message='';this.until=0;this.restored()
+  }
+  restored(){
+    this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
+    this.purged=-100;this.history=[];this.nextSample=this.t;this.heat=32;this.cooling=false;this.flushes=2;this.spares=2
+    this.filters=2;this.farm=0;this.coffee=3;this.cup=false;this.caffeine=0;this.shade=false
+    this.hp={air:100,drive:100,field:100,guns:100,hull:100}
+    this.o2=100;this.shield=100;this.repair=null;this.reserve=1;this.failed=''
+    this.hit=0;this.beam=0;this.cool=0;this.warning=0;this.explosion=0;this.flash=0;this.lastHit=''
+    this.job=null;this.shotMissile=false;this.salvo=0
+    Object.assign(this,stores)
+    this.isolated={};this.scars={};this.patch='';this.thermal=0;this.pressure=100;this.lastImpact=-20;this.energy=0;this.flare=0
+    this.stop(false)
+  }
+  stop(report=true){
+    this.drill='';this.target='';this.incoming='';this.eta=0;this.wave=0;this.n=0;this.delay=0
+    this.torpedo=null;this.enemyDrive=100;this.enemyGuns=100;this.enemyShield=0;this.enemyFlare=0;this.enemyBlock=false;this.rounds=[];this.salvo=0;this.shotMissile=false
+    this.dodged=false;this.enemyGun='Lance';this.evade=0
+    this.enemy=0;this.locked=false;this.distance=134;this.beam=0;this.explosion=0
+    if(report)this.say('Drill ended · Damage retained')
+  }
+  get running(){return this.drill!==''}
+  get duel(){return this.drill==='duel'}
+  get combat(){return this.duel||this.drill==='ambush'}
+  get derate(){return clamp((this.heat-85)*.019,0,.4)}
+  get speedNow(){return this.speed*this.hp.drive/100*(1-this.derate)*(this.thermal>=85?.56:1)}
+  get heading(){return (Math.round(this.bearing*180/Math.PI)%360+360)%360}
+  get pitch(){return Math.round(-this.angle*180/Math.PI)}
+  get breach(){return this.leak>0}
+  get leak(){return this.isolated.hull?0:Math.max(0,67-this.hp.hull)*.18}
+  get criticalFault(){return Object.keys(systems).filter(k=>this.hp[k]<limit[k]||k==='hull'&&this.leak>0).sort((a,b)=>this.hp[a]-this.hp[b])[0]}
+
+  get critical(){return Object.keys(this.hazards).length>0||this.hp.air<50&&!this.isolated.air||this.hp.hull<40||this.o2<60||this.pressure<75||this.thermal>=85}
+  get alert(){return this.running||this.critical}
+  say(s,sec=3){this.message=s;this.until=this.t+sec}
+  drillStart(type){
+    this.stop(false);this.drill=type;this.sound('alarm')
+    if(type==='duel'){
+      this.enemy=100;this.enemyShield=100;this.distance=68;this.locked=true;this.wave=1
+      this.duelStart=this.t;this.next=this.t+1.1
+      this.say('Kestrel locked · Hold Fire, then launch a torpedo',3)
+    }else if(type==='ambush'){
+      this.wave=1;this.enemy=100;this.distance=112;this.n=0;this.locked=true
+      this.say('Red alert · Hold the Fire button')
+      this.launch('field')
+    }else{
+      this.launch(type)
+      this.say('Incoming strike · '+systems[type])
+    }
+  }
+  launch(key){
+    this.incoming=key;this.warning=1;this.volleyId++
+    this.enemyGun=this.duel&&this.n%4===2?'Torpedo':this.n%2===0?'Missile':'Lance'
+    this.eta=this.duel?(this.enemyGun==='Torpedo'?3.15:this.enemyGun==='Missile'?2.62:1.5):2.85
+    this.flightTime=this.enemyGun==='Torpedo'?2.2:clamp((this.distance-21)/43,.83,1.59)
+    this.trackedSpeed=this.speedNow;this.evade=0
+    this.trackedHeading=this.bearing;this.trackedPitch=this.angle;this.fired=false
+  }
+  // Each event has a unique id and a time. The renderer can miss frames
+  // without skipping a detonation or applying damage twice.
+  impact(who,kind,zone,absorbed=false){
+    this.impacts.push({id:++this.sequence,t:this.t,who,kind,zone,absorbed})
+    if(this.impacts.length>24)this.impacts.shift()
+  }
+  strike(key,penetration){
+    this.impact('ship',this.enemyGun,key,!penetration)
+    this.records.unshift({time:this.t,zone:key,kind:!penetration?'Shields':this.enemyGun,damage:Math.round(penetration)})
+    if(this.records.length>4)this.records.pop()
+    this.lastImpact=this.t
+    this.energy=penetration?clamp(.29+penetration/79+(key==='hull'?.31:.11),.28,1):.25
+    if(!penetration)return
+    this.scars[key]=this.t
+    if(this.hp.hull<67)this.scars.hull=this.t
+    this.isolated[key]=false
+    if(penetration>12)this.isolated.hull=false
+    if(this.patch===key)this.patch=''
+    this.blackout=Math.max(this.blackout,this.enemyGun==='Torpedo'?1:.52)
+    if(key!=='hull'&&this.hp[key]<50)this.hazards[key]=key==='air'?'Air leak':key==='drive'?'Coolant leak':'Electrical fire'
+    if(this.hp.hull<67)this.hazards.hull='Breach'
+    if(this.hazards[key]||this.breach)this.sound('rupture')
+  }
+  get evadeBy(){return this.enemyGun==='Torpedo'?50:40}
+  get tubeStatus(){
+    return this.hp.guns<20?'Offline':!this.tubes?'Empty':this.reload>0?this.reload.toFixed(1)+' s':'× '+this.tubes
+  }
+  launchTorpedo(){
+    if(this.failed||this.delay>0||this.torpedo)return
+    if(this.hp.guns<20||!this.tubes||this.reload>0){this.say('Torpedoes · '+this.tubeStatus,1.2);return}
+    if(this.enemy>0&&!this.locked){this.say('Lock the target first');return}
+    const test=this.enemy<=0
+    this.torpedo={side:this.tubes%2,age:0,test,duration:test?2.4:clamp((this.distance-18)/31+.38,1.23,3.1)}
+    this.tubes--;this.reload=5.4+(100-this.hp.guns)*.036
+    this.heat=clamp(this.heat+5,25,115);this.kick=1;this.sound('torpedo')
+    this.say(test?'Test torpedo · Range 90 m':'Torpedo away · '+this.tubes+' remaining',1.3)
+  }
+  hitEnemy(amount,kind='Beam'){
+    if(this.enemy<=0)return
+    this.enemyFlare=1;this.enemyBlock=this.enemyShield>0
+    const absorbed=Math.min(this.enemyShield,amount)
+    this.enemyShield-=absorbed
+    const zone=kind==='Torpedo'?'drive':kind==='Missile'?'guns':'hull'
+    this.impact('enemy',kind,zone,amount<=absorbed)
+    this.enemy=clamp(this.enemy-amount+absorbed)
+    if(amount>absorbed&&this.duel){
+      if(zone==='drive')this.enemyDrive=clamp(this.enemyDrive-1.9*(amount-absorbed))
+      if(zone==='guns')this.enemyGuns=clamp(this.enemyGuns-2*(amount-absorbed))
+      if(zone!=='hull')this.say('Kestrel · '+systems[zone]+' damaged',1.55)
+    }
+    if(this.enemyBlock&&!this.enemyShield)this.say('Kestrel shields down · Armor exposed',1.9)
+    if(this.enemy<=0){
+      this.impact('enemy','Breakup','hull');this.torpedo=null;this.kills++;this.delay=2.7;this.explosion=1;this.sound('boom')
+      this.incoming='';this.rounds=[]
+      this.say(this.duel?'Kestrel disabled · Cease fire':this.wave===3?'Last raider destroyed':'Raider destroyed · Next contact inbound')
+    }
+  }
+  estimate(id,local=false){
+    const current=this.hp[id]
+    const max=limit[id]+(local?5:0)
+    const points=Math.max(0,Math.min(max-current,local?52:id==='hull'?24:38))
+    const rate=local?20:id==='hull'?5:9
+    const blocked=this.job?'Team busy':points<.01?'At field limit':this.parts<1?'No spares':''
+    return {id,points,max,local,rate,blocked,to:current+points}
+  }
+  assign(id,local=false){
+    const job=this.estimate(id,local)
+    if(job.blocked){this.say(job.blocked);return false}
+    this.parts--
+    this.job={...job,left:job.points}
+    this.patch=local?id:'';this.repair=id
+    this.say(systems[id]+' · Repair to '+Math.round(job.to)+'% · 1 spare used')
+    this.sound(local?'welder':'ok')
+    return true
+  }
+  localService(id){
+    if(this.hp[id]>=limit[id]+5){this.say(systems[id]+' · Within tolerance');this.sound('ok');return}
+    if(this.repair===id){this.say(systems[id]+' · Repair in progress');return}
+    if(!this.isolated[id]){
+      this.isolated[id]=true
+      this.sound('couple')
+      this.say(id==='hull'?'Hull sealed · Fit a patch':id==='air'?'Air bypass active · Replace filters':'Power isolated · Fit spare module',3)
+    }else this.assign(id,true)
+  }
+  supply(){
+    if(!this.reserve){this.say(this.berth?'Air cylinders empty · Resupply at Haven':'All oxygen reserves spent');return false}
+    const amount=Math.min(28,this.pressure-this.o2)
+    if(amount<1){this.say(this.leak?'Seal the hull before adding air':'No additional air needed');return false}
+    this.reserve--;this.o2+=amount;this.sound('wind')
+    this.say('Oxygen +'+Math.round(amount)+'% · '+this.reserve+' cylinders left');return true
+  }
+  service(){
+    if(!this.berth){this.say('Haven stores depleted for this voyage');return false}
+    if(this.job){this.say('Finish current repair first');return false}
+    if(Object.keys(this.hp).every(k=>this.hp[k]>=97)&&['parts','cells','reserve','missiles','tubes'].every(k=>this[k]>=stores[k])){
+      this.say('No service required');return false
+    }
+    this.berth--
+    for(const [k,n] of Object.entries({parts:4,cells:60,reserve:1,missiles:12,tubes:2}))this[k]=Math.min(stores[k],this[k]+n)
+    for(const k in this.hp){
+      this.hp[k]=Math.max(this.hp[k],Math.min(97,this.hp[k]+18))
+      if(this.hp[k]>=67){delete this.scars[k];delete this.isolated[k]}
+    }
+    this.say('Haven · Supply pack installed · '+this.berth+' remaining')
+    this.sound('couple');return true
+  }
+  stabilize(){
+    if(!this.failed||!this.pod)return false
+    this.pod--;this.failed='';this.repair=null;this.patch='';this.job=null
+    this.hp.hull=Math.max(47,this.hp.hull);this.hp.air=Math.max(52,this.hp.air)
+    this.pressure=Math.max(54,this.pressure);this.o2=Math.max(41,this.o2)
+    this.isolated.hull=true;delete this.hazards.hull;this.say('Emergency pod spent · Hull sealed',4);return true
+  }
+  damage(key){
+    if(this.duel){
+      if(this.evade>=1&&this.enemyGun!=='Lance'){
+        this.dodged=true;this.say(this.enemyGun+' evaded',1.45);this.sound('ok');return
+      }
+      this.dodged=false
+      const impact=(this.enemyGun==='Torpedo'?79:this.enemyGun==='Missile'?53:38)*(this.boost?.68:1)*(.68+.0032*this.enemyGuns)
+      const penetration=clamp(impact-this.shield)
+      this.blocked=penetration===0
+      this.shield=clamp(this.shield-impact)
+      this.hp.hull=clamp(this.hp.hull-penetration*(key==='hull'?1:.66))
+      if(key!=='hull')this.hp[key]=clamp(this.hp[key]-penetration*1.32)
+      this.shield=Math.min(this.shield,this.hp.field)
+      this.strike(key,penetration);this.hit=this.blocked?.48:1;this.lastHit=key;this.sound('hit')
+      this.say(this.blocked?'Impact absorbed · Shields '+Math.ceil(this.shield)+'%':systems[key]+' hit · Integrity '+Math.ceil(this.hp[key])+'%',1.55)
+      return
+    }
+    const single=!this.combat, absorption=this.boost?.66:1
+    const amount=(single?54:39)*absorption
+    let bypass=Math.max(0,amount-this.shield)
+    this.shield=clamp(this.shield-amount)
+    this.hp.hull=clamp(this.hp.hull-bypass*.65-(key==='hull'?(single?40:19):4)*absorption)
+    if(key!=='hull')this.hp[key]=clamp(this.hp[key]-(single?85:46+Math.min(28,bypass))*absorption)
+    this.shield=Math.min(this.shield,this.hp.field)
+    this.blocked=false;this.strike(key,amount);this.hit=1;this.lastHit=key;this.sound('hit')
+    this.say(systems[key]+' hit · '+Math.round(this.hp[key])+'% integrity')
+    if(single)this.stop(false)
+  }
+  fire(manual=true){
+    if(this.cool>0||this.failed||this.delay>0)return
+    if(this.hp.guns<10){if(manual)this.say('Weapons offline · Repair weapons');return}
+    this.cool=(this.boost?.61:.38)*(1+(100-this.hp.guns)*.016)
+    this.shots++;this.beam=1
+    this.shotMissile=this.missiles>0&&this.salvo++%(this.duel?5:2)===0
+    if(this.shotMissile)this.missiles--
+    this.sound('fire')
+    if(this.enemy<=0){if(manual&&!this.running)this.say('Test fire · No hostile contact',1);return}
+    // Turrets keep tracking in either camera, even while walking.
+    if(!this.locked&&Math.abs(this.offset)>.065){this.say('Off target · Use Lock',1);return}
+    if(this.duel){
+      if(this.locked&&this.shotMissile){
+        const duration=clamp((this.distance-19)/56,.53,1.14)
+        this.rounds.push({duration,age:0,side:this.missiles%2})
+        this.sound('launch')
+      }
+      this.hitEnemy(this.boost?2.5:3)
+    }else this.hitEnemy((this.boost?6:8)*(this.missiles===0&&!this.shotMissile?.7:1))
+  }
+  get offset(){
+    if(this.duel)return (.128+.00088*this.enemyDrive)*Math.sin((this.t-this.duelStart)*.39+.69)
+    return .23*Math.sin(this.t*.58)+.06
+  }
+  get enemyY(){return this.duel?4.7+1.52*Math.sin((this.t-this.duelStart)*.53):5.5+Math.sin(this.t*1.6)*2.3}
+  update(dt,trigger){
+    if(this.failed)return
+    if(dt>1/60+1e-6){
+      const ticks=Math.ceil(dt*60)
+      for(let i=0;i<ticks;i++)this.update(dt/ticks,trigger)
+      return
+    }
+    this.t+=dt
+    if(this.t>=this.nextSample){
+      this.history.push([this.speedNow,this.heat,this.shield])
+      if(this.history.length>120)this.history.shift()
+      this.nextSample+=.2
+    }
+    if(this.torpedo){
+      const r=this.torpedo;r.age+=dt
+      if(r.age>=r.duration){
+        this.torpedo=null;this.sound('detonate')
+        if(r.test)this.impact('range','Torpedo','hull')
+        else this.hitEnemy(this.enemyShield>0?29:44,'Torpedo')
+      }
+    }
+    this.enemyFlare=Math.max(0,this.enemyFlare-dt*4.4)
+    if(this.duel&&this.rounds.length){
+      for(const r of this.rounds)r.age+=dt
+      if(this.rounds[0].age>=this.rounds[0].duration){
+        this.rounds.shift();this.sound('impact');this.hitEnemy(14,'Missile')
+      }
+    }
+    for(const [key,factor] of [['cool',1],['reload',1],['blackout',1.25],['kick',3],['beam',5],['hit',1.65],['warning',1.4],['explosion',.53]])this[key]=Math.max(0,this[key]-dt*factor)
+    if(this.assist&&!this.job&&this.parts>0){
+      const key=['air','hull','drive','guns','field'].find(k=>this.hp[k]<55)
+      if(key)this.assign(key)
+    }
+    if(this.job){
+      const job=this.job,k=job.id,gain=Math.min(job.left,dt*job.rate)
+      this.hp[k]=clamp(this.hp[k]+gain);job.left-=gain
+      if(job.left<=.00001){
+        this.hp[k]=Math.round(this.hp[k]*100)/100
+        this.job=null;this.repair=null;this.patch=''
+        if(this.hp[k]>=(k==='hull'?67:50)){delete this.scars[k];delete this.isolated[k]}
+        this.say(systems[k]+' · '+Math.round(this.hp[k])+'% · '+this.parts+' spares left',3)
+        this.sound('ok')
+      }
+    }
+    for(const key in this.hazards){
+      if(this.isolated[key]||this.hp[key]>=(key==='hull'?67:50))delete this.hazards[key]
+    }
+    this.caffeine=Math.max(0,this.caffeine-dt)
+    this.farm=Math.max(0,this.farm-dt)
+    const target=30+this.speed*.66+(100-this.hp.drive)*.22+(this.boost?9:0)+(this.hazards.drive?32:0)+this.beam*16
+    const before=this.heat
+    this.heat=clamp(before+(target-before-(this.cooling?34:0))*dt*.066,25,115)
+    if(before<85&&this.heat>=85)this.say('Drive hot · Reduce thrust or boost cooling on deck 03')
+    // Cabins lose pressure separately from the oxygen feed. Air bypass holds the
+    // available oxygen while the pump is serviced. Drive management limits thrust.
+    const pressureLimit=75+.25*this.hp.hull
+    this.pressure=clamp(this.pressure+dt*(this.leak?-this.leak:this.pressure<pressureLimit?3.7:0))
+    const airRate=this.hp.air<50?(this.isolated.air?0:-(50-this.hp.air)*.097):this.o2<70+this.hp.air*.3?2.2:0
+    this.o2=clamp(this.o2+dt*(airRate-this.leak*.55+(this.farm>0?4:0)),0,Math.max(0,this.pressure))
+    this.thermal=clamp(this.thermal+dt*(this.hp.drive<50&&!this.isolated.drive&&this.speed>=60&&!this.cooling?6:-9))
+    const charge=Math.max(0,Math.min(this.hp.field-this.shield,this.cells,dt*((this.boost?8:2.3)*(this.cooling?.6:1))))
+    this.shield=clamp(this.shield+charge,0,this.hp.field);this.cells=Math.max(0,this.cells-charge)
+    if(this.cells<.00001&&this.boost){this.boost=false;this.say('Shield boost offline · No battery energy')}
+    if(this.incoming){
+      this.eta-=dt
+      if(!this.fired&&this.eta<(this.enemyGun!=='Lance'?this.flightTime:.17)){
+        this.sound(this.enemyGun==='Torpedo'?'torpedo':this.enemyGun==='Missile'?'launch':'pulse');this.fired=true
+      }
+      if(this.duel&&this.enemyGun!=='Lance'){
+        const delta=Math.hypot(this.trackedHeading-this.bearing,this.trackedPitch-this.angle)
+        this.evade=Math.max(this.evade,Math.abs(this.speedNow-this.trackedSpeed)/this.evadeBy,delta*Math.min(1,this.speedNow/40)/.47)
+      }
+      if(this.eta<=0){
+        let k=this.incoming;this.incoming='';this.damage(k);this.n++
+        this.next=this.t+(this.duel?1.36+(100-this.enemyGuns)*.009:2.4)
+      }
+    }
+    if(!this.hp.hull||!this.o2){
+      this.failed=!this.hp.hull?'Hull breached':'Air depleted';this.stop(false);this.sound('alarm');return
+    }
+    if(this.combat){
+      if(this.delay>0){
+        this.delay-=dt
+        if(this.delay<=0){
+          if(this.duel){this.stop(false);this.say('Duel won · Damage retained',4);this.sound('ok')}
+          else if(this.wave===3){this.stop(false);this.say('Drill complete · All three raiders cleared',4);this.sound('ok')}
+          else{this.wave++;this.enemy=100;this.distance=124;this.next=this.t}
+        }
+      }else{
+        if(this.duel){
+          const desired=57+(.11*this.enemyDrive)*Math.cos((this.t-this.duelStart)*.26)-this.speedNow*.064
+          this.distance+=dt*(desired-this.distance)*.62
+        }else this.distance=clamp(this.distance-dt*(2+this.speedNow*.12),51,190)
+        if(!this.incoming&&this.t>=this.next){this.launch(cycle[this.n%cycle.length]);this.sound('warn')}
+      }
+    }
+    if((trigger&&this.delay<=0)||(this.auto&&this.enemy>0)){if(this.auto)this.locked=true;this.fire(trigger)}
+  }
+}

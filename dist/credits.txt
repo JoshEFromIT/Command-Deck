@@ -1,0 +1,54 @@
+COMMAND DECK   /   MERIDIAN V6
+Third-party assets and acknowledgments
+
+PLANET AND STAR MAPS
+
+Earth Day Map and Earth Clouds by Solar System Scope
+https://www.solarsystemscope.com/textures/
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+The maps have been adapted for fictional worlds with custom shading,
+color grading and independent cloud movement.
+
+Deep Star Maps 2020 by Ernie Wright, NASA Scientific Visualization Studio
+https://svs.gsfc.nasa.gov/4851/
+Includes stellar data from ESA's Gaia mission. Converted to JPEG for the sky.
+
+CGI Moon Kit by Ernie Wright, NASA Scientific Visualization Studio
+https://svs.gsfc.nasa.gov/4720/
+Lunar imagery from NASA, GSFC and Arizona State University, adapted for the game.
+
+INTERIOR EQUIPMENT AND SURFACES
+
+Poly Haven, CC0
+https://polyhaven.com/license
+Models and surface maps were optimized for real-time rendering.
+https://polyhaven.com/a/utility_box_01
+https://polyhaven.com/a/modular_industrial_pipes_01
+https://polyhaven.com/a/potted_plant_02
+https://polyhaven.com/a/medical_box
+https://polyhaven.com/a/industrial_microscope
+https://polyhaven.com/a/industrial_storage_cart
+https://polyhaven.com/a/metal_tool_chest
+https://polyhaven.com/a/denim_fabric
+https://polyhaven.com/a/walnut_veneer
+https://polyhaven.com/a/metal_plate_02
+
+SOUND
+
+Spacecraft Engine Loop 01 by Tim_Verberne, Freesound, CC0
+https://freesound.org/people/Tim_Verberne/sounds/488959/
+SCI_FI_DOOR by alexo400, Freesound, CC0
+https://freesound.org/people/alexo400/sounds/543404/
+These excerpts have been edited for interactive playback.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+RENDERER AND TYPEFACES
+
+Three.js and GLTFLoader, MIT license
+https://threejs.org/
+See three-license.txt for the copyright and license.
+
+IBM Plex Mono, Saira Condensed and Chakra Petch, SIL Open Font License
+See assets/ibm-plex-mono-LICENSE.txt, assets/saira-condensed-LICENSE.txt
+and assets/chakra-petch-LICENSE.txt for the corresponding licenses.

@@ -1,0 +1,109 @@
+import {clamp} from './ship.js'
+export const bindings=['accept','back','lock','systems','minus','plus','aim','fire','view','pause','torpedo','jump','boost','auto','deck','drill']
+export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'land',Enter:'accept',ArrowUp:'up',ArrowDown:'down'}
+export function readPad(g,prev,dz){
+ const axes=Array.from(g?.axes||[],v=>Math.abs(v)<=dz?0:Math.sign(v)*(Math.abs(v)-dz)/(1-dz))
+ const held=Array.from(g?.buttons||[],b=>b.pressed||b.value>.35)
+ const presses=[]
+ held.forEach((v,i)=>{if(v&&!prev[i]&&bindings[i])presses.push(i)})
+ return {axes,held,presses,active:axes.some(Boolean)||held.some(Boolean)}
+}
+export const gateSetting=(pos,top,height)=>10*Math.round(clamp((1-(pos-top)/height)*10,0,10))
+export function controls(ui){
+ let down={},prior=[],mouse=null,start=null,joy=[0,0],lastStep=0,mode=false,prevAxis=0,waiting=false
+ const gate=document.getElementById('gate'),travel=document.getElementById('travel')
+ let dragged=null
+ function shift(e){
+   const b=travel.getBoundingClientRect()
+   if(b.height)ui.thrust(gateSetting(e.clientY,b.top,b.height))
+ }
+ gate.onpointerdown=e=>{
+   if(dragged!==null||ui.inMenu())return
+   ui.unlock();dragged=e.pointerId;gate.setPointerCapture(dragged);shift(e)
+   e.preventDefault()
+ }
+ gate.onpointermove=e=>{if(e.pointerId===dragged)shift(e)}
+ gate.onlostpointercapture=()=>{dragged=null}
+ gate.onkeydown=e=>{
+   const current=Number(gate.getAttribute('aria-valuenow'))
+   const options={Home:0,End:100,ArrowUp:current+10,ArrowRight:current+10,ArrowDown:current-10,ArrowLeft:current-10,PageUp:current+20,PageDown:current-20}
+   if(e.code in options){e.preventDefault();e.stopPropagation();ui.unlock();ui.thrust(clamp(options[e.code]))}
+ }
+ let stick=document.getElementById('stick'),nub=stick.firstElementChild
+ function switchTo(pad){
+   if(pad===mode)return
+   mode=pad;document.body.classList.toggle('pad',pad);ui.pad(pad)
+ }
+ function reset(){down={};joy=[0,0];mouse=start=dragged=null;lastStep=0;nub.style.transform='none'}
+ function press(action){
+   down[action]=true;ui.action(action)
+ }
+ addEventListener('keydown',e=>{
+   if(e.metaKey||e.ctrlKey||e.altKey)return
+   const act=keys[e.code]||e.code
+   if(keys[e.code]||e.code.startsWith('Arrow'))e.preventDefault()
+   if(e.repeat)return
+   switchTo(false);ui.unlock();press(act)
+ })
+ addEventListener('keyup',e=>delete down[keys[e.code]||e.code])
+ addEventListener('blur',()=>{reset();ui.pause()})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();ui.pause()}})
+ addEventListener('pointerdown',e=>{
+   switchTo(false);ui.unlock()
+   const btn=e.target.closest('button')
+   if(btn){let act=btn.dataset.act
+     if(['fire','minus','plus'].includes(act)){
+       btn.setPointerCapture(e.pointerId);press(act)
+       btn.onlostpointercapture=()=>{delete down[act]}
+     }
+   } else if(e.target.id==='world'&&!ui.inMenu()){
+     start=mouse=e;e.target.setPointerCapture(e.pointerId)
+   }
+ })
+ addEventListener('click',e=>{
+    const channel=e.target.closest('[data-zone]')?.dataset.zone
+    if(channel){ui.action('select-'+channel);return}
+    const btn=e.target.closest('button')
+    if(btn){
+      let act=btn.dataset.act
+      if(!['fire','minus','plus'].includes(act)||!e.detail)ui.action(act)
+    }else if(e.target.id==='overlay')ui.action('close')
+ })
+ addEventListener('pointermove',e=>{
+   if(mouse?.pointerId===e.pointerId){if(start&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)>8)start=null;ui.look((e.clientX-mouse.clientX)*.006,(e.clientY-mouse.clientY)*.006);mouse=e}
+ })
+ for(let type of ['pointerup','pointercancel'])addEventListener(type,e=>{if(e.pointerId===mouse?.pointerId){
+   if(start&&type==='pointerup')ui.tap(e.clientX,e.clientY)
+   mouse=start=null
+ }})
+ stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);stick.onpointermove(e)}
+ stick.onpointermove=e=>{
+   if(!stick.hasPointerCapture(e.pointerId))return
+   let b=stick.getBoundingClientRect(),h=b.width*.38
+   joy=[e.clientX-b.x-b.width*.5,e.clientY-b.y-b.height*.5].map(x=>clamp(x/h,-1,1))
+   nub.style.transform='translate('+joy.map(v=>v*h+'px').join(',')+')'
+ }
+ stick.onlostpointercapture=()=>{joy=[0,0];nub.style.transform='none'}
+ return {reset,read(dt,dz){
+   let g
+   try{g=Array.from(navigator.getGamepads()).find(v=>v?.connected)}catch{}
+   if(!g&&mode){switchTo(false);reset();ui.pause()}
+   const {axes:a,held:b,presses,active}=readPad(g,prior,dz)
+   if(active)switchTo(true)
+   for(let i of presses)ui.action(ui.inMenu()&&i>=12?(i===12||i===14?'up':'down'):bindings[i])
+   let axis=Math.abs(a[1])>.65?Math.sign(a[1]):0
+   if(axis&&!prevAxis&&ui.inMenu())ui.action(axis<0?'up':'down')
+   prevAxis=axis;prior=b
+   if(ui.inMenu()){waiting=true;return {}}
+   if(waiting){if(!b[7]&&!b[4]&&!b[5])waiting=false;else return {}}
+   const more=down.plus||b[5],less=down.minus||b[4]
+   if(more||less){
+     if(!lastStep)lastStep=.4
+     lastStep-=dt
+     if(lastStep<=0){ui.action(more?'plus':'minus');lastStep=.135}
+   }else lastStep=0
+   let key=n=>Number(!!down[n])
+   ui.look(((a[2]||0)+key('ArrowRight')-key('ArrowLeft'))*dt*1.9,((a[3]||0)+key('down')-key('up'))*dt*1.9)
+   return {x:clamp((a[0]||joy[0])+key('KeyD')-key('KeyA'),-1,1),y:clamp((a[1]||joy[1])+key('KeyS')-key('KeyW'),-1,1),fire:!!(b[7]||down.fire),aim:b[6]||down.aim}
+ }}
+}

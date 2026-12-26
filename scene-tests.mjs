@@ -1,0 +1,111 @@
+import {createRequire} from 'node:module'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {Ship,sites,decks} from './dist/ship.js'
+import {Missions} from './dist/missions.js'
+import {route} from './dist/passage.js'
+import {skyState,motionState} from './dist/motion.js'
+// CPU-side scene and animation smoke tests. Browser-only rasterization is excluded.
+const T=createRequire(import.meta.url)('./dist/three.min.js')
+globalThis.window={THREE:T}
+globalThis.self=globalThis
+globalThis.THREE=T
+globalThis.createImageBitmap=async()=>({width:512,height:512,close(){}})
+globalThis.Path2D=class{}
+const ctx=new Proxy({},{get:(o,k)=>o[k]??(()=>ctx)})
+globalThis.document={createElement:()=>({getContext:()=>ctx}),createElementNS:()=>({addEventListener(){},removeEventListener(){}})}
+const {GLTFLoader}=await import('./dist/assets/loader.js')
+const loads=[]
+GLTFLoader.prototype.loadAsync=function(path){
+ const data=readFileSync(new URL('./dist/'+path,import.meta.url))
+ const task=new Promise((resolve,reject)=>this.parse(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'',resolve,reject))
+ loads.push(task)
+ return task
+}
+const {displays}=await import('./dist/displays.js')
+const {interior}=await import('./dist/interior.js')
+const {universe,cruiser,weaponry,warpEffect}=await import('./dist/space.js')
+const {filmicFX}=await import('./dist/cinema.js')
+const {damageArt}=await import('./dist/faults.js')
+const {amenities}=await import('./dist/amenities.js')
+const {harbor}=await import('./dist/harbor.js')
+const {rescuePod}=await import('./dist/rescue.js')
+const scene=new T.Scene(),s=new Ship(),panels=displays(),inside=interior(scene,panels.screens)
+const hull=cruiser(scene),fx=weaponry(scene,hull.hull),sky=universe(scene),cinema=filmicFX(scene,hull,sky),warp=warpEffect(scene)
+const station=harbor(scene,hull.hull),faults=damageArt(inside,hull.hull),facilities=amenities(inside,panels),rescue=rescuePod(scene,inside)
+await Promise.all(loads)
+assert.equal(loads.length,7)
+let p={deck:0,x:0,z:41.5,look:0,levelY:0,docked:false,air:skyState(),sector:'Vesper',planet:'Caldera',missions:new Missions(),walk:true,scan:-99,filter:-99,coffee:-99,bay:-99,survey:-99}
+p.motion=motionState({orbit:0,elev:.2})
+for(let d=0;d<decks.length;d++){
+ p.deck=d;p.levelY=-6*d;p.z=41.5
+ assert(inside.canMove(0,p.z,d))
+ assert(!inside.canMove(0,39,d,false,true))
+ for(let i=0;i<12;i++){s.update(.05);inside.update(s,p,.05)}
+ assert(inside.canMove(0,39,d,false,true))
+ for(let z=41;z>=27.6;z-=.17){p.z=z;inside.update(s,p,.05);assert(inside.canMove(0,z,d,false,true),'passage on deck '+d+' at '+z)}
+ panels.update(s,p);facilities.update(s,p);faults.update(s,p)
+ assert(inside.levels[d].visible)
+}
+for(const [k,[room,x,z,ax,az,look,d]] of Object.entries(sites)){
+ const path=route({x:0,z:41.5,deck:d},inside,{point:[ax,az,look,d]})
+ assert(path,'Route to '+k)
+}
+for(const loc of [[0,28,0,0],[-5.8,18.97,0,1],[6,12.46,0,1],[-9.22,25.4,0,1],[9.22,25.4,0,1],[-4.8,25.4,0,2],[4.8,25.4,0,2],[0,23.4,0,2],[28.45,35,0,0]]){
+ assert(route({x:0,z:41.5,deck:loc[3],docked:true},inside,{point:loc}),'Reachable station '+loc)
+}
+p.deck=p.levelY=0;p.walk=false;p.z=26.44
+s.drillStart('duel')
+for(let i=0;i<275;i++){
+ if(i===0||i===115)s.launchTorpedo()
+ s.update(.05,i>90)
+ sky.update(s,.05);cinema.update(s,p,.05,0,0);warp.update(0,0,false)
+ panels.update(s,p);hull.update(s);fx.update(s,.05,i%2===0);station.update(s,p);faults.update(s,p);rescue(p,s)
+}
+scene.updateMatrixWorld(true)
+scene.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite),'invalid transform '+o.type))
+console.log('All six decks, service paths, Haven, seven GLBs, animated crew, combat and ship transforms passed')
+
+import {flySpace,ease} from './dist/motion.js'
+const {startApproach,advance}=await import('./dist/approach.js')
+for(const dt of [1/20,1/60,1/120]){
+ const v=new Ship(),state={sector:'Vesper',planet:'Caldera',air:skyState(),orbit:0,elev:.2,sens:1}
+ state.motion=motionState(state)
+ let value
+ const storage={getItem:()=>value,setItem:(_,str)=>{value=str}}
+ let m=new Missions(storage),transfers=0
+ const trip=id=>{
+   v.speed=state.motion.target=0
+   startApproach(state,id)
+   assert(state.trip.duration>0,id)
+   advance(state,v,state.trip.duration,()=>{})
+ }
+ for(let guard=0;!m.done&&guard<55;guard++){
+   if(!m.active)m.begin(v)
+   const id=m.order(state,v).id
+   m.act(state,v,trip,()=>assert.fail(id))
+   if(id==='guide'||id==='brake'){
+     for(let i=0;i<40/dt;i++){
+       v.speed=ease(v.speed,state.motion.target,2.24,dt)
+       flySpace(state,v,{},dt)
+       m.update(state,v,dt);v.update(dt)
+       if(m.order(state,v).id==='transfer')break
+     }
+     assert.equal(m.order(state,v).id,'transfer',m.leg.at+' approach')
+   }
+   if(id==='transfer'){
+     const before=m.cargo
+     m.act(state,v,trip,()=>assert.fail('duplicate transfer'))
+     for(let i=0;i<5/dt;i++)m.update(state,v,dt)
+     assert(!m.working);assert.notDeepEqual(before,m.cargo)
+     const saved=m.cargo
+     m=new Missions(storage)
+     assert.deepEqual(m.cargo,saved)
+     transfers++
+   }
+ }
+ assert(m.done);assert.equal(transfers,9)
+ assert.deepEqual(m.cargo,{cargo:0,aboard:0,saved:10,delivered:10})
+ m.restart();assert.equal(new Missions(storage).index,0)
+}
+console.log('Four missions, nine transfers, beacon guidance and checkpoint reloads passed at 20, 60 and 120 Hz')

@@ -1,0 +1,206 @@
+import {T,V,group,rng,paint,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,red,blue,gold,ice,white,ivory,ink,rim,amber,black,silver,bake,PI,tau} from './art.js'
+const rand=rng(9924)
+export const home=V(-.825,.403,-.51).normalize()
+export function universe(scene){
+ const sky=group(scene),loader=new T.TextureLoader()
+ const nebula=loader.load('assets/starmap.jpg');nebula.colorSpace=T.SRGBColorSpace
+ const backdrop=mesh(sky,new T.SphereGeometry(2800,56,40),lit(0xacbdda,{map:nebula,side:T.BackSide,depthWrite:false}))
+ backdrop.material.fog=false;backdrop.rotation.set(.1,1.86,-.27);backdrop.renderOrder=-5
+ for(let i=0;i<3;i++){
+   let pts=[],col=[]
+   for(let j=0;j<[8200,2500,320][i];j++){
+     let v=V().randomDirection().multiplyScalar(2500),s=(.18+rand()*.8)*[.8,.85,1][i]
+     pts.push(...v.toArray());col.push(s*(.66+rand()*.42),s*.81,s)
+   }
+   let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3))
+   const dots=new T.Points(g,new T.PointsMaterial({sizeAttenuation:false,size:[1,1.5,2][i],vertexColors:true,transparent:true,opacity:[.46,.65,.9][i],blending:T.AdditiveBlending,depthWrite:false}))
+   sky.add(dots)
+ }
+ let f=home.clone().negate(),right=f.clone().cross(V(0,1,0)).normalize(),up=right.clone().cross(f)
+ const world=group(sky)
+ world.position.copy(f.clone().addScaledVector(right,.50).addScaledVector(up,.27).normalize().multiplyScalar(1250))
+ const light=right.clone().negate().addScaledVector(up,.4).addScaledVector(f,.45).normalize()
+ const tex=loader.load('assets/globe.jpg'),clouds=loader.load('assets/clouds.jpg')
+ tex.wrapS=clouds.wrapS=T.RepeatWrapping
+ const mat=new T.ShaderMaterial({
+ transparent:true,uniforms:{fade:{value:1},globe:{value:tex},sun:{value:light},vapor:{value:clouds},time:{value:0},lunar:{value:0}},
+ vertexShader:`varying vec2 tex;varying vec3 n;varying vec3 eye;
+ void main(){tex=uv;n=mat3(modelMatrix)*normal;vec4 p=modelMatrix*vec4(position,1.);eye=cameraPosition-p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
+ fragmentShader:`varying vec2 tex;varying vec3 n;varying vec3 eye;
+ uniform sampler2D globe,vapor;uniform vec3 sun;uniform float time,lunar,fade;
+ void main(){
+ vec3 v=normalize(eye),N=normalize(n),d=texture2D(globe,tex).rgb;
+ float l=dot(N,sun),edge=1.-clamp(dot(v,N),0.,1.);
+ if(lunar>.5){
+   vec3 basalt=pow(d,vec3(1.34))*vec3(.89,.94,1.01);
+   gl_FragColor=vec4(basalt*(.055+1.2*pow(max(l,0.),.69)),fade);return;
+ }
+ float day=smoothstep(-.17,.32,l);
+ vec2 uv=tex+vec2(time*.00029,0.);
+ float vap=texture2D(vapor,uv).r;
+ float umbra=texture2D(vapor,uv+vec2(.0028,.0018)).r;
+ float sea=smoothstep(.047,.19,d.b-d.r);
+ vec3 ocean=mix(d,vec3(.012,.094,.185),sea*.66);
+ vec3 g=mix(ocean,vec3(dot(ocean,vec3(.21,.72,.07))),.25)*(.9-.31*umbra);
+ g+=sea*.42*pow(max(dot(normalize(v+sun),N),0.),54.);
+ vec3 c=mix(g,vec3(.96,.977,1.),smoothstep(.045,.97,vap));
+ c*=.009+day*(.48+.62*max(0.,l));
+ c+=vec3(.085,.29,.52)*(.22+pow(edge,3.))*smoothstep(-.43,.45,l);
+ c+=vec3(.58,.83,.96)*pow(edge,6.)*smoothstep(-.36,.34,l);
+ gl_FragColor=vec4(c,fade);}`})
+ const orb=mesh(world,new T.SphereGeometry(484,128,88),mat)
+ const atm=mesh(world,new T.SphereGeometry(510,120,72),new T.ShaderMaterial({
+   side:T.BackSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+   uniforms:{fade:{value:1},sun:{value:light}},vertexShader:`varying vec3 n;varying vec3 v;void main(){n=mat3(modelMatrix)*normal;v=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec3 n;varying vec3 v;uniform vec3 sun;uniform float fade;void main(){vec3 N=normalize(n);float e=abs(dot(N,normalize(v)));float b=smoothstep(-.58,.24,dot(N,sun));gl_FragColor=vec4(.19,.59,1.,fade*b*pow(min(1.,e/.315),5.));}`
+ }))
+ const moon=group(sky,-182,98,-970)
+ const moonBall=mesh(moon,new T.SphereGeometry(137,80,50),mat.clone());moonBall.material.uniforms.globe.value=loader.load("assets/moon.jpg");moonBall.material.uniforms.lunar.value=1;moonBall.material.uniforms.vapor.value=clouds;moonBall.material.uniforms.sun.value=V(.74,.58,.24).normalize()
+ moonBall.rotation.y=2.24
+ let source=group(sky)
+ source.position.copy(f.clone().addScaledVector(right,-.31).addScaledVector(up,.159).normalize().multiplyScalar(1700))
+ halo(source,0,0,0,420,420,0xffebda,.28);halo(source,0,0,0,230,230,0xffdcb6,1)
+ halo(source,0,0,0,83,83,0xfff9ed,1);halo(source,0,0,0,240,2,0xffdec4,.16);oval(source,white,0,0,0,9,9,9)
+ halo(sky,350,90,-900,300,300,0x99ceff,.8);halo(sky,350,90,-900,60,60,0xffedd7,1)
+ let drift=[]
+ for(let i=0;i<450;i++)drift.push(rand()*240-120,rand()*140-70,rand()*340-170)
+ const cloud=new T.BufferGeometry();cloud.setAttribute('position',new T.Float32BufferAttribute(drift,3))
+ const dust=new T.Points(cloud,new T.PointsMaterial({color:0xe7faff,size:.14,transparent:true,opacity:0,depthWrite:false}));sky.add(dust)
+ return {sky,world,moon,source,update(s,dt){
+   sky.rotation.set(s.angle,s.bearing,0,'XYZ');orb.rotation.y=.86+s.t*.002;mat.uniforms.time.value=s.t
+   const a=cloud.attributes.position;dust.material.opacity=s.speedNow*.006
+   for(let i=0;i<a.count;i++){let z=a.getZ(i)+dt*s.speedNow*.72;a.setZ(i,z>170?z-340:z)}
+   a.needsUpdate=true
+ }}
+}
+import {warhead,platePoint,effects} from './ordnance.js'
+import {kestrel,fragments} from './kestrel.js'
+import {gunPorts,tubes} from './meridian.js'
+export {cruiser} from './meridian.js'
+
+export function weaponry(scene,hull){
+ const mount=group(hull)
+ const origin=gunPorts.map(v=>v.clone()),launch=tubes.map(v=>v.clone())
+ for(const p of origin){
+   for(let i of [-1,1]){
+     cyl(mount,rim,p.x+.108*i,p.y,p.z+.45,.081,.058,1.02,12,PI/2)
+     cyl(mount,ice,p.x+.108*i,p.y,p.z-.072,.037,.037,.029,12,PI/2)
+   }
+   box(mount,ink,p.x,p.y-.07,p.z+.86,.53,.32,.65)
+   p.z-=.09
+ }
+ for(const m of launch){
+   box(mount,rim,m.x,m.y,m.z+.39,.62,.4,.73)
+   cyl(mount,ink,m.x,m.y,m.z+.02,.158,.158,.06,16,PI/2)
+   ring(mount,amber,m.x,m.y,m.z-.01,.156,.022,0,tau,24)
+   m.z-=.12
+ }
+ bake(mount)
+ const fx=group(scene)
+ const outTube=warhead(fx,false),inTube=warhead(fx,true),detonations=effects(fx)
+ const enemy=kestrel(fx),hostile=enemy.g
+ const scatter=fragments(fx),shrapnel=fragments(fx)
+ const barrage=[]
+ function ray(color){
+   let g=group(fx)
+   for(let i=0;i<3;i++)cyl(g,lit(i===0?0xffffff:color,{transparent:true,opacity:[1,.52,.12][i],depthWrite:false,blending:T.AdditiveBlending}),0,0,0,[.044,.108,.27][i],[.045,.11,.27][i],1,8)
+   g.visible=false;return g
+ }
+ function align(o,a,b){
+   const d=b.clone().sub(a);o.position.lerpVectors(a,b,.5)
+   o.scale.y=d.length();o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());o.visible=true
+ }
+ const beams=origin.map(()=>ray(0x7dcfff)),enemyRay=ray(0xff4821)
+ const flashes=origin.map(v=>halo(fx,...v.toArray(),3,3,0x25dfff))
+ for(let j=0;j<6;j++){
+   let g=group(fx),trail=ray(0xff8d31)
+   cyl(g,ivory,0,0,0,.11,.11,.86,12);cyl(g,ink,0,.57,0,.005,.13,.31,12)
+   halo(g,0,-.44,0,1.92,1.92,0xff9f2a)
+   g.visible=false;barrage.push({g,trail,t:1,source:V(),end:V(),pos:V()})
+ }
+ const blast=halo(fx,0,0,0,16,16,0xff813c)
+ const shock=halo(fx,0,0,0,9,9,0xff7333)
+ const spark=halo(fx,0,0,0,4,4,0xffac52)
+ const arcs=halo(fx,0,0,0,5,5,0x8cdcff)
+ const hostileFlash=halo(fx,0,0,0,3.4,3.4,0xff6421)
+ let prev=0,count=0,hit=V(),laser=0,volley=-1,attacker=V(),lastPoint=V()
+ const missileV=V(),previousV=V(),up=V(0,1,0)
+ function moveRound(m,from,to,t,side){
+   const fly=(pos,u)=>{
+     pos.lerpVectors(from,to,u)
+     const h=Math.sin(u*PI)
+     pos.y+=h*1.82;pos.x+=side*h*2.25
+   }
+   fly(missileV,t);fly(previousV,Math.max(0,t-.1))
+   m.g.visible=true;m.g.position.copy(missileV)
+   m.g.quaternion.setFromUnitVectors(up,missileV.sub(previousV).normalize())
+   align(m.trail,previousV,m.g.position)
+ }
+ return {fx,hostile,update(s,dt,indoors){
+   const v=hostile.position
+   if(!s.explosion){
+     if(s.combat)v.set(s.offset*s.distance,s.enemyY,-s.distance)
+     else if(s.incoming)v.set(-11,6,-88)
+     else v.set(0,3,-150)
+   }
+   hostile.rotation.set(Math.atan2(v.y,s.distance)*.73,-Math.atan2(v.x,-v.z)+.21*Math.sin(s.t*.42),.19*Math.sin(s.t*.8),'YXZ')
+   hostile.visible=s.enemy>0||!!(s.incoming&&!s.combat)
+   enemy.update(s)
+   const worldPort=p=>p.clone().applyQuaternion(hostile.quaternion).add(v)
+   const target=worldPort(V(0,.23,s.enemyBlock&&s.enemyFlare>0?9.73:4.8))
+   if(!s.locked&&Math.abs(s.offset)>.065)target.set(0,3,-s.distance)
+   laser=Math.max(0,laser-dt*5.8)
+   if(s.shots!==prev){
+     laser=1;hit.copy(target)
+     if(!s.duel&&s.shotMissile){
+       let m=barrage[2+(count++%4)];m.t=0;m.source.copy(launch[count%2]);m.end.copy(target)
+     }
+   }
+   prev=s.shots
+   beams.forEach((o,j)=>{
+     o.visible=flashes[j].visible=laser>0
+     if(o.visible){align(o,origin[j],s.locked?target:hit);o.scale.x=o.scale.z=laser*.73;flashes[j].material.opacity=laser}
+   })
+   const aim=platePoint(s.incoming||s.lastHit)
+   if(indoors)aim.z=-12.84
+   if(s.torpedo){
+     const r=s.torpedo
+     outTube(launch[r.side],r.test?V(0,4,-90):target,r.age/r.duration,r.side?1:-1)
+   }else outTube()
+   inTube()
+   detonations(s,dt,v,indoors)
+   const muzzle=worldPort(enemy.ports[s.n%2])
+   if(s.incoming)lastPoint.copy(aim)
+   enemyRay.visible=!!s.incoming&&s.enemyGun==='Lance'&&s.eta<.17
+   if(enemyRay.visible)align(enemyRay,muzzle,aim)
+   hostileFlash.visible=!!s.incoming&&(enemyRay.visible||s.enemyGun!=='Lance'&&Math.abs(s.eta-s.flightTime)<.12)
+   hostileFlash.position.copy(muzzle)
+   for(const m of barrage)m.g.visible=m.trail.visible=false
+   if(s.incoming&&s.enemyGun!=='Lance'&&s.eta<=s.flightTime){
+     if(volley!==s.volleyId){attacker.copy(muzzle);volley=s.volleyId}
+     if(s.evade>=1)aim.add(V(-13,5,-.22))
+     if(s.enemyGun==='Torpedo')inTube(attacker,aim,1-s.eta/s.flightTime,-1)
+     else moveRound(barrage[0],attacker,aim,1-s.eta/s.flightTime,-1)
+   }
+   if(s.duel){
+     for(const r of s.rounds)moveRound(barrage[1+r.side],launch[r.side],target,r.age/r.duration,r.side?1:-1)
+   }else for(let i=2;i<6;i++){
+     const m=barrage[i]
+     if(m.t>=1)continue
+     m.t+=dt/.76
+     if(m.t<1)moveRound(m,m.source,m.end,m.t,i%2?1:-1)
+   }
+   const flash=s.enemyFlare
+   spark.position.copy(target);spark.visible=flash>0;spark.material.opacity=flash
+   spark.material.color.set(s.enemyBlock?0xffce8c:0xff6a25)
+   scatter(s.explosion?v:target,s.explosion||(!s.enemyBlock?flash:0),s.explosion?1:.119)
+   shrapnel(lastPoint,s.blocked?0:s.hit,.12)
+   blast.visible=s.explosion>0;blast.position.copy(v);blast.material.opacity=s.explosion;blast.scale.setScalar(33*(1-s.explosion)+12)
+   shock.visible=!!s.hit&&!s.blocked;shock.position.copy(lastPoint);shock.material.opacity=s.hit
+   arcs.visible=!!s.hit&&s.blocked;arcs.position.copy(lastPoint);arcs.material.opacity=s.hit
+   // All muzzles and trails are outside the forward glazing in both cameras.
+   fx.position.set(0,indoors?1.01:hull.position.y,indoors?18:0)
+   if(indoors)fx.quaternion.identity();else fx.quaternion.copy(hull.quaternion)
+ }}
+}
+export {warpEffect} from './cinema.js'
