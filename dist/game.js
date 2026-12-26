@@ -5,6 +5,9 @@ import {drawConsole} from './engineering.js'
 import {filmicFX} from './cinema.js'
 import {lens} from './lens.js'
 import {reflections} from './rigs.js'
+import {probes} from './probe.js'
+import {fixtures} from './fixtures.js'
+import {volume} from './rooms.js'
 import {damageArt} from './faults.js'
 import {plan,endpoint,route,approachAngle,floorMap} from './passage.js'
 import {skyState,orbitHeight,motionState,viewDynamics,flySpace,smooth5,ease,zoomed,zoomBy} from './motion.js'
@@ -12,6 +15,7 @@ import {startApproach,advance,atmosphericFX,meetAir,leaveAir,rise,clearance} fro
 import {fly,toggle,toll,settled,sea,orbital} from './aero.js'
 import {ground} from './world.js'
 import {folding} from './hud.js'
+import {wear,next} from './livery.js'
 import {navState,closeRange,steerTo,spool,sight,kilometres} from './helm.js'
 import {dockingState,portTrip,entryTrip,harbor,smooth} from './harbor.js'
 import {amenities} from './amenities.js'
@@ -48,9 +52,9 @@ sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.027
 bounce.position.set(3,4,9)
 const shine=new T.PointLight(0xff4830,0,24)
 scene.add(shine)
-const rigs=reflections(renderer),camera=lens(renderer)
+const rigs=reflections(renderer),camera=lens(renderer),probe=probes(renderer,scene),ceiling=fixtures(scene)
 scene.environment=rigs.space
-if(document.fonts)await document.fonts.load('22px Chakra').catch(()=>{})
+if(document.fonts)await Promise.all(['22px Michroma','500 22px "Inter Tight"','600 22px "Inter Tight"'].map(f=>document.fonts.load(f))).catch(()=>{})
 const space=universe(scene),planetDirection=space.world.position.clone().normalize(),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull),warp=warpEffect(scene)
 installGlass(station)
 const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),map=floorMap($('map'))
@@ -77,7 +81,9 @@ function resize(){
  cam.updateProjectionMatrix()
 }
 resize();addEventListener('resize',resize)
-const tucked=folding(document.body,checkpoint)
+try{p.livery=wear(checkpoint?.getItem('meridian.livery'))}catch{p.livery=wear()}
+const narrow=matchMedia('(max-width:710px) and (min-height:481px)'),tucked=folding(document.body,checkpoint,()=>narrow.matches)
+narrow.addEventListener('change',()=>tucked.refresh())
 function flip(show){if(p.out!==show)p.zoom=p.motion.zoom=1;p.out=show;idle=0}
 function leaveChair(){
  if(p.walk||p.airborne||p.trip)return
@@ -92,7 +98,7 @@ function stepOut(dt){
  q.rise=.14*Math.sin(Math.PI*t)
  p.look=q.look+((q.look<-.08?-PI:PI)-q.look)*f
  p.tilt=q.tilt*(1-f)-.041*Math.sin(PI*t)
- p.x=1.08*Math.sin(PI*f);p.z=26.44+1.95*smooth5((t-.27)/.73)
+ p.x=1.72*Math.sin(PI*f);p.z=26.44+1.95*smooth5((t-.27)/.73)
  if(t===1){p.stand=null;p.x=0;p.look=PI}
 }
 function inLift(){return p.walk&&!p.ground&&!p.out&&p.z>=39.65&&!p.lift&&room(p.x,p.z,p.deck)===9}
@@ -210,6 +216,7 @@ function act(k){
      quality=p.graphics==='Performance'?.64:1;renderer.shadowMap.enabled=p.graphics!=='Performance'
      shadowKey=null;slow=0;fast=0;resize();drawMenu(s,p,true);return
    }
+   if(k==='livery'){p.livery=wear(next(p.livery));try{checkpoint?.setItem('meridian.livery',p.livery)}catch{};shadowKey=null;probe.off();drawMenu(s,p,true);return}
    if(k==='volume'){p.volume=p.volume>.98?.2:p.volume+.2;audio.volume();drawMenu(s,p,true);return}
    if(k==='sensitivity'||k==='zone'){
      if(k==='sensitivity')p.sens=p.sens>=2?.5:p.sens+.25
@@ -282,7 +289,6 @@ function act(k){
  if(p.lift||p.stand)return
  if(k.startsWith('floor-')){changeDeck(+k.slice(6));return}
  if(k==='ascend'||k==='descendDeck'){changeDeck(p.deck+(k==='ascend'?-1:1));return}
- if(k.startsWith('page-')){p.page=k.slice(5);return}
  if(k==='diag'){p.diag=!p.diag;return}
  if(k==='idle'){setThrust(0);return}
  if(k==='deck'){if(p.walk)p.map=!p.map;else if(!p.airborne)leaveChair();return}
@@ -554,8 +560,8 @@ function lighting(exterior){
  const mode=exterior?'exterior':'interior'
  if(sunMode!==mode){
    sunMode=mode
-   const r=exterior?22:13
-   Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:.1,far:142});sun.shadow.camera.updateProjectionMatrix()
+   const r=exterior?22:17
+   Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:exterior?.1:.42,far:exterior?142:5.4});sun.shadow.camera.updateProjectionMatrix()
  }
  scene.environment=!exterior?rigs.cabin:p.landed||p.airborne&&p.air.h<430?rigs.day:rigs.space
  if(exterior){
@@ -568,9 +574,11 @@ function lighting(exterior){
    if(p.landed||p.airborne)bounce.position.set(3,4,9)
    else space.source.getWorldPosition(bounce.position).normalize().multiplyScalar(40)
  }else{
-   sun.target.position.copy(cam.position);sun.position.copy(cam.position).add(V(1.5,5.85,-2))
-   // Broad indirect light keeps the occupied decks legible behind opaque bulkheads.
-   renderer.toneMappingExposure=1.05;sun.intensity=1.15;bounce.intensity=.25;ambient.intensity=p.deck===2?.34:.46
+   // The ceiling as one soft source: it starts below the coves, so the overhead structure
+   // casts nothing and only people and furniture throw a shadow on the deck.
+   const deck=p.levelY;sun.target.position.set(cam.position.x,deck,cam.position.z);sun.position.set(cam.position.x+.16,deck+4.5,cam.position.z-.2)
+   const power=1-s.blackout*.85
+   renderer.toneMappingExposure=1.16;sun.intensity=1.05*power;bounce.intensity=0;ambient.intensity=.1+.3*power
    ambient.color.set(0xeaf3ff);ambient.groundColor.set(0x8a9ab0)
    shine.position.copy(cam.position);shine.position.y+=1.54;bounce.position.set(3,4,9)
  }
@@ -606,7 +614,7 @@ function pin(point){
  const at=point.project(cam),behind=at.z>1
  let x=behind?-at.x:at.x,y=behind?-at.y:at.y
  // Keep clear of the throttle, the gauges and, on the bridge, the console glass.
- const wide=.7,low=p.out?.42:.08,tall=y<0?low:.62
+ const wide=.7,low=p.out?.42:.03,tall=y<0?low:.62
  const inside=!behind&&Math.abs(x)<wide&&Math.abs(y)<tall
  if(!inside){const k=Math.max(Math.abs(x)/wide,Math.abs(y)/tall)||1;x/=k;y/=k}
  beacon.style.left=(1+x)*50+'%';beacon.style.top=(1-y)*50+'%'
@@ -717,7 +725,9 @@ function draw(dt){
      shine.intensity+=p.faultSound.level*(38+28*Math.cos(s.t*18))
    }
  }
- if(!outside&&p.deck===1&&p.dim&&room(p.x,p.z,p.deck)===2){ambient.intensity=.42;bounce.intensity=.15;sun.intensity=.29;ambient.color.set(0xd8a177)}
+ const id=outside?null:p.lift?9:room(p.x,p.z,p.deck),dim=id===2&&p.dim
+ if(dim)sun.intensity*=.25
+ ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(dim?.2:s.alert?.62:1),tint:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
  if(outside&&planet){
    ambient.intensity=.7+density*.45;sun.intensity=2.5;sun.color.set(0xfff1df)
    ambient.color.set(0xcfe2f5);ambient.groundColor.set(0x77715f)
@@ -750,9 +760,13 @@ function draw(dt){
    renderer.shadowMap.needsUpdate=true
    shadowKey=change
  }
+ if(p.graphics==='Performance')probe.off()
+ else if(!outside)scene.environment=probe.room(volume(id,p.levelY),[p.lift?'lift':id+'/'+p.deck,s.alert,s.blackout>.2,dim,p.livery,inside.furnished()].join(),inside.people.figures)
+ else if(planet&&air.h<460)scene.environment=probe.sky(ship.hull.position,[ship.hull])
+ else probe.off()
  camera.enabled=camera.supported&&p.graphics!=='Performance'&&quality>.7
- camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.5})
- hud(s,p);updateGlass(s,p)
+ camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42})
+ hud(s,p);updateGlass(s,p,tucked)
 }
 // One step of flight through air or water, and what the ship and crew notice of it.
 const surroundings={ground,get drive(){return s.hp.drive/100},assist:true}

@@ -3,10 +3,12 @@ import {clamp,room,sites,systems} from './ship.js'
 const local=[
  // room, x, height, z, action, label, radius
  [0,0,1.32,26.5,'helm','Take helm',2.88],
- [0,-2.66,1.55,19.81,'systems','Damage control',3.2],
- [0,2.66,1.55,19.81,'nav','Flight control',3.2],
- [0,-6.5,1.55,23.6,'systems','Ship systems',3.2],
- [0,6.5,1.55,23.6,'nav','Flight control',3.2],
+ [0,-1.62,1.2,20.6,'systems','Operations',3],
+ [0,1.62,1.2,20.6,'nav','Flight control',3],
+ [0,-8.2,1.7,24.08,'systems','Damage control',3.2],
+ [0,-8.2,1.7,28.38,'systems','Engineering',3.2],
+ [0,8.2,1.7,24.08,'nav','Navigation',3.2],
+ [0,8.2,1.7,28.38,'tactical','Tactical',3.2],
  [2,-5.8,1.56,21.67,'shade','Privacy shutters',3.5],
  [2,-10,1.12,11.56,'lights','Cabin lighting',4],
  [2,-10,1,20.5,'sofa','Sit down',3.35],
@@ -49,7 +51,6 @@ const local=[
 export function amenities(inside,station){
  const l=inside.levels
  const markers=local.map(([id,x,y,z,action,name,radius])=>({id,x,y,z,action,name,radius}))
- const warm=new T.PointLight(0xffbd76,15,12);l[1].add(warm);warm.position.set(-9.5,2.85,13)
  const spa=group(l[1])
  const counter=group(l[1],6,1.25,10)
  box(counter,rim,0,.59,-.25,1.14,1.05,.5)
@@ -95,10 +96,8 @@ export function amenities(inside,station){
      gl_FragColor=vec4(.55,.79,1.,.028+.28*r+.16*edge+b*edge);${screenColor}
    }`})
  for(let side of [-1,1]){
-   panel(l[0],glazing,side*8.91,2.25,23,15.82,2.9,0,PI/2)
    panel(l[1],glazing,side*14.91,2.25,23,31.92,2.9,0,PI/2)
  }
- panel(l[0],glazing,0,2.25,15.26,17.9,2.84)
  const loungeSign=sign(l[1],'VIEW   /   LOUNGE',11.5,3.34,7.2,4.21,.47)
  function select(p,cam,aspect){
    if(p.out||p.ground||!p.walk||p.lift||p.route||p.seat)return null
@@ -117,7 +116,6 @@ export function amenities(inside,station){
    return best
  }
  return {markers,select,update(s,p){
-   warm.intensity=p.dim?4:13
    const scan=s.t-p.scan
    for(let o of bars){o.visible=scan>=0&&scan<4;o.userData.z??=o.position.z;o.position.z=o.userData.z;if(o.visible)o.position.z=o.userData.z+Math.sin(scan*PI*.79)*1.64}
    let fill=clamp((s.t-p.coffee)/2.4,0,1)

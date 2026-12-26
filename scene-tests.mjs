@@ -5,6 +5,7 @@ import {Ship,sites,decks} from './dist/ship.js'
 import {Missions} from './dist/missions.js'
 import {route} from './dist/passage.js'
 import {skyState,motionState} from './dist/motion.js'
+import {navState} from './dist/helm.js'
 // CPU-side scene and animation smoke tests. Browser-only rasterization is excluded.
 const T=createRequire(import.meta.url)('./dist/three.min.js')
 globalThis.window={THREE:T}
@@ -36,8 +37,8 @@ const scene=new T.Scene(),s=new Ship(),panels=displays(),inside=interior(scene,p
 const hull=cruiser(scene),fx=weaponry(scene,hull.hull),sky=universe(scene),cinema=filmicFX(scene,hull,sky),warp=warpEffect(scene)
 const station=harbor(scene,hull.hull),faults=damageArt(inside,hull.hull),facilities=amenities(inside,panels),rescue=rescuePod(scene,inside)
 await Promise.all(loads)
-assert.equal(loads.length,17)
-let p={deck:0,x:0,z:41.5,look:0,levelY:0,docked:false,air:skyState(),sector:'Vesper',planet:'Caldera',missions:new Missions(),walk:true,scan:-99,filter:-99,coffee:-99,bay:-99,survey:-99}
+assert.equal(loads.length,30)
+let p={deck:0,x:0,z:41.5,look:0,levelY:0,docked:false,air:skyState(),nav:navState(),sector:'Vesper',planet:'Caldera',missions:new Missions(),walk:true,scan:-99,filter:-99,coffee:-99,bay:-99,survey:-99}
 p.motion=motionState({orbit:0,elev:.2})
 for(let d=0;d<decks.length;d++){
  p.deck=d;p.levelY=-6*d;p.z=41.5
@@ -66,7 +67,7 @@ for(let i=0;i<275;i++){
 }
 scene.updateMatrixWorld(true)
 scene.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite),'invalid transform '+o.type))
-console.log('All six decks, service paths, Haven, seventeen models, animated crew, combat and ship transforms passed')
+console.log('All six decks, service paths, Haven, thirty models, animated crew, combat and ship transforms passed')
 
 import {flySpace,ease} from './dist/motion.js'
 const {startApproach,advance}=await import('./dist/approach.js')

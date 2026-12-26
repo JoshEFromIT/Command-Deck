@@ -1,14 +1,16 @@
 """Interior PBR surfaces, modelled as height fields and baked to tileable maps.
 
-Each surface writes three JPEGs to dist/assets: color (sRGB), nor (OpenGL normals) and
-arm (occlusion, roughness, metalness in R, G, B). Needs only numpy and Pillow:
+Panels are modelled here; their aggregate, brushing, wear, leather, linen and wool come from
+CC0 photographs in scans/ (sources in dist/credits.txt). Each surface writes three JPEGs to
+dist/assets: color (sRGB), nor (OpenGL normals) and arm (occlusion, roughness, metalness in
+R, G, B). Needs only numpy and Pillow:
 
     python3 surfaces.py            # everything
     python3 surfaces.py wall deck  # a selection
 """
 import sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 def noise(shape, scale, seed, stretch=(1., 1.), slope=1.6):
     """Tileable fractal noise in 0..1, shaped in the frequency domain."""
@@ -69,114 +71,154 @@ def tint(base, *layers):
         out = out*(1-mask[..., None])+np.array(rgb)*mask[..., None]
     return out
 
+def scan(name, n, repeat=1):
+    """A photographed channel from scans/, tiled and resized: greyscale 0..1."""
+    im = Image.open(f'scans/{name}.jpg').convert('L').resize((n//repeat, n//repeat), Image.LANCZOS)
+    return np.tile(np.asarray(im, float)/255, (repeat, repeat))
+
+def label(shape, lines, at, size, value=1.):
+    """Printed lettering as a mask, for the small service legends that give a panel its scale."""
+    im = Image.new('L', shape[::-1])
+    draw = ImageDraw.Draw(im)
+    for k, text in enumerate(lines):
+        draw.text((at[0]*shape[1], (1-at[1])*shape[0]+k*size*1.35), text, fill=int(255*value), font=ImageFont.load_default(size))
+    return np.asarray(im, float)/255
+
 def wall():
-    """Moulded composite bulkhead, 3.5 m wide: wainscot with a flush grille, a tall panel of soft cells, a crown."""
-    w, h, k = 1024, 1024, 1.22
+    """Moulded bulkhead, 3.5 by 4.28 m: fluted wainscot, calm satin panels, one service hatch, a crown."""
+    w, h, k = 2048, 2048, 1.22
     x, y = grid(w, h)
-    g = .0035
-    plates = [box(x, y, g, .006, 1-g, .262, .016, k), box(x, y, g, .275, .5-g, .79, .02, k),
-              box(x, y, .5+g, .275, 1-g, .79, .02, k), box(x, y, g, .803, 1-g, .994, .016, k)]
+    g = .0011
+    lower = box(x, y, -.1, .008, 1.1, .262, .001, k)
+    plates = [lower, box(x, y, g, .272, .5-g, .848, .007, k), box(x, y, .5+g, .272, 1-g, .848, .007, k),
+              box(x, y, -.1, .857, 1.1, .995, .002, k)]
     d = np.minimum.reduce(plates)
-    height = raised(d, .009)
-    grille = box(x, y, .6, .075, .93, .19, .028, k)
-    inside = grille < 0
-    slats = .5+.5*np.sin(y*k*2*np.pi*46)
-    height = np.where(inside, .28+.42*np.sqrt(slats)*np.clip(-grille/.006, 0, 1), height-.12*np.exp(-(grille/.004)**2))
-    # Rows of soft moulded cells give the tall panels some life under raking light.
-    cells = np.full((h, w), 9.)
-    for left in (.05, .55):
-        for i in range(3):
-            for j in range(4):
-                cx, cy = left+i*.138, .325+j*.107
-                cells = np.minimum(cells, box(x, y, cx, cy, cx+.124, cy+.094, .024, k))
-    height -= .26*raised(cells, .014)
-    peel = noise((h, w), 180, 11, slope=2.2)
-    height += (peel-.5)*.012
-    smudge = noise((h, w), 7, 12)
-    rub = noise((h, w), 40, 13, (1, .18))
-    seam = np.clip(d/.003+.4, 0, 1)
-    color = tint((.875, .89, .905), (seam*.72, (.16, .19, .23)), (inside*(1-slats)*.8, (.07, .08, .095)))
-    # A slate-blue wainscot under white panels.
-    lower = np.clip(-plates[0]/.002, 0, 1)*(1-seam)*np.where(inside, slats, 1)
-    color = color*(1-lower[..., None])+np.array((.30, .40, .535))*lower[..., None]
-    color *= (.972+.03*smudge+.02*rub)[..., None]
-    color *= (1-.09*np.clip(1-y/.2, 0, 1)**2*(.5+rub))[..., None]
-    bake('wall', height, color, .4+.22*(smudge-.5)+.16*(rub-.5)+seam*.3, .04, .0085)
+    height = raised(d, .0038)
+    # Fluting: 21 mm half-round ribs with a tight valley, which is what gives a flat band depth.
+    rib = np.abs(np.sin(x*np.pi*166))
+    field = np.clip(-(lower+.012)/.003, 0, 1)
+    height -= field*(1-np.sqrt(rib))*.62
+    # Service hatch with recessed quarter-turn latches.
+    hatch = box(x, y, .565, .315, .765, .455, .012, k)
+    gap = np.exp(-(hatch/.0011)**2)
+    latch = np.minimum.reduce([np.hypot(x-cx, (y-cy)*k)-.0052 for cx in (.578, .752) for cy in (.328, .442)])
+    height -= .55*gap+.4*np.clip(-latch/.001, 0, 1)
+    # Return-air slots in the crown.
+    slot = np.full((h, w), 9.)
+    for i in range(3):
+        slot = np.minimum(slot, box(x, y, .06, .905+i*.021, .44, .911+i*.021, .0036, k))
+    cut = np.clip(-slot/.0014, 0, 1)
+    height -= cut*.9
+    peel, smudge, rub = noise((h, w), 300, 11, slope=2.2), noise((h, w), 7, 12), scan('plastic-rough', 2048, 2)
+    rub = (rub-rub.mean())/rub.std()
+    height += (peel-.5)*.006
+    seam = np.clip(d/.0012+.35, 0, 1)
+    text = label((h, w), ['ENV 4-12', 'ISOLATE BEFORE OPENING'], (.583, .436), 17)+label((h, w), ['14 C'], (.93, .835), 26)
+    color = tint((.845, .862, .88), (seam*.62, (.3, .33, .37)), (gap*.45, (.34, .37, .41)), (cut, (.06, .07, .085)),
+                 (np.clip(-latch/.001, 0, 1)*.7, (.45, .48, .52)), (text*.62, (.26, .33, .42)))
+    base = np.clip(-lower/.001, 0, 1)
+    color = color*(1-base[..., None])+np.array((.365, .435, .515))*(base*(1-.34*field*(1-rib)**2))[..., None]
+    color *= (.985+.03*(smudge-.5)+.004*rub)[..., None]
+    bake('wall', height, color, .43+.12*(smudge-.5)+.025*rub+seam*.2+base*.08, .03, .0062, .8)
 
 def ceiling():
-    """Acoustic coffer, 3.6 m square: perforated field inside a moulded frame."""
-    n = 1024
+    """Acoustic tray, 3.6 m square: four micro-perforated tiles inside a satin frame."""
+    n = 2048
     x, y = grid(n, n)
-    outer, field = box(x, y, .004, .004, .996, .996, .03), box(x, y, .11, .11, .89, .89, .07)
-    height = raised(outer, .012)-.5*np.clip(-field/.012, 0, 1)
-    cells = 86
-    hx, hy = (x*cells) % 1-.5, (y*cells) % 1-.5
-    hole = np.clip((.23-np.hypot(hx, hy))/.09, 0, 1)*(field < -.03)
-    height -= hole*.34
-    slot = np.minimum(np.abs(box(x, y, .055, .055, .945, .945, .05))-.0035, 9)
-    height -= .3*np.clip(-slot/.002, 0, 1)
-    peel, cloud = noise((n, n), 200, 21, slope=2.2), noise((n, n), 6, 22)
-    height += (peel-.5)*.02
-    seam = np.clip(outer/.003+.4, 0, 1)
-    color = tint((.86, .875, .89), (hole*.7, (.05, .06, .07)), (seam*.85, (.08, .09, .1)))*(.98+.03*cloud)[..., None]
-    bake('ceiling', height, color, .62+.1*(cloud-.5), .02, .008)
+    outer = box(x, y, .0012, .0012, .9988, .9988, .006)
+    tiles = np.minimum.reduce([box(x, y, a, b, a+.385, b+.385, .008) for a in (.1, .515) for b in (.1, .515)])
+    height = raised(outer, .004)-.35*np.clip(tiles/.0016+.6, 0, 1)*(np.abs(tiles) < .003)
+    cells = 220
+    hole = np.clip((.2-np.hypot((x*cells) % 1-.5, (y*cells) % 1-.5))/.1, 0, 1)*(tiles < -.012)
+    height -= hole*.12
+    cloud = noise((n, n), 6, 22)
+    seam = np.clip(outer/.0012+.4, 0, 1)
+    gap = np.exp(-(tiles/.0013)**2)
+    color = tint((.83, .845, .86), (hole*.34, (.3, .32, .35)), (seam*.6, (.3, .32, .35)), (gap*.5, (.36, .38, .41)))*(.99+.02*(cloud-.5))[..., None]
+    bake('ceiling', height, color, .66+.06*(cloud-.5), .02, .005, .6)
 
 def deck():
-    """Honed composite deck plates, 2 m tile: fine aggregate, hairline seams, foot polish."""
+    """Honed composite deck, 2 m tile: scanned aggregate, hairline joints, foot polish."""
+    n = 2048
+    x, y = grid(n, n)
+    d = np.minimum(box(x, y, .0007, .0007, .9993, .4993, .003), box(x, y, .0007, .5007, .9993, .9993, .003))
+    stone, wear = scan('terrazzo-color', n, 2), scan('plastic-rough', n, 2)
+    stone, wear = (stone-stone.mean())/stone.std(), (wear-wear.mean())/wear.std()
+    cloud = noise((n, n), 5, 32)
+    seam = np.clip(d/.0007+.5, 0, 1)
+    height = raised(d, .0016)+(noise((n, n), 300, 34, slope=1.8)-.5)*.004
+    color = tint((.47, .497, .535), (seam*.6, (.2, .22, .25)))
+    color *= (1+.028*np.clip(stone, -2.5, 2.5)+.05*(cloud-.5))[..., None]
+    bake('deck', height, color, .27+.12*(cloud-.5)+.03*wear+seam*.3, .03, .003, .6)
+
+def grip():
+    """Engineering deck, 1.5 m tile: graphite composite with a low raised tread and bolted edges."""
     n = 1024
     x, y = grid(n, n)
-    d = np.minimum(box(x, y, .002, .002, .998, .498, .006), box(x, y, .002, .502, .998, .998, .006))
-    height = raised(d, .0035)
-    rng = np.random.default_rng(31)
-    grit = rng.random((n, n))
-    fleck = np.clip((blur(rng.standard_normal((n, n)), 1.5)*5.4-1.5), 0, 1)
-    dark = np.clip((blur(rng.standard_normal((n, n)), 1.2)*4.4-1.4), 0, 1)
-    cloud, wear = noise((n, n), 5, 32), noise((n, n), 26, 33, (.5, 1))
-    height += (noise((n, n), 260, 34, slope=1.8)-.5)*.018
-    seam = np.clip(d/.0016+.6, 0, 1)
-    color = tint((.43, .455, .52), (fleck*.34, (.62, .65, .72)), (dark*.36, (.25, .27, .33)), (seam*.85, (.09, .1, .13)))
-    color *= (.93+.1*cloud+.05*grit)[..., None]
-    bake('deck', height, color, .3+.26*(wear-.5)+.12*(cloud-.5)+seam*.4, .06, .0045)
-
-def carpet():
-    """Loop-pile carpet, .5 m tile."""
-    n = 512
-    x, y = grid(n, n)
-    rows, cols = 48, 56
-    jitter = noise((n, n), 60, 41)-.5
-    r = y*rows+jitter*.5
-    c = x*cols+.5*(np.floor(r) % 2)+jitter*.7
-    loop = np.sqrt(np.clip(1-((c % 1-.5)*2)**2, 0, 1))*np.sqrt(np.clip(1-((r % 1-.5)*2)**2, 0, 1))
-    fibre = noise((n, n), 220, 42, slope=1.2)
-    height = loop*.8+(fibre-.5)*.5
-    tone = noise((n, n), 14, 43)
-    color = np.ones((n, n, 3))*(.5+.34*loop+.26*(fibre-.5)+.16*(tone-.5))[..., None]
-    bake('carpet', height, color, .95, 0., .009)
+    d = box(x, y, .0014, .0014, .9986, .9986, .006)
+    c = 36
+    u, v = x*c, y*c
+    odd = (np.floor(u)+np.floor(v)) % 2
+    a, b = (u % 1-.5), (v % 1-.5)
+    a, b = np.where(odd > 0, a, b), np.where(odd > 0, b, a)
+    tread = np.clip((1-np.hypot(a/.4, b/.13))*2.4, 0, 1)*(d < -.03)
+    bolt = np.minimum.reduce([np.hypot(x-i, y-j) for i in (.016, .5, .984) for j in (.016, .984)])
+    height = raised(d, .003)+tread*.36-.4*np.exp(-((bolt-.0062)/.0011)**2)
+    wear, cloud = scan('metal-rough', n), noise((n, n), 5, 82)
+    wear = (wear-wear.mean())/wear.std()
+    seam = np.clip(d/.0014+.5, 0, 1)
+    color = tint((.27, .3, .34), (tread*.5, (.42, .455, .5)), (seam*.8, (.07, .08, .1)))*(1+.1*(cloud-.5)+.012*wear)[..., None]
+    bake('grip', height, color, .5-.13*tread+.14*(cloud-.5)+.02*wear, .35, .006)
 
 def door():
-    """Sliding door leaf, 1.5 by 2.9 m: a crowned slab with a long pressed recess."""
-    w, h, k = 512, 1024, 1.93
+    """Sliding door leaf, 1.58 by 3.18 m: satin alloy with a pressed recess and a printed deck stripe."""
+    w, h, k = 1024, 2048, 2.01
     x, y = grid(w, h)
-    slab = box(x, y, .006, .003, .994, .997, .05, k)
-    inset = box(x, y, .15, .1, .85, .9, .12, k)
-    height = raised(slab, .03)-.42*raised(inset, .03)
-    bar = box(x, y, .15, .485, .85, .5, .004, k)
-    height -= .3*np.clip(-bar/.004, 0, 1)
-    brush, cloud = noise((h, w), 200, 51, (.03, 1), 1.2), noise((h, w), 6, 52)
-    height += (brush-.5)*.03
-    seam = np.clip(slab/.006+.4, 0, 1)
-    color = tint((.80, .825, .85), (seam*.9, (.05, .06, .07)), (np.clip(-inset/.01, 0, 1)*.9, (.33, .44, .58)))*(.965+.025*cloud+.05*brush)[..., None]
-    bake('door', height, color, .36+.2*(brush-.5)+.14*(cloud-.5), .18, .016)
+    slab = box(x, y, .003, .0015, .997, .9985, .012, k)
+    inset = box(x, y, .12, .07, .88, .93, .05, k)
+    height = raised(slab, .008)-.5*raised(inset, .012)
+    joint = np.minimum(np.abs(box(x, y, .12, .33, .88, .335, .001, k)), np.abs(box(x, y, .12, .665, .88, .67, .001, k)))*(inset < 0)+9*(inset >= 0)
+    height -= .22*np.exp(-(joint/.002)**2)
+    metal, cloud = scan('metal-color', 1024), noise((h, w), 6, 52)
+    brush = np.vstack([metal, metal])
+    brush = ((brush-brush.mean())/brush.std())
+    seam = np.clip(slab/.003+.4, 0, 1)
+    face = np.clip(-inset/.004, 0, 1)
+    band = np.clip(-box(x, y, .12, .335, .88, .665, .001, k)/.001, 0, 1)
+    color = tint((.70, .73, .765), (face*.9, (.615, .665, .725)), (band*.92, (.40, .485, .59)), (seam*.7, (.2, .22, .25)))
+    color *= (1+.016*np.clip(brush, -3, 3)+.03*(cloud-.5))[..., None]
+    bake('door', height, color, .4+.03*np.clip(brush, -3, 3)+.1*(cloud-.5), .55, .012)
 
 def brushed():
-    """Neutral brushed metal, 1 m tile. Materials supply the hue."""
+    """Brushed metal, 1 m tile, from a scan. Materials supply the hue."""
+    n = 1024
+    color, rough = scan('metal-color', n), scan('metal-rough', n)
+    color, rough = (color-color.mean())/color.std(), (rough-rough.mean())/rough.std()
+    bake('brushed', color*.04, np.ones((n, n, 3))*(.9+.02*np.clip(color, -3, 3))[..., None], .5+.035*np.clip(rough, -3, 3), 1., .0016, .2)
+
+def satin():
+    """Moulded composite trim, 1 m tile: only roughness varies, from wiping and handling."""
     n = 512
-    lines, cloud = noise((n, n), 240, 61, (.015, 1), 1.), noise((n, n), 5, 62)
-    marks = np.clip(noise((n, n), 120, 63, (.05, 1.4), 1.)*3-2.05, 0, 1)
-    color = np.ones((n, n, 3))*(.86+.12*(lines-.5)+.1*(cloud-.5)-.1*marks)[..., None]
-    bake('brushed', lines*.5-marks*.2, color, .44+.3*(lines-.5)+.24*(cloud-.5)+.12*marks, 1., .0016, .2)
+    rough, peel = scan('plastic-rough', n), noise((n, n), 200, 91, slope=2.2)
+    rough = (rough-rough.mean())/rough.std()
+    bake('satin', (peel-.5)*.05, np.ones((n, n, 3))*.97, .5+.05*np.clip(rough, -3, 3), 0., .002, .1)
+
+def cloth(name, scale, rough):
+    """Neutral version of a scanned cloth, so materials can dye it without muddying the weave."""
+    color = np.asarray(Image.open(f'scans/{name}-color.jpg').convert('L'), float)/255
+    color = np.clip(.86+scale*(color/color.mean()-1), 0, 1)
+    arm = np.asarray(Image.open(f'scans/{name}-arm.jpg'), float)/255
+    g = arm[..., 1]
+    g = np.clip(rough+(g-g.mean()), .05, 1)
+    for kind, a, q in (('color', np.repeat(color[..., None], 3, -1), 90), ('arm', np.stack([np.clip(arm[..., 0], .4, 1), g, 0*g], -1), 88)):
+        Image.fromarray(np.uint8(a*255+.5)).save(f'dist/assets/{name}-{kind}.jpg', quality=q, optimize=True)
+    Image.open(f'scans/{name}-nor.jpg').save(f'dist/assets/{name}-nor.jpg', quality=90, optimize=True)
+
+def wool(): cloth('wool', .5, .93)
+def leather(): cloth('leather', .55, .52)
+def linen(): cloth('linen', .8, .85)
 
 if __name__ == '__main__':
-    every = {f.__name__: f for f in (wall, ceiling, deck, carpet, door, brushed)}
+    every = {f.__name__: f for f in (wall, ceiling, deck, grip, door, brushed, satin, wool, leather, linen)}
     for name in sys.argv[1:] or every:
         every[name]()

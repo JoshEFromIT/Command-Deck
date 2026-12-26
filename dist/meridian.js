@@ -37,7 +37,7 @@ function cabinLights(){
 }
 const wordmark=(w,h,lines)=>paint(w,h,(a,W)=>{
   a.fillStyle='#fff';a.textAlign='center';a.textBaseline='middle'
-  for(const [str,size,y,spacing] of lines){a.letterSpacing=spacing;a.font='600 '+size+'px Chakra, sans-serif';a.fillText(str,W/2,y)}
+  for(const [str,size,y,spacing] of lines){a.letterSpacing=spacing;a.font=size*.8+'px Michroma, sans-serif';a.fillText(str,W/2,y)}
 })
 
 export function cruiser(scene){

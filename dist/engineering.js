@@ -1,4 +1,5 @@
 import {trace,detail,profile,tint,markers} from './displays.js'
+import {kit} from './holo.js'
 import {systems,sites,limit} from './ship.js'
 const keys=Object.keys(systems)
 const $=s=>document.querySelector(s)
@@ -27,7 +28,7 @@ export function drawConsole(s,p){
  const id=p.channel||'air'
  if(!$('#unit'))return
  const history=$('#trace').getContext('2d')
- history.clearRect(0,0,768,156);trace(history,s)
+ history.clearRect(0,0,768,156);trace(kit(history),s)
  text('#casualty',s.records.slice(0,3).map(r=>r.kind==='Shields'?'Shield intercept':r.kind+' → '+systems[r.zone]).join('   /   '))
  for(let k of keys){
    const b=$('[data-act="select-'+k+'"]'),h=s.hp[k],c=tint(s,k)

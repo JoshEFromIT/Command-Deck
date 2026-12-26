@@ -301,9 +301,9 @@ export function drawMenu(s,p,keep=false){
      para('Earth Day Map and Earth Clouds by Solar System Scope. Used under CC BY 4.0 with custom lighting, colors and cloud motion. '+
       '<a target="_blank" rel="noopener" href="https://www.solarsystemscope.com/textures/">Source maps</a> · <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">License</a>')+
      h('Crew')+para('Microsoft Rocketbox Avatar Library · MIT, © 2020 Microsoft. Avatars and motion capture, adapted with ship’s uniforms.')+
-     h('Materials and equipment')+para('Poly Haven · CC0. Industrial pipes, microscope, medical box, utility box, cart, tool chest and plant. Metal Plate 02, walnut veneer and denim.')+
+     h('Materials and equipment')+para('Poly Haven · CC0. Industrial pipes, microscope, medical box, utility box, cart, tool chest and plant. Furniture by Kirill Sannikov, Ulan Cabanilla, James Ray Cock and others. Leather, linen, wool and terrazzo by Rob Tuytel, colormass, Rico Cilliers and Amal Kumar. Metal and plastic from ambientCG · CC0.')+
      h('Audio')+para('Spacecraft Engine Loop 01 by Tim_Verberne and SCI_FI_DOOR by alexo400, Freesound · CC0. Footsteps from Impact Sounds and RPG Audio by Kenney · CC0. Edited for interactive playback.')+
-     h('Type and renderer')+para('IBM Plex Mono, Saira Condensed and Chakra Petch · SIL Open Font License. Three.js and GLTFLoader · MIT.')+'<a href="credits.txt" target="_blank" rel="noopener">Sources and acknowledgments</a></div>'+row('pause','Back to settings','','primary')
+     h('Type and renderer')+para('Michroma and Inter Tight · SIL Open Font License. Three.js and GLTFLoader · MIT.')+'<a href="credits.txt" target="_blank" rel="noopener">Sources and acknowledgments</a></div>'+row('pause','Back to settings','','primary')
    break
  case 'help':
    title='Controls'
@@ -324,7 +324,7 @@ export function drawMenu(s,p,keep=false){
  default:
    title='Command paused · v6'
    html=row('close','Resume','','primary')+(!p.trip&&!p.lift&&!p.walk?row('nav','Flight control',p.landed?'Launch':p.docked?'Undock':'Fly, land or dock'):'')+row('missions','Relief routes','Missions')+row('crew','Duty officers','8')+
-   row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
+   row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
    col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('restart','New voyage','Start over')
  }
  text('#caption',title);text('#category','MERIDIAN  /  '+(menu==='systems'?'DAMAGE CONTROL':'COMMAND'))

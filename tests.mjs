@@ -189,3 +189,22 @@ for(const fight of [true,false]){
  assert.equal(s.kills,Number(fight));assert.equal(!!s.failed,!fight)
 }
 console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both duel outcomes passed')
+
+{
+ // Panel state: one Set, remembered, with room for a single hologram on a phone.
+ const {folding,panels,holograms}=await import('./dist/hud.js')
+ let saved=null,phone=false
+ const store={getItem:()=>saved,setItem:(_,v)=>{saved=v}},on=new Set()
+ const root={classList:{toggle:(c,v)=>v?on.add(c):on.delete(c)},querySelectorAll:()=>[]}
+ let hud=folding(root,store,()=>phone)
+ hud.toggle('engine');assert(on.has('fold-engine')&&!on.has('fold-flight'))
+ assert(folding(root,store,()=>phone).has('engine'),'a dismissed hologram stays dismissed after a reload')
+ hud.toggle();assert.equal(hud.size,panels.length);assert(on.has('fold-all'));hud.toggle();assert.equal(hud.size,0)
+ phone=true;hud.refresh();assert.equal(holograms.filter(k=>!hud.has(k)).length,1)
+ hud.toggle('tactical');assert(!hud.has('tactical')&&hud.has('flight'));hud.focus('engine');assert(!hud.has('engine')&&hud.has('tactical'))
+ hud.toggle('engine');hud.focus('flight');assert(hud.has('flight'),'combat must not reopen a cleared view')
+ const {coat,wear,next}=await import('./dist/livery.js')
+ let seen;const paint={color:{set:c=>{seen=c}}}
+ coat(paint,1,2);assert.equal(seen,1);assert.equal(wear(next('Midnight')),'Pearl');assert.equal(seen,2);assert.equal(wear('unknown'),'Midnight');assert.equal(seen,1)
+ console.log('Hologram and ship finish settings passed')
+}

@@ -1,3 +1,4 @@
+import {coat} from './livery.js'
 export const T=window.THREE, PI=Math.PI, tau=2*PI,V=(...args)=>new T.Vector3(...args)
 export function rng(seed=1){return ()=>((seed=seed*16807%2147483647)/2147483647)}
 export function group(parent,x=0,y=0,z=0){
@@ -31,7 +32,10 @@ export function surfaced(name,{color=0xffffff,relief=1,repeat=1,...options}={}){
 }
 const grain=surfaced('brushed',{relief:.6})
 const brushed=(color,metalness,roughness)=>{const m=grain.clone();m.color.set(color);m.metalness=metalness;m.roughness=roughness;return m}
-export const ivory=finish(0xcdd6de,.04,.3),ink=finish(0x10161d,.35,.36),silver=brushed(0xb4bcc4,.95,.8),rim=brushed(0x3a444f,.85,.85),trim=brushed(0x86a3c4,1,.62)
+// Moulded composite: plain colour, with the gloss broken up by wiping and handling.
+const wiped=tile('satin-arm')
+export const molded=(color,roughness=.5,metalness=.02,options)=>finish(color,metalness,roughness*2,{roughnessMap:wiped,...options})
+export const ivory=coat(molded(0xffffff,.34),0x77838f,0xcbd4dc),ink=molded(0x141b23,.42,.3),silver=brushed(0xb9c1c9,1,.74),rim=brushed(0x4a5561,.9,.8),trim=brushed(0x8fa3b8,1,.66)
 export const white=lit(0xf5ffff),ice=lit(0x8fdcea),gold=lit(0xffbb65),blue=lit(0x1688eb),red=lit(0xff352d),black=lit(0x030a12)
 export function mesh(p,g,m,x=0,y=0,z=0){
   const o=new T.Mesh(g,m);o.position.set(x,y,z);p.add(o)
@@ -133,7 +137,7 @@ export function sign(p,str,x,y,z,w,h,turn=0,color='#dff3f6',bg='#0c1620'){
   const map=paint(768,128,(a,W,H)=>{
     a.fillStyle=bg;a.fillRect(0,0,W,H);a.fillStyle=color;a.textAlign='center';a.textBaseline='middle'
     a.fillStyle='#5fb8ff';a.fillRect(0,0,10,H);a.fillStyle=color;a.letterSpacing='.1em'
-    a.font='600 60px Chakra, sans-serif';a.fillText(str.replace(/ {3,}/g,'  '),W/2+5,H*.53,W-70)
+    a.font='46px Michroma, sans-serif';a.fillText(str.replace(/ {3,}/g,'  '),W/2+5,H*.53,W-70)
   })
   return panel(p,lit(0xffffff,{map}),x,y,z,w,h,0,turn)
 }

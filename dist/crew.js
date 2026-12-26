@@ -21,12 +21,12 @@ const walkClip=speed=>speed>1.8?'run':'walk'
 // Where everyone is. A post has a clip and a heading; a round has waypoints.
 export const posts=[
  // deck, x, z, officer, {clip, yaw} or {round}
- [0,-3.65,21,1,{clip:'desk',yaw:PI-.39}],
- [0,3.62,21,3,{clip:'desk',yaw:PI+.38}],
- [0,5.4,25.21,7,{clip:'work',yaw:PI-.6}],
- [0,-5.49,25.25,4,{clip:'work',yaw:PI+.65}],
- [0,-1,27,2,{round:[[-2,28],[-4.6,28.86],[-2,28.26],[-1,27],[-1,22.5],[.99,22.5],[1.4,28],[.58,31.5],[.58,35],[-.6,35],[-.6,31.4],[-1,28]]}],
- [0,4.55,18,5,{round:[[1.35,18],[-5.9,18],[-7,19],[-5.9,18],[4.55,18]]}],
+ [0,-1.62,22,4,{clip:'work',yaw:PI,sit:true}],
+ [0,1.62,22,1,{clip:'work',yaw:PI,sit:true}],
+ [0,6.84,24.08,3,{clip:'work',yaw:PI/2,sit:true}],
+ [0,-6.84,19.72,7,{clip:'work',yaw:-PI/2,sit:true}],
+ [0,-1,28.7,2,{round:[[-1.9,28.6],[-4.2,28.4],[-5.75,27.2],[-5.75,26],[-5.75,27.2],[-1.9,28.7],[.58,29.6],[.58,35],[-.6,35],[-.6,31.4]]}],
+ [0,5.6,27.6,5,{round:[[2.2,28.6],[5.7,27.6],[5.75,26],[5.7,27.6],[2.2,28.6],[-1,28.8]]}],
  [1,1,11,6,{round:[[.82,15],[6,15],[8.75,15],[5,15],[.81,15],[.81,31],[6.4,31],[10.8,31],[.8,31],[.81,11]]}],
  [1,-.71,33,2,{round:[[-.7,31],[-9,31],[-4.5,31],[-.71,31],[-.71,9],[-.71,36]]}],
  [1,11,15,7,{round:[[13,15],[10,15],[8,14],[8,16],[10,15]]}],
@@ -64,8 +64,8 @@ function fitted(clip,ratio){
 }
 
 class Actor{
- constructor(level,[d,x,z,id,{clip='idle',yaw=0,round=null}],random){
-   Object.assign(this,{d,id,path:round,rest:clip,i:0,wait:0,pace:0,turn:0,nod:0,adrift:0,name:roster[id][0],home:[x,z,yaw]})
+ constructor(level,[d,x,z,id,{clip='idle',yaw=0,round=null,sit=false}],random){
+   Object.assign(this,{d,id,path:round,rest:clip,sit,i:0,wait:0,pace:0,turn:0,nod:0,adrift:0,name:roster[id][0],home:[x,z,yaw]})
    this.g=group(level,x,0,z);this.g.rotation.y=yaw
    this.g.scale.setScalar(.985+random()*.03)
    this.offset=random()*9
@@ -100,6 +100,11 @@ class Actor{
    at.x+=dx/r*step;at.z+=dz/r*step
    return speed
  }
+ // Folds a standing clip into a chair: the arms keep working while hips and knees bend.
+ settle(){
+   const {L_Thigh,R_Thigh,L_Calf,R_Calf}=this.bones
+   L_Thigh.rotateZ(1.42);R_Thigh.rotateZ(1.42);L_Calf.rotateZ(-1.36);R_Calf.rotateZ(-1.36);this.body.position.y=-.4
+ }
  // Turn the head toward the captain, and brace the body when the ship is hit.
  pose(dt,watch,turn,brace,t){
    const k=-Math.expm1(-dt*5),{Neck,Head,Spine1}=this.bones
@@ -132,6 +137,7 @@ class Actor{
    this.play(name)
    if(strideSpeed[name])this.now.timeScale=speed/strideSpeed[name]
    this.mixer.update(dt)
+   if(this.sit&&!this.adrift)this.settle()
    if(this.adrift)this.flail(s.t)
    else this.pose(dt,near&&Math.abs(turn)<2.3,turn,s.hit*s.energy,s.t)
  }
@@ -140,7 +146,7 @@ class Actor{
 export function populate(levels){
  const random=rng(135),all=posts.map(post=>new Actor(levels[post[0]],post,random))
  const walkers=all.filter(a=>a.path)
- return {all,walkers,closest(p,camera){
+ return {all,walkers,figures:all.map(a=>a.g),closest(p,camera){
    if(!p.walk||p.ground||p.out||p.route||p.seat||p.lift)return null
    let best=null,score=99
    for(const a of all){

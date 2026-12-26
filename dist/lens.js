@@ -21,7 +21,7 @@ const occlusion=`varying vec2 st;uniform sampler2D source;uniform vec2 texel,pro
     vec3 l=p-place(at-vec2(texel.x,0.)),r=place(at+vec2(texel.x,0.))-p;
     vec3 b=p-place(at-vec2(0.,texel.y)),t=place(at+vec2(0.,texel.y))-p;
     vec3 n=normalize(cross(abs(l.z)<abs(r.z)?l:r,abs(b.z)<abs(t.z)?b:t));
-    float reach=min(.16,radius*project.y*.5/-p.z);
+    float reach=min(.09,radius*project.y*.5/-p.z);
     // Sixteen rotations in a 4x4 tile, which the 4x4 blur then averages out exactly.
     vec2 cell=mod(floor(gl_FragCoord.xy),4.);float turn=6.2831/16.*(mod(cell.x*4.+cell.y*7.+floor(cell.y*.5)*2.,16.)+.5);
     float sum=0.;
@@ -31,7 +31,8 @@ const occlusion=`varying vec2 st;uniform sampler2D source;uniform vec2 texel,pro
       float d=dot(v,v);
       sum+=max(0.,dot(v,n)+p.z*.0012)/(d+radius*radius*.004)*pow(max(0.,1.-d/(radius*radius)),2.);
     }
-    gl_FragColor=vec4(max(0.,1.-sum*radius*.15),-p.z,0.,1.);
+    // Close to the eye the kernel covers less of the radius, so its answer is trusted less.
+    gl_FragColor=vec4(max(.18,1.-sum*radius*.15*smoothstep(.2,1.6,-p.z)),-p.z,0.,1.);
   }`
 const soften=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;
   void main(){
@@ -91,7 +92,7 @@ const develop=`varying vec2 st;uniform sampler2D source,bloom,streak,shade;unifo
     o*=mix(texture2D(shade,st).r,1.,smoothstep(.55,1.3,max(o.r,max(o.g,o.b))));
     o+=texture2D(bloom,st).rgb*strength;
     o+=texture2D(streak,st).rgb*vec3(.42,.78,1.)*strength*.55;
-    o*=1.-smoothstep(.12,.95,r)*.6;
+    o*=1.-smoothstep(.16,1.05,r)*.42;
     gl_FragColor=vec4(o,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

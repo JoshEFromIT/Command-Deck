@@ -1,5 +1,11 @@
-import {T,paint,lit} from './art.js'
+// The ship's instruments. Each is a pure drawing of live state on a 768 x 384 canvas.
+import {tone,display,pad} from './holo.js'
 import {systems,decks} from './ship.js'
+import {altitude,speedLabel} from './aero.js'
+import {kilometres} from './helm.js'
+const {pale,ice,blue,dim,amber,red,faint,edge}=tone,PI=Math.PI,deg=180/PI
+const grade=(v,warn=75,bad=40)=>v<bad?red:v<warn?amber:ice
+
 // The same profile drives the shipboard screens and the interactive cutaway.
 export const profile={
  guns:'M16 138L54 123L133 117V161L35 155L16 149Z',
@@ -13,214 +19,167 @@ export const detail=['M42 143H225L330 162','M224 214H504','M241 203H472','M288 2
 export function tint(s,k){
  if(s.hazards[k]&&s.repair!==k)return Math.cos(s.t*3)>0?'#ff6638':'#ffa06f'
  if(s.hit>.1&&s.lastHit===k)return '#ff6239'
- if(s.hp[k]<40)return '#ed5635'
- if(s.hp[k]<99.95&&s.repair!==k)return "#eea43e"
+ if(s.hp[k]<40)return red
  if(s.repair===k)return '#ffdf87'
- return '#7cceeb'
+ return s.hp[k]<99.95?amber:'#7cceff'
+}
+// Three traces side by side: output, core temperature and shield.
+export function trace({text,rect,spark},s){
+ [['Output',s.speedNow,'%',ice,100],['Core',s.heat,' °C',s.heat>85?red:amber,115],['Shield',s.shield,'%',blue,100]].forEach(([name,v,unit,color,top],i)=>{
+   const x=6+i*254
+   text(name,x,20,24,dim);text(Math.round(v)+unit,x+242,20,27,pale,'right',{weight:650})
+   for(let k=0;k<5;k++)rect(x,41+k*27,242,1,faint)
+   spark(s.history,row=>row[i]/top,x,41,242,108,color)
+ })
 }
 export function section(){
- const map=paint(1024,512,()=>{}),ctx=map.image.getContext('2d')
- const material=lit(0xffffff,{map})
- const paths=Object.fromEntries(Object.entries(profile).map(([k,p])=>[k,new Path2D(p)]))
- const lines=detail.map(p=>new Path2D(p))
+ const screen=display(1024,512)
+ const paths=Object.fromEntries(Object.entries(profile).map(([k,p])=>[k,new Path2D(p)])),lines=detail.map(p=>new Path2D(p))
  let last=-1
- function update(s,flight){
-   if(s.t-last<.17&&s.t>=last)return
-   last=s.t
-   const a=ctx
-   a.fillStyle='#050e14';a.fillRect(0,0,1024,512)
-   a.fillStyle='#142737'
-   for(let i=12;i<1024;i+=24)for(let j=0;j<512;j+=24)a.fillRect(i,j,2,2)
-   function label(st,x,y,size=23,c='#cee2ea'){
-     a.fillStyle=c;a.font=size+'px Plex,monospace';a.fillText(st,x,y)
-   }
-   label('MERIDIAN   /   SHIP SYSTEMS',28,45,25)
-   label(s.alert?'RED ALERT':flight.toUpperCase(),739,45,24,s.alert?'#ff977d':'#86daf9')
+ const render=(k,s,flight)=>{
+   const {a,text,title,line,rect,bar,frame,dot}=k
+   frame(6,6,1012,500,{cut:30});title('Ship systems',42,42,24);text(s.alert?'Red alert':flight,984,42,25,s.alert?red:ice,'right',{weight:650})
    a.save();a.translate(8,65)
-   for(const [k,path] of Object.entries(paths)){
-     a.fillStyle=tint(s,k);a.strokeStyle=tint(s,k);a.lineWidth=3
-     a.globalAlpha=s.repair===k?.55+.3*Math.sin(s.t*7):s.hp[k]<100?.82:.47
+   for(let x=0;x<=700;x+=50)rect(x,30,1,232,faint)
+   for(const [key,path] of Object.entries(paths)){
+     a.fillStyle=a.strokeStyle=tint(s,key);a.lineWidth=2.5
+     a.globalAlpha=s.repair===key?.45+.25*Math.sin(s.t*7):s.hp[key]<100?.6:.16
      a.fill(path);a.globalAlpha=1;a.stroke(path)
    }
-   a.strokeStyle='#142737';a.lineWidth=3;lines.forEach(l=>a.stroke(l))
-   a.fillStyle='#ffffff75';a.fillRect(25+s.t*45%640,37,2,232)
+   a.strokeStyle=edge;a.lineWidth=1.5;lines.forEach(l=>a.stroke(l))
+   const scan=25+s.t*45%640;rect(scan,30,2,236,'rgba(238,248,255,.7)');rect(scan-34,30,34,236,'rgba(110,182,245,.09)')
+   for(const [key,[x,y]] of Object.entries(markers))if(s.hp[key]<75){dot(x,y,7,red);line([[x,y],[x+26,y-40],[x+92,y-40]],red,2)}
    a.restore()
-   Object.keys(systems).forEach((k,j)=>{
-     const y=101+56*j;label(systems[k].toUpperCase(),731,y,22);label(Math.ceil(s.hp[k])+'%',940,y,20,tint(s,k))
-     a.fillStyle='#253542';a.fillRect(731,y+10,264,8);a.fillStyle=tint(s,k);a.fillRect(731,y+10,2.64*s.hp[k],8)
+   Object.keys(systems).forEach((key,j)=>{
+     const y=101+56*j,c=tint(s,key)
+     text(systems[key],731,y,24,pale);text(Math.ceil(s.hp[key])+'%',995,y,25,c,'right',{weight:650});bar(731,y+15,264,s.hp[key]/100,c,{h:7})
    })
-   a.save();a.translate(22,349);a.scale(1.28,1.00)
-   trace(a,s)
-   a.restore()
-   if(!s.repair&&s.critical)label((s.breach?'HULL BREACH':Object.values(s.hazards)[0]||'LOW OXYGEN').toUpperCase(),33,344,21,'#ff9c62')
-   if(s.repair)label('REPAIR  /  '+systems[s.repair].toUpperCase(),33,344,21,'#ffbf69')
-   map.needsUpdate=true
+   a.save();a.translate(22,349);a.scale(1.28,1);trace(k,s);a.restore()
+   if(s.repair)text('Repairing '+systems[s.repair].toLowerCase(),33,330,23,amber)
+   else if(s.critical)text(s.breach?'Hull breach':Object.values(s.hazards)[0]||'Low oxygen',33,330,23,red)
  }
- return {update,material,canvas:map.image}
+ return {material:screen.material,canvas:screen.canvas,update(s,flight){
+   if(s.t-last<.17&&s.t>=last)return
+   last=s.t;screen.draw(render,s,flight)
+ }}
 }
-export function trace(a,s){
- const labels=['OUTPUT','CORE','SHIELD'],values=[s.speedNow,s.heat,s.shield]
- for(let i=0;i<3;i++){
-   const x=6+i*254,c=[ice,s.heat>85?red:amber,aqua][i],window=s.history
-   a.fillStyle='#0d1923';a.fillRect(x,41,241,108)
-   a.fillStyle=c;a.font='24px Plex,monospace';a.textAlign='left';a.textBaseline='middle'
-   a.fillText(labels[i],x,22);a.textAlign='right';a.fillText(Math.round(values[i])+(i===1?'°C':'%'),x+242,22)
-   for(let k=0;k<11;k++){a.fillStyle='#223443';a.fillRect(x+k*24,41,1,108)}
-   for(let k=0;k<5;k++)a.fillRect(x,42+k*26,240,1)
-   a.strokeStyle=c;a.lineWidth=3;a.beginPath()
-   window.forEach((row,j)=>{
-     let xx=x+240-2*(window.length-j),y=142-(i===1?row[i]*.82:row[i]*.94)
-     if(j===0)a.moveTo(xx,y);else a.lineTo(xx,y)
-   })
-   a.stroke();a.fillStyle=c;a.fillRect(x+234,139-(i===1?values[i]*.82:values[i]*.94),7,7)
+// Wraps a drawing in the frame and header that all instruments share.
+function instrument(name,status,render){
+ const screen=display(768,384)
+ const face=(k,s,p)=>{
+   const [word,color]=status(s,p)
+   k.frame(3,3,762,378,{cut:24});k.dot(38,34,5+Math.sin(s.t*4)*1.4,color);k.title(name,56,35,22)
+   k.text(word,664,35,24,color,'right',{weight:650});k.rect(26,60,716,1.5,edge)
+   render(k,s,p)
  }
- a.textAlign='left'
+ return {canvas:screen.canvas,material:screen.material,update:(s,p)=>screen.draw(face,s,p)}
 }
-// The physical consoles and the pilot's touch glass use the same live canvases.
-const frost='#d6e6eb',ice='#85d1ed',aqua='#aedff0',amber='#f8ba72',red='#ff8875',muted='#91b5c2'
-const pad=(v,n=3)=>String(Math.round(v)).padStart(n,'0')
-function instrument(name,code,render,w=768,h=384){
- const map=paint(w,h,()=>{}),a=map.image.getContext('2d')
- map.generateMipmaps=false;map.anisotropy=2
- const material=lit(0xffffff,{map});map.minFilter=T.LinearFilter
- const rect=(x,y,b,d,c)=>{a.fillStyle=c;a.fillRect(x,y,b,d)}
- const text=(str,x,y,size=28,c=frost,align='left')=>{
-   a.fillStyle=c;a.textAlign=align;a.textBaseline='middle'
-   a.font=size+'px Plex,monospace';a.fillText(str,x,y)
- }
- const line=(pts,c=ice,width=2)=>{
-   a.strokeStyle=c;a.lineWidth=width;a.beginPath()
-   pts.forEach(([x,y],i)=>i?a.lineTo(x,y):a.moveTo(x,y));a.stroke()
- }
- const arc=(x,y,r,c=ice,width=2,start=0,end=2*Math.PI)=>{
-   a.strokeStyle=c;a.lineWidth=width;a.beginPath();a.arc(x,y,r,start,end);a.stroke()
- }
- const bar=(x,y,width,f,c)=>{
-   for(let i=0;i<30;i++)rect(x+i*width/30,y,width/30-3,17,i<Math.round(f*.3)?c:'#23323f')
- }
- function update(s,p){
-   rect(0,0,w,h,'#080e13')
-   for(let x=0;x<w;x+=32)for(let y=0;y<h;y+=32)rect(x,y,2,2,'#1a3042')
-   rect(0,0,w,57,'#162531');rect(0,0,8,57,s.alert?red:aqua)
-   text(name,25,30,28,frost);text(code,w-21,30,24,ice,'right')
-   render({a,text,line,arc,rect,bar},s,p)
-   map.needsUpdate=true
- }
- return {material,update,canvas:map.image}
-}
-function flight({a,text,line,rect},s,p){
- const hdg=s.heading
- const mode=p.trip?'TRANSIT':p.landed?'SURFACE':s.speedNow>0?'UNDER WAY':'ORBIT'
- text(p.sector.toUpperCase(),24,93,27,aqua);text(mode,742,93,25,amber,'right')
- for(let k=-20;k<=20;k++){
-   const x=384+11*k,num=(hdg+k+360)%360
-   line([[x,101],[x,num%5?94:83]],muted,2)
-   if(num%10===0&&Math.abs(k)>4)text(pad(num),x,72,19,muted,'center')
- }
- rect(322,59,124,49,'#2c4458');text(pad(hdg)+'°',384,84,39,frost,'center')
- a.save();a.beginPath();a.rect(157,122,454,186);a.clip()
- const h=216+s.pitch*3.2
- rect(157,h-470,454,470,'#142c40');rect(157,h,454,470,'#202c35')
- for(let i=-80;i<=80;i+=10){
-   const y=h-i*3.2
-   for(let sign of [-1,1])line([[384+sign*45,y],[384+sign*(i===0?226:i%20?93:119),y]],i===0?aqua:muted,i===0?4:2)
-   if(i%20===0&&i)text(i,519,y,18,muted)
- }
+// Vertical tape with a moving scale: value, units per notch, notch spacing in pixels.
+function ladder({a,text,line,rect},x,side,label,value,shown,notch){
+ const y=212,half=92
+ text(label,x,84,22,dim,'center')
+ a.save();a.beginPath();a.rect(x-70,y-half,140,half*2);a.clip()
+ const base=Math.floor(value/notch)
+ for(let i=base-6;i<=base+6;i++){const yy=y+(value/notch-i)*17,long=i%5===0;line([[x+side*62,yy],[x+side*(long?40:50),yy]],long?ice:edge,2)}
  a.restore()
- line([[299,215],[352,215],[371,230],[384,214],[397,230],[416,215],[469,215]],amber,6)
- text('PITCH',80,176,23,muted,'center');text(s.pitch+'°',80,223,41,frost,'center')
- text('THR',688,176,23,muted,'center');text(Math.round(s.speedNow)+'%',688,223,41,frost,'center')
- const m=p.missions
+ rect(x-66,y-24,132,48,'rgba(8,34,62,.82)');line([[x-66,y-24],[x+66,y-24]],ice,3);line([[x-66,y+24],[x+66,y+24]],edge,2)
+ text(shown,x,y+1,shown.length>7?22:shown.length>5?27:33,pale,'center',{weight:650})
+}
+function flight(k,s,p){
+ const {a,text,line,rect,arc,dot}=k,cx=384,cy=212,r=106,air=p.airborne,hdg=(s.bearing*deg%360+360)%360,bank=air?p.air.bank:p.motion?.bank||0
+ // Heading tape.
+ a.save();a.beginPath();a.rect(204,62,360,46);a.clip()
+ for(let i=-22;i<=22;i++){const d=Math.round(hdg)+i,x=cx+(d-hdg)*9;line([[x,66],[x,d%5?74:81]],d%10?edge:ice,2);if(d%15===0&&Math.abs(d-hdg)>5)text(pad((d+360)%360),x,95,18,dim,'center')}
+ a.restore();text(pad(hdg)+'°',cx,95,27,amber,'center',{weight:700})
+ // Attitude: the horizon turns against the bank and slides with the nose.
+ const nod=(s.pitch||0)*2.6
+ a.save();a.beginPath();a.arc(cx,cy+16,r,0,2*PI);a.clip();a.translate(cx,cy+16);a.rotate(-bank)
+ rect(-160,nod,320,320,'rgba(74,160,255,.17)');line([[-160,nod],[160,nod]],ice,3)
+ for(let d=-60;d<=60;d+=10)if(d){const y=nod-d*2.6,w=d%20?26:44;line([[-w,y],[w,y]],edge,2);if(d%20===0)text(String(Math.abs(d)),w+18,y,16,dim,'center')}
+ a.restore()
+ arc(cx,cy+16,r,edge,2);for(let i=-3;i<=3;i++){const t=-PI/2+i*PI/12;line([[cx+Math.cos(t)*r,cy+16+Math.sin(t)*r],[cx+Math.cos(t)*(r-10),cy+16+Math.sin(t)*(r-10)]],ice,2)}
+ line([[cx-58,cy+16],[cx-22,cy+16],[cx-11,cy+27],[cx,cy+16],[cx+11,cy+27],[cx+22,cy+16],[cx+58,cy+16]],amber,4)
+ if(air){ladder(k,112,1,'Airspeed',p.air.v,speedLabel(p.air.v),2);ladder(k,656,-1,'Altitude',p.air.h,altitude(p.air.h),8)}
+ else{ladder(k,112,1,'Thrust',s.speedNow,Math.round(s.speedNow)+'%',2);ladder(k,656,-1,p.landed?'Altitude':'Range',p.landed?0:p.nav?.range*100||0,p.landed?'0 m':p.docked?'Docked':kilometres(p.nav?.range??1).toLocaleString('en-US'),2)}
+ const m=p.missions,y=352
  if(m?.active&&!s.running){
-   const nav=m.order(p,s)
-   text(m.leg.at.toUpperCase(),23,348,26,ice)
-   text(m.tracking(p,s)?m.course+' · '+Math.ceil(m.distance)+' M':nav.label.toUpperCase(),745,348,26,amber,'right')
-   if(m.tracking(p,s)){
-     const error=m.bearing-s.bearing
-     const px=384+203*Math.sin(error)
-     rect(px-4,132,8,23,amber)
-   }
+   const nav=m.order(p,s),on=m.tracking(p,s)
+   text(m.leg.at,28,y,24,ice);text(on?m.course+' · '+Math.ceil(m.distance)+' m':nav.label,740,y,24,amber,'right')
+   if(on){const e=m.bearing-s.bearing;dot(cx+172*Math.sin(e),66,7,amber)}
    return
  }
- text('NAV  /  '+p.planet.toUpperCase(),23,348,25,ice);text((p.landed?'LANDING PAD':'HDG  '+pad(hdg)+'°'),745,348,27,frost,'right')
+ text(p.docked?'Alongside Haven':p.landed?'On the pad · '+p.planet:'Course for '+p.planet,28,y,24,ice)
+ text(air?(p.air.gearDown?'Gear down':'Gear up')+' · '+(p.air.vh>=0?'▲ ':'▼ ')+Math.abs(Math.round(p.air.vh*6))+' m/s':'Pitch '+(s.pitch||0)+'°',740,y,24,pale,'right')
 }
-function engine({a,text,line,rect,bar,arc},s,p){
- const temp=Math.round(s.heat),col=temp>=85?red:temp>69?amber:aqua
- for(let i=0;i<=40;i++){
-   const t=Math.PI*(.75+1.5*i/40),r=i%5?125:116
-   line([[173+Math.cos(t)*r,221+Math.sin(t)*r],[173+Math.cos(t)*137,221+Math.sin(t)*137]],i<=s.speedNow*.4?ice:'#2d4b5c',4)
- }
- arc(173,221,107,'#182937',11,Math.PI*.75,Math.PI*2.25)
- arc(173,221,107,ice,11,Math.PI*.75,Math.PI*(.75+.015*s.speedNow))
- text(Math.round(s.speedNow)+'%',173,211,65,frost,'center');text('OUTPUT',173,262,23,muted,'center')
- text('SET '+Math.round(s.speed)+'%',173,346,26,ice,'center')
- text('CORE',350,106,27,muted);text(temp+' °C',741,105,40,col,'right')
- bar(350,144,392,s.heat/1.15,col)
- text('DRIVE',350,205,27,muted);text(Math.floor(s.hp.drive)+'%',741,205,36,frost,'right')
- bar(350,240,392,s.hp.drive,ice)
- text('COOLANT',350,299,24,muted);text(s.cooling?'BOOST':'NORMAL',741,299,26,aqua,'right')
- text(s.derate?'OUTPUT LIMITED':s.flushes+' PURGES  /  '+s.parts+' SPARES',350,348,24,s.derate?red:amber)
+function engine({text,line,rect,bar,arc,dot,spark},s){
+ const x=146,y=214,from=PI*.75,sweep=PI*1.5,hot=s.heat>=85?red:s.heat>69?amber:ice
+ for(let i=0;i<=60;i++){const t=from+sweep*i/60,on=i/60<=s.speedNow/100;line([[x+Math.cos(t)*(i%6?104:98),y+Math.sin(t)*(i%6?104:98)],[x+Math.cos(t)*114,y+Math.sin(t)*114]],on?ice:faint,3)}
+ arc(x,y,86,faint,9,from,from+sweep);if(s.speedNow>.5)arc(x,y,86,ice,9,from,from+sweep*Math.min(1,s.speedNow/100))
+ // Commanded thrust sits on the scale until the engines catch up.
+ const set=from+sweep*s.speed/100;line([[x+Math.cos(set)*76,y+Math.sin(set)*76],[x+Math.cos(set)*122,y+Math.sin(set)*122]],amber,5)
+ // Plasma running round the injector ring at the rate the drive is turning.
+ for(let i=0;i<9;i++){const t=i*PI*2/9+s.t*(.25+s.speedNow*.03);dot(x+Math.cos(t)*66,y+Math.sin(t)*66,2.6,i%3?edge:pale)}
+ text(Math.round(s.speedNow)+'%',x,y-4,56,pale,'center',{weight:650});text('Thrust',x,y+34,22,dim,'center');text('Set '+Math.round(s.speed)+'%',x,352,23,amber,'center')
+ text('Core',300,88,24,dim);text(Math.round(s.heat)+' °C',740,88,36,hot,'right',{weight:650})
+ for(let i=0;i<4;i++)rect(300,112+i*26,440,1,faint)
+ line([[300,112+78*(1-85/115)],[740,112+78*(1-85/115)]],'rgba(255,106,85,.6)',1.5);spark(s.history,r=>r[1]/115,300,112,440,78,hot)
+ text('Drive integrity',300,222,24,dim);text(Math.floor(s.hp.drive)+'%',740,222,28,pale,'right',{weight:650});bar(300,241,440,s.hp.drive/100,grade(s.hp.drive))
+ text('Coolant',300,284,24,dim);text(s.cooling?'Boosted':'Normal',740,284,25,s.cooling?amber:pale,'right')
+ const run=s.t*(s.cooling?150:54)%28;for(let i=-1;i<16;i++){const q=300+i*28+run;if(q>=300&&q<722)rect(q,306,15,5,s.cooling?amber:ice)}
+ text(s.derate?'Output limited':s.flushes+' purges',300,352,24,s.derate?red:pale);text(s.parts+' spares',740,352,24,pale,'right')
 }
-function tactical({a,text,line,rect,arc,bar},s,p){
- const x=172,y=215
- for(let r of [46,90,135])arc(x,y,r,'#31516b',2)
- for(let i=0;i<24;i++){
-   const t=i*Math.PI/12
-   line([[x+Math.sin(t)*127,y+Math.cos(t)*127],[x+Math.sin(t)*139,y+Math.cos(t)*139]],muted,2)
+function tactical({a,text,line,arc,bar,dot,dial},s){
+ const x=146,y=200,hostile=s.enemy>0
+ for(const r of [44,82,116])arc(x,y,r,r===116?edge:faint,2)
+ for(let i=0;i<36;i++){const t=i*PI/18;line([[x+Math.sin(t)*116,y-Math.cos(t)*116],[x+Math.sin(t)*(i%3?121:127),y-Math.cos(t)*(i%3?121:127)]],i%3?edge:ice,2)}
+ const t=s.t*1.2;for(let i=0;i<26;i++)line([[x,y],[x+Math.sin(t-i*.026)*115,y-Math.cos(t-i*.026)*115]],'rgba(120,200,255,'+(.3-i*.0115)+')',4)
+ // Own ship in plan, inside the shield, which thins and reddens as it drains.
+ a.save();a.translate(x,y);a.scale(.95,.95)
+ a.strokeStyle=grade(s.hp.hull);a.lineWidth=2.5;a.beginPath();a.ellipse(0,-7,19,16,0,0,2*PI);a.moveTo(9,-7);a.ellipse(0,-7,9,7,0,0,2*PI)
+ for(const k of [-1,1]){a.moveTo(k*4,9);a.lineTo(k*15,18);a.moveTo(k*15,10);a.lineTo(k*15,31)}
+ a.stroke();a.restore()
+ const up=s.shield/100;if(up>.01)for(let i=0;i<4;i++)arc(x,y,37,up<.35?red:s.boost?amber:blue,1.5+4*up,i*PI/2+.09,i*PI/2+PI/2-.09)
+ const shot=(f,color)=>dot(x+s.offset*100*f,y-f*Math.min(110,(hostile?s.distance:90)*.8),6,color)
+ if(hostile||s.incoming){
+   const ex=x+(hostile?s.offset*100:-11),ey=y-Math.min(110,(hostile?s.distance:110)*.8)
+   line([[ex-10,ey+8],[ex,ey-11],[ex+10,ey+8],[ex-10,ey+8]],red,4);if(s.locked){arc(ex,ey,21,amber,3,s.t,s.t+1.1);arc(ex,ey,21,amber,3,s.t+PI,s.t+PI+1.1)}
  }
- const t=s.t*1.19
- for(let i=0;i<27;i++)line([[x,y],[x+Math.sin(t-i*.017)*134,y-Math.cos(t-i*.017)*134]],'rgba(111,231,91,'+(.19-i*.0067)+')',3)
- line([[x-15,y+13],[x,y-15],[x+15,y+13],[x,y+6],[x-15,y+13]],frost,4)
- if(s.enemy||s.incoming){
-   let dx=x+(s.enemy?s.offset*100:-11),dy=y-(s.enemy?s.distance:88)*.85
-   arc(dx,dy,10,red,6);if(s.locked)arc(dx,dy,19,amber,2)
- }
- text(s.duel&&s.enemy?'KESTREL':s.enemy?(s.locked?'TARGET LOCK':'TRACKING'):s.incoming?'INBOUND':'CLEAR',343,105,34,s.enemy||s.incoming?red:aqua)
- text(s.enemy?Math.round(s.distance)+' m':s.incoming?s.eta.toFixed(1)+' s':'150 m',741,105,26,muted,'right')
- if(s.torpedo){
-   const f=s.torpedo.age/s.torpedo.duration
-   arc(x+s.offset*100*f,y-f*(s.enemy?s.distance:90)*.85,5,amber,6)
- }
- if(s.incoming&&s.fired&&s.enemyGun!=='Lance'){
-   const f=s.eta/s.flightTime
-   arc(x+s.offset*100*f,y-f*s.distance*.85,6,red,4)
- }
- rect(28,330,286,43,'#101e2a')
- text('TORP  '+s.tubeStatus.toUpperCase(),171,352,27,s.reload?amber:ice,'center')
- const list=s.duel?[['FOE SHIELD',s.enemyShield,amber],['FOE HULL',s.enemy,red],s.enemyDrive<100?['FOE DRIVE',s.enemyDrive,amber]:['OUR SHIELD',s.shield,ice]]:[['SHIELDS',s.shield,ice],['HULL',s.hp.hull,frost],['GUNS',s.hp.guns,amber]]
- list.forEach(([k,v,c],i)=>{
-   text(k,344,166+75*i,25,muted);text(Math.ceil(v)+'%',741,166+75*i,30,frost,'right')
-   bar(344,190+75*i,398,v,v<40?red:c)
+ if(s.torpedo)shot(s.torpedo.age/s.torpedo.duration,amber)
+ if(s.incoming&&s.fired&&s.enemyGun!=='Lance')shot(s.eta/s.flightTime,red)
+ for(let i=0;i<4;i++){const q=x-54+i*36;arc(q,352,11,i<s.tubes?ice:faint,3);if(i<s.tubes)dot(q,352,5,s.reload?amber:ice)}
+ const range=hostile?Math.round(s.distance)+' m':s.incoming?s.eta.toFixed(1)+' s to impact':'Clear to 150 m'
+ text(hostile?(s.duel?'Kestrel':'Raider '+s.wave+' of 3'):s.incoming?'Incoming fire':'No contacts',300,90,28,hostile||s.incoming?red:pale,'left',{weight:650});text(range,740,90,25,dim,'right')
+ const rows=s.duel?[['Their shield',s.enemyShield,amber],['Their hull',s.enemy,red],s.enemyDrive<100?['Their drive',s.enemyDrive,amber]:['Our shield',s.shield,blue]]:[['Shield',s.shield,s.boost?amber:blue],['Hull',s.hp.hull,grade(s.hp.hull)],['Weapons',s.hp.guns,grade(s.hp.guns)]]
+ rows.forEach(([name,v,c],i)=>{const q=146+i*62;text(name,300,q,24,dim);text(Math.ceil(v)+'%',740,q,29,pale,'right',{weight:650});bar(300,q+20,440,v/100,c)})
+ text(s.reload?'Tubes reload in '+s.tubeStatus:'Tubes ready',300,352,24,s.reload?amber:pale);text(s.missiles+' missiles',740,352,24,pale,'right')
+}
+function habitat({text,rect,bar,dial},s,p){
+ dial(128,190,88,s.o2/100,s.o2<60?red:ice,12);text(Math.floor(s.o2)+'%',128,186,54,s.o2<60?red:pale,'center',{weight:650});text('Oxygen',128,226,22,dim,'center')
+ text('Life support '+Math.ceil(s.hp.air)+'%',128,330,24,grade(s.hp.air),'center')
+ ;[['Pressure',Math.round(1.013*s.pressure)+' kPa',s.pressure<80?red:pale],['Reserve air',s.reserve?s.reserve+' tanks':'Empty',s.reserve?pale:red],['Scrubbers',s.farm?Math.ceil(s.farm)+' s left':s.filters+' filters',pale],['Galley',s.t-p.coffee<2.4?'Brewing':s.caffeine?'Ready':'Standby',pale],['Shutters',s.shade?'Closed':'Open',pale]].forEach(([name,v,c],i)=>{
+   const y=94+i*60;text(name,276,y,25,dim);text(v,740,y,28,c,'right',{weight:600});rect(276,y+28,464,1.5,faint)
  })
 }
-function habitat({text,line,rect,bar},s,p){
- text('CABIN O₂',25,100,25,muted);text(Math.floor(s.o2)+'%',20,171,83,s.o2<60?red:frost)
- bar(24,234,261,s.o2,aqua);text('LIFE SUPPORT',22,297,24,muted);text(Math.ceil(s.hp.air)+'%',24,340,32,ice)
- ;[['RESERVE',s.reserve?'READY':'EMPTY'],['FILTERS',s.filters+' LEFT'],['SCRUBBER',s.farm?Math.ceil(s.farm)+' s':'STANDBY'],['GALLEY',s.t-p.coffee<2.4?'BREWING':s.caffeine?'READY':'STANDBY'],['SHUTTERS',s.shade?'CLOSED':'OPEN']].forEach(([k,v],i)=>{
-   text(k,325,101+i*56,24,muted);text(v,741,101+i*56,28,aqua,'right')
-   rect(326,125+i*56,414,2,'#23323e')
- })
-}
-function elevator({text,rect},s,p){
- ;decks.forEach((label,i)=>{
-   const active=p.deck===i||p.lift?.to===i,y=66+i%3*102,x=i<3?12:389
-   rect(x,y,365,92,active?'#2e4558':'#142330')
-   text('0'+(i+1),x+18,y+46,39,active?aqua:ice)
-   text(label,x+86,y+46,30)
+function elevator({text,title,rect,frame,dot},s,p){
+ const rows=Math.ceil(decks.length/2),h=300/rows
+ decks.forEach((label,i)=>{
+   const on=p.lift?p.lift.to===i:p.deck===i,x=i<rows?22:391,y=72+i%rows*h
+   frame(x,y,355,h-10,{cut:14,fill:on?'rgba(74,160,255,.34)':'rgba(8,34,62,.4)'})
+   title('0'+(i+1),x+20,y+h/2-5,24,on?pale:ice);text(label,x+92,y+h/2-5,27,on?pale:dim)
+   if(p.lift?.to===i)dot(x+330,y+h/2-5,5+2*Math.sin(s.t*9),amber)
  })
 }
 export function displays(){
- const damage=section()
+ const alert=(s,word,color=ice)=>s.alert?['Red alert',red]:[word,color]
  const panels={
-   flight:instrument('FLIGHT DIRECTOR','NAV  01',flight),
-   engine:instrument('PROPULSION','ENG  02',engine),
-   tactical:instrument('TACTICAL','TAC  03',tactical),
-   habitat:instrument('ENVIRONMENT','HAB  04',habitat),
-   lift:instrument('TRANSIT','DECK CONTROL',elevator)
+   flight:instrument('Flight',(s,p)=>alert(s,p.trip?'In transit':p.landed?'On the ground':p.airborne?'Atmosphere':s.speedNow>.5?'Under way':'Holding orbit'),flight),
+   engine:instrument('Drive',s=>s.derate?['Limited',red]:s.heat>=85?['Overheating',red]:[s.speedNow>.5?'Online':'Standby',ice],engine),
+   tactical:instrument('Tactical',s=>s.enemy>0?[s.locked?'Target locked':'Tracking',s.locked?amber:red]:s.incoming?['Brace',red]:[s.boost?'Shield boost':'Clear',s.boost?amber:ice],tactical),
+   habitat:instrument('Environment',s=>s.critical?['Check air',red]:['Normal',ice],habitat),
+   lift:instrument('Lift',(s,p)=>[p.lift?'Moving':'Choose a deck',p.lift?amber:ice],elevator)
  }
- panels.damage=damage
+ const damage=panels.damage=section()
  const screens=Object.fromEntries(Object.entries(panels).map(([k,v])=>[k,v.material]))
- screens.damage=damage.material
  let last=-1,mode=''
  return {screens,panels,material:damage.material,pick(uv){
    const x=uv.x*1024-8,y=(1-uv.y)*512-65
@@ -230,7 +189,7 @@ export function displays(){
    const key=[p.deck,p.walk,p.z>32,p.lift?.to,s.alert,s.repair].join()
    if(s.t-last<.1&&key===mode)return
    mode=key;last=s.t
-   damage.update(s,p.docked?'Docked':p.airborne?'Atmosphere':p.landed?'Grounded':s.speedNow>0?'Underway':'Orbit')
+   damage.update(s,p.docked?'Docked':p.airborne?'Atmosphere':p.landed?'Grounded':s.speedNow>0?'Under way':'Orbit')
    if(p.deck===0||p.deck>=3){panels.flight.update(s,p);panels.tactical.update(s,p)}
    if(p.deck!==1)panels.engine.update(s,p)
    if(p.deck===1)panels.habitat.update(s,p)

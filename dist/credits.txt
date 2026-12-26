@@ -43,6 +43,32 @@ https://polyhaven.com/a/denim_fabric
 https://polyhaven.com/a/walnut_veneer
 https://polyhaven.com/a/metal_plate_02
 
+Furniture, Poly Haven, CC0. Recolored, resized and repacked for the ship.
+Sofa by Kirill Sannikov, https://polyhaven.com/a/sofa_02
+Arm chair by Vibrant Nordic, https://polyhaven.com/a/modern_arm_chair_01
+Lounge chair by Kuutti Siitonen, https://polyhaven.com/a/mid_century_lounge_chair
+Chair by Ethan Place, https://polyhaven.com/a/SchoolChair_01
+Ottoman by Caspian Fortune, https://polyhaven.com/a/Ottoman_01
+Round table and shelves by Ulan Cabanilla, https://polyhaven.com/a/coffee_table_round_01
+and https://polyhaven.com/a/steel_frame_shelves_03
+Low table by Amin, https://polyhaven.com/a/modern_coffee_table_01
+Side table, vases, small plant and ceiling lamp by James Ray Cock,
+https://polyhaven.com/a/side_table_01, https://polyhaven.com/a/ceramic_vase_01,
+https://polyhaven.com/a/ceramic_vase_03, https://polyhaven.com/a/potted_plant_04
+and https://polyhaven.com/a/modern_ceiling_lamp_01
+Bar stool by Flo Tasser, https://polyhaven.com/a/metal_stool_03
+Cabinet by Patrik Pangerl, https://polyhaven.com/a/modern_wooden_cabinet
+Tall plant by Rico Cilliers, https://polyhaven.com/a/potted_plant_01
+Books by John Malcolm, https://polyhaven.com/a/book_encyclopedia_set_01
+Pillows by Serhii Khromov, https://polyhaven.com/a/throw_pillows_01
+
+Photographed surfaces baked into the ship's own panels by surfaces.py
+Leather by Rob Tuytel, https://polyhaven.com/a/brown_leather, CC0
+Linen and wool by colormass and Rico Cilliers, https://polyhaven.com/a/rough_linen
+and https://polyhaven.com/a/poly_wool_herringbone, CC0
+Terrazzo by Amal Kumar, https://polyhaven.com/a/terrazzo_tiles, CC0
+Metal and plastic from ambientCG (CC0 Textures), https://ambientcg.com/, CC0
+
 SOUND
 
 Spacecraft Engine Loop 01 by Tim_Verberne, Freesound, CC0
@@ -61,6 +87,6 @@ Three.js and GLTFLoader, MIT license
 https://threejs.org/
 See three-license.txt for the copyright and license.
 
-IBM Plex Mono, Saira Condensed and Chakra Petch, SIL Open Font License
-See assets/ibm-plex-mono-LICENSE.txt, assets/saira-condensed-LICENSE.txt
-and assets/chakra-petch-LICENSE.txt for the corresponding licenses.
+Michroma and Inter Tight, SIL Open Font License
+See fonts/michroma-license.txt and fonts/inter-tight-license.txt for the
+corresponding licenses.
