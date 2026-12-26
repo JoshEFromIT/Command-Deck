@@ -502,7 +502,7 @@ const anytime={
  core(){s.ejectCore()},
  orders(){p.wheel={page:s.battle&&!p.walk?'tactical':'helm',at:-1};menu('orders')},
  display(){say(displayWords[turnDisplay(p,checkpoint)],2.6)},
- untally(){settings.tallyboard();say('Damage board put away · Orders, tactical page brings it back',3)},
+ untally(){settings.tallyboard();say('Damage board put away · Orders, Damage report shows it again',3)},
  compartments(){p.ward=p.walk&&!ashore(p.deck)?p.deck:p.ward??0;menu('compartments')}
 }
 for(const k of ['tally','pause','missions','chart','report','log','crew','help'])anytime[k]=()=>menu(k)
