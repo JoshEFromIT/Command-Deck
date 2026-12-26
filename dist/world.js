@@ -1,6 +1,7 @@
 // The shape of the ground. One height function serves the mesh, the flight model, the camera
 // and the missions, so what the pilot sees is exactly what the ship can hit.
 import {sea} from './aero.js'
+import {shape,street,roof,toWorld,level,field} from './capital.js'
 export const reach=1900                 // half the width of the modelled surface
 export const cells=300                  // grid cells across; they are finest around the pad
 export const horizon=8200               // half the width of the coarse land and sea beyond it
@@ -13,7 +14,8 @@ export const sites={
  ridge:{name:'Kestrel Ridge',x:560,z:-520,r:34,h:118,kind:'land'},
  basin:{name:'Dry Basin',x:430,z:640,r:60,h:14,kind:'land'},
  brine:{name:'Brine Platform',x:-600,z:150,r:26,h:-60,kind:'sea'},
- thetis:{name:'Thetis Habitat',x:-930,z:-430,r:46,h:-104,kind:'deep'}
+ thetis:{name:'Thetis Habitat',x:-930,z:-430,r:46,h:-104,kind:'deep'},
+ skyport:{name:'Skyport',x:toWorld(field.u,field.v)[0],z:toWorld(field.u,field.v)[1],r:field.r-1,h:level(field.u),kind:'land'}
 }
 const levelled=[sites.ridge,sites.basin,sites.thetis]
 
@@ -57,7 +59,7 @@ export function relief(x,z){
  const shore=r+(rolling(x+77,z-31,92,4)-.47)*190*smooth(34,95,r)
  h=mix(-8,h,smooth(50,150,shore))
  for(const s of levelled){const d=Math.hypot(x-s.x,z-s.z);if(d<s.r*3.4)h=mix(s.h,h,smooth(s.r,s.r*3.4,d))}
- return h
+ return shape(x,z,h)
 }
 
 // Grid lines are packed toward the pad by a cubic, which has a closed form inverse.
@@ -79,9 +81,11 @@ export function elevation(x,z){
  const a=heights[j*n+i],b=heights[j*n+i+1],c=heights[j*n+n+i],d=heights[j*n+n+i+1]
  return fx+fz<1?a+(b-a)*fx+(c-a)*fz:d+(c-d)*(1-fx)+(b-d)*(1-fz)
 }
-// What the ship would touch: the pad deck, the mesh, or the platform's landing ring.
-export const ground=(x,z)=>Math.hypot(x,z)<sites.pad.r?0:elevation(x,z)
-export const shallow=(x,z)=>elevation(x,z)<sea-.5
+// What the ship would touch: the pad deck, a street of the city, or the mesh.
+export const ground=(x,z)=>Math.hypot(x,z)<sites.pad.r?0:street(x,z)??elevation(x,z)
+export const shallow=(x,z)=>ground(x,z)<sea-.5
+// The same with whatever stands on it: what the pilot, the camera and the autopilot must clear.
+export const over=(x,z)=>roof(x,z)??ground(x,z)
 // How much of the land around is really sea, 0 inland to 1 on the water.
 export function shoreline(x,z,far=70){
  let wet=0;for(let i=0;i<8;i++){const a=i*Math.PI/4;if(ground(x+Math.cos(a)*far,z+Math.sin(a)*far)<sea)wet++}

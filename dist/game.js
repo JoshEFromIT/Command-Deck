@@ -22,7 +22,7 @@ import {conn} from './conn.js'
 import {flightDeck} from './flightdeck.js'
 import {pad as landingPad,guide as bearings} from './glide.js'
 import {fly,toggle,toll,settled,sea,orbital} from './aero.js'
-import {ground,shoreline} from './world.js'
+import {ground,over,shoreline} from './world.js'
 import {folding,needed,overlays,remembered,turn as turnDisplay,words as displayWords} from './hud.js'
 import {wear,next} from './livery.js'
 import {navState,closeRange,steerTo,spool} from './helm.js'
@@ -35,6 +35,8 @@ import {T,PI,V} from './art.js'
 import {Ship,clamp,room,entries,sites,systems,decks,levels,where,places,limit} from './ship.js'
 import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
+import {meter} from './meter.js'
+import {shared as town} from './masonry.js'
 import {heavens,curve,sunward,thickness,deck as cloudDeck} from './air.js'
 import {interior} from './interior.js'
 import {spotOn,strikes,severities} from './structure.js'
@@ -61,7 +63,7 @@ const p={map:false,display:'quiet',wheel:{page:'helm',at:-1},tips:{},stirred:0,p
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
 p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.meter=checkpoint.getItem('meridian.meter')==='on';p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
 if(p.harbour!=='Haven')p.harbour='Concord'
 p.fingers=matchMedia('(pointer:coarse)').matches;p.display=remembered(checkpoint);try{Object.assign(p.tips,JSON.parse(checkpoint?.getItem('meridian.tips')||'{}'))}catch{}
 p.auto=p.landing=p.touch=p.touchdown=p.called=null;p.lever=0;p.slide=false;p.jets=thrusterState();p.nav.city=cityState();p.sail=null;p.dest='Lyra';p.course=null;p.sky=weatherState();p.visited=new Set([homeSystem])
@@ -402,6 +404,7 @@ const settings={
    quality=p.graphics==='Performance'?.64:1;renderer.shadowMap.enabled=p.graphics!=='Performance';shadowKey=null;slow=0;fast=0;resize()
  },
  display(){turnDisplay(p,checkpoint)},
+ meter(){p.meter=!p.meter;$('meter').hidden=!p.meter;$('meter').textContent='';keep('meter',p.meter?'on':'off')},
  severity(){s.grade(cycle(Object.keys(severities),s.level));keep('damage',s.level)},
  calm(){p.calm=!p.calm;keep('motion',p.calm?'gentle':'full')},
  alarm(){p.alarm=cycle(Object.keys(alarms),p.alarm);keep('alarm',p.alarm);unlock();audio.audition()},
@@ -909,6 +912,7 @@ function draw(dt){
    u.fade.value=density;u.ice.value=camera.enabled?0:1
    land.moon.material.opacity=.58*density
    vapor.update(p,s,dt,!camera.enabled)
+   Object.assign(town.clock,{value:s.t});town.shipAt.value.set(air.x,orbitalY,air.z,air.yaw)
  }
  // Haze: thin and blue up high, pale at the horizon, thick inside cloud, and teal under water.
  const eye=planet?cam.position.y-(outside?0:deckY-6-air.h):9
@@ -954,7 +958,7 @@ function draw(dt){
    if(planet&&land&&air.h<330){
      const ax=air.x+Math.sin(heading+air.yaw)*d*Math.cos(tilt),az=air.z+Math.cos(heading+air.yaw)*d*Math.cos(tilt)
      // Stay out of the ground, and on the same side of the water as the ship.
-     minHeight=Math.max(minHeight,Math.max(land.elevation(ax,az)+3.5,air.sub<1?sea+1.6:-1e9)-orbitalY)
+     minHeight=Math.max(minHeight,Math.max(land.elevation(ax,az)+3.5,over(ax,az)+2.2,air.sub<1?sea+1.6:-1e9)-orbitalY)
    }
    let h=Math.max(minHeight,d*Math.sin(tilt))
    if(planet&&air.sub>=1)h=Math.min(h,Math.max(2,sea-2-orbitalY))
@@ -1019,7 +1023,8 @@ function draw(dt){
  // Sunlight takes the colour of the star it comes from.
  daystar.set(stars[p.sector].sky.hue).lerp(white,.5)
  if(outside&&planet){
-   ambient.intensity=.62+density*.4;sun.intensity=2.5+1.3*density;sun.color.set(0xfff4e6).multiply(daystar);renderer.toneMappingExposure=.91+.07*density
+   // Low sun, clear sky: about twice as much light from the one as from the other.
+   ambient.intensity=.62+density*.12;sun.intensity=2.5+4.3*density;sun.color.set(0xfff0dc).multiply(daystar);renderer.toneMappingExposure=.91+.05*density
    ambient.color.set(0xcfe2f5);ambient.groundColor.set(0x77715f)
    // Sunlight fades and turns blue-green with depth.
    if(diving){const light=Math.exp(-Math.max(0,sea-eye)/38);sun.intensity=.25+1.9*light;ambient.intensity=.32+.7*light;sun.color.set(0x9fe3e0);ambient.color.set(0x6fc3cf);ambient.groundColor.set(0x12333c)}
@@ -1041,16 +1046,17 @@ function draw(dt){
  }
  if(p.graphics==='Performance'||car)probe.off()
  else if(!outside)scene.environment=probe.room(volume(id,p.levelY),[p.lift?'lift':id+'/'+p.deck,s.alert,s.blackout>.2||p.dark>.5,dim,p.livery,inside.furnished()].join(),[...inside.people.figures,drama.root])
- else if(planet&&air.h<460)scene.environment=probe.sky(ship.hull.position,[ship.hull])
+ else if(planet&&air.h<460)scene.environment=probe.sky(ship.hull.position,[ship.hull,...land.city.fine])
  else if(ext&&p.sail){if(!probe.map||beat++%9===0)probe.sky(ship.hull.position,[ship.hull]);scene.environment=probe.map}
  else probe.off()
  const fine=p.graphics==='High detail'
+ if(planet&&land?.land.visible)land.city.see(cam,land.land,renderer,fine?2048:p.graphics==='Performance'?512:1024)
  camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42,
    weather:aerial?{...skyward,star:daystar,land:land.land,clear:outside?0:19,strength:density,near:foreground(),steps:fine?72:48,scale:fine?2:3}:null})
  drawScreen(s,p,show);updateGlass(s,p,tucked,show.glass);refreshMenu(s,p);drawWheel(s,p)
 }
 // One step of flight through air or water, and what the ship and crew notice of it.
-const surroundings={ground,get drive(){return s.hp.drive/100},assist:true}
+const surroundings={ground,over,get drive(){return s.hp.drive/100},assist:true}
 function atmosphere(stick,dt){
  const a=p.air,before=a.h,was=helmsman.before()
  for(const {kind,power,damage=0,sink=0,drift=0} of fly(a,stick,surroundings,dt)){
@@ -1073,9 +1079,10 @@ function atmosphere(stick,dt){
  }
  if(a.escape){p.auto=null;p.lever=0;leaveAir(p);s.say('Clear of the atmosphere · '+p.sector);sound('ok')}
 }
-let last=0,consoleFrame=0,beat=0
+let last=0,consoleFrame=0,beat=0;const pulse=meter();$('meter').hidden=!p.meter
 function frame(ms){
  let dt=last?clamp((ms-last)/1000,0,.65):0;last=ms
+ const said=p.meter&&pulse(ms);if(said)$('meter').textContent=said.rate+' fps · longest '+said.worst+' ms · '+Math.round(renderer.getPixelRatio()/devicePixelRatio*100)+'% size'
  if(!p.menu&&p.graphics==='Adaptive'){
    if(dt>.19&&quality>.64&&ms>950){quality=.61;renderer.shadowMap.enabled=false;resize()}
    if(dt>.041){slow+=dt>.125?3:1;fast=0}else{slow=Math.max(0,slow-1);if(dt<.021)fast++}

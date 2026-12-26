@@ -2,9 +2,12 @@
 // Heights come from world.js, so the mesh and the flight model can never disagree.
 import {paint,panel,tile,T,PI,tau,V,group,rng,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,trim,bake,screenColor} from './art.js'
 import {terrain,elevation,relief,sites,reach,horizon} from './world.js'
-import {bend,curve,heaven,heavens,sunward} from './air.js'
+import {bend,curve,heaven,heavens,sunward,skyShare} from './air.js'
 import {grove,wild,woodland} from './woods.js'
 import {port} from './port.js'
+import {toTown,outline,bed} from './capital.js'
+import {downtown} from './downtown.js'
+import {shared as town,daylight} from './masonry.js'
 import {sea,crushDepth} from './aero.js'
 
 const noise=`
@@ -32,9 +35,10 @@ vec2 dents(sampler2D m,vec2 p,vec2 dx,vec2 dy,float o,float f){
 function groundMaterial(shared){
  const m=new T.MeshStandardMaterial({roughness:.94,metalness:0})
  m.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,shared,wild,Object.fromEntries(Object.entries(scans).map(([k,value])=>[k,{value}])))
+   Object.assign(s.uniforms,shared,town,wild,Object.fromEntries(Object.entries(scans).map(([k,value])=>[k,{value}])))
    s.vertexShader='varying vec3 vLand;varying vec3 vUp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLand=position;vUp=normal;')
-   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform mat3 normalMatrix;uniform float cold,time,molten;uniform vec3 soilA,soilB,rockA,rockB;\n${noise}\n${grove}\n${scan}\n`+s.fragmentShader
+   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform mat3 normalMatrix;uniform float cold,time,molten;uniform vec3 soilA,soilB,rockA,rockB;\n${noise}\n${grove}\n${daylight}\n${scan}\n`+s.fragmentShader
+     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );if(UNROLLED_LOOP_INDEX==0)directLight.color*=daylight(vLand).x;'))
      .replace('#include <color_fragment>',`#include <color_fragment>
        vec2 g=vLand.xz;float range=length(vViewPosition),near=1.-smoothstep(60.,420.,range),middle=1.-smoothstep(300.,1500.,range);
        float large=fbm2(g*.013),broad=fbm2(g*.0037+3.),mid=mix(.5,fbm2(g*.11),middle),cut=crag(g*.034+large*1.4),y=vLand.y;
@@ -74,6 +78,7 @@ function groundMaterial(shared){
        diffuseColor.rgb=c;
        // Young lava in the low ground, brightest in its cracks.
        float vein=pow(1.-abs(fbm2(g*.021+large)*2.-1.),20.)+.5*pow(1.-abs(value2(g*.19+mid*2.)*2.-1.),9.)*smoothstep(.52,.72,large);lava=molten*vein*smoothstep(52.,2.,y)*(.75+.25*sin(time*.7+large*30.));`)
+     .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*='+skyShare+';')
      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.42,damp*(1.-wet)*.8);roughnessFactor=mix(roughnessFactor,.7,snow);')
      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=mix(vec3(1.,.12,.02),vec3(1.,.55,.16),clamp(lava,0.,1.))*lava*2.4;')
      .replace('void main() {','float lava=0.;\nvoid main() {')
@@ -94,20 +99,35 @@ function skirt(parent,material){
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(index);g.computeVertexNormals()
  const m=mesh(parent,g,material);m.castShadow=m.receiveShadow=false;m.frustumCulled=false
 }
+// One sheet cut into squares, so that only those in view are drawn. They share their vertices and
+// each has its own list of triangles. The margin allows for the curve of the planet.
+function tiles(parent,g,material,cells,parts){
+ const {index,attributes:{position:p}}=g,out=[],step=Math.ceil(cells/parts),size=new T.Vector3()
+ for(let j=0;j<cells;j+=step)for(let i=0;i<cells;i+=step){
+   const w=Math.min(step,cells-i),h=Math.min(step,cells-j),own=new Uint32Array(w*h*6),box=new T.Box3(),at=new T.Vector3()
+   for(let r=0;r<h;r++)own.set(index.array.subarray(((j+r)*cells+i)*6,((j+r)*cells+i+w)*6),r*w*6)
+   for(let k=0;k<own.length;k+=6)for(const q of [own[k],own[k+4],own[k+5]])box.expandByPoint(at.fromBufferAttribute(p,q))
+   const piece=new T.BufferGeometry();for(const [k,a] of Object.entries(g.attributes))piece.setAttribute(k,a)
+   piece.setIndex(new T.BufferAttribute(own,1));const middle=box.getCenter(new T.Vector3());piece.boundingSphere=new T.Sphere(middle,box.getSize(size).length()/2+60+.1*middle.length());out.push(mesh(parent,piece,material))
+ }
+ return out
+}
 function groundMesh(parent,shared){
  const {n,line,heights}=terrain(),pos=new Float32Array(n*n*3),index=new Uint32Array((n-1)*(n-1)*6)
  for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++){pos[k++]=line[i];pos[k++]=heights[j*n+i];pos[k++]=line[j]}
  for(let j=0,k=0;j<n-1;j++)for(let i=0;i<n-1;i++){const a=j*n+i;index.set([a,a+n,a+1,a+1,a+n,a+n+1],k);k+=6}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(index,1));g.computeVertexNormals()
- const m=mesh(parent,g,groundMaterial(shared));m.castShadow=false;m.receiveShadow=true;skirt(parent,m.material);return m
+ const material=groundMaterial(shared);for(const m of tiles(parent,g,material,n-1,6)){m.castShadow=false;m.receiveShadow=true}skirt(parent,material)
 }
 // The sea carries the depth below it at each vertex, for colour, clarity and surf.
 function seaMesh(parent,shared){
- const N=190,pos=[],depth=[],index=[],line=outward(N,.07,3.4),near=v=>Math.abs(v)<reach
- for(const z of line)for(const x of line){pos.push(x,0,z);depth.push(sea-(near(x)&&near(z)?elevation(x,z):relief(x,z)))}
- for(let j=0;j<N;j++)for(let i=0;i<N;i++){const a=j*(N+1)+i;index.push(a,a+N+1,a+1,a+1,a+N+1,a+N+2)}
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('depth',new T.Float32BufferAttribute(depth,1));g.setIndex(index)
- const m=mesh(parent,g,new T.ShaderMaterial({uniforms:shared,transparent:true,side:T.DoubleSide,
+ const N=190,pos=[],depth=[],index=new Uint32Array(N*N*6),line=outward(N,.07,3.4),near=v=>Math.abs(v)<reach
+ // The city's harbour and canal are narrower than these squares, so under the city it is all deep.
+ const bottom=(x,z)=>outline(...toTown(x,z))<10?bed:near(x)&&near(z)?elevation(x,z):relief(x,z)
+ for(const z of line)for(const x of line){pos.push(x,0,z);depth.push(sea-bottom(x,z))}
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++){const a=j*(N+1)+i;index.set([a,a+N+1,a+1,a+1,a+N+1,a+N+2],(j*N+i)*6)}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('depth',new T.Float32BufferAttribute(depth,1));g.setIndex(new T.BufferAttribute(index,1))
+ const material=new T.ShaderMaterial({uniforms:shared,transparent:true,side:T.DoubleSide,
    vertexShader:`attribute float depth;varying vec3 world;varying vec2 at;varying float under;
    void main(){at=position.xz;under=depth;vec4 p=modelMatrix*vec4(position,1.);p.y-=dot(p.xz,p.xz)*${curve.toExponential(4)};world=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
    fragmentShader:`varying vec3 world;varying vec2 at;varying float under;uniform float time,fade,hazeDensity,cold,molten,turn;uniform vec3 haze,shoal,abyss,wash;${noise}${heaven}
@@ -140,8 +160,8 @@ function seaMesh(parent,shared){
     c=mix(c,vec3(.86,.92,.95),foam);
     float clear=clamp(.38+body*.9+fresnel+foam,0.,1.)*smoothstep(-.25,.15,under);
     gl_FragColor=vec4(mix(c,haze,1.-exp(-pow(range*hazeDensity,2.))),fade*clear);${screenColor}
-   }`}),0,sea,0)
- m.renderOrder=-1;return m
+   }`})
+ for(const m of tiles(parent,g,material,N,6)){m.position.y=sea;m.renderOrder=-1}return material
 }
 // Offshore platform: a landing-lit deck on four legs, with stores and a crane.
 function platform(parent){
@@ -239,18 +259,19 @@ export function landscape(parent){
  const occlusion=shade.clone();occlusion.opacity=.61
  panel(under,occlusion,0,.042,-2,24,28,-PI/2)
  port(pad);bake(pad)
+ const city=downtown(land)
 
  // The valley is faded in behind the limb while the ship is still above the cloud.
- const ground=group(land),fixed=new Set([sky,moon,ground,near,forest.mesh])
+ const ground=group(land),fixed=new Set([sky,moon,ground,near,forest.mesh,city.root])
  for(const child of [...land.children])if(!fixed.has(child))ground.add(child)
  const copies=new Map()
  ground.traverse(o=>{
-   if(!o.material||o===water)return
+   if(!o.material||o.material===water)return
    if(!copies.has(o.material)){const c=o.material.clone();Object.assign(c,{onBeforeCompile:o.material.onBeforeCompile,customProgramCacheKey:o.material.customProgramCacheKey});copies.set(o.material,c.isShaderMaterial?c:bend(c))}
    o.material=copies.get(o.material)
    if(!o.material.transparent){o.material.transparent=true;o.renderOrder=-2}
  })
- return {land,near,forest,sky,
+ return {land,near,forest,sky,city,
  // What the thrusters do to whatever is under the ship.
  blow(x,z,power,tall){
    const h=Math.hypot(x,z)<21?0:elevation(x,z),wet=h<sea,dry=h>.5||!wet,{wash,v}=fx,on=power>.015
@@ -259,14 +280,15 @@ export function landscape(parent){
    v.hue.value.set(!dry||h===0?0xe8f2f8:shared.molten.value?0x6f625a:shared.cold.value?0xf2f8ff:0xc9b492)
  },under,moon,elevation,spray:fx,fade(value,time,fog,turn=0){
    for(const [base,m] of copies)m.opacity=value*base.opacity
-   ground.visible=value>.002
+   ground.visible=value>.002;city.fade(value)
    shared.time.value=time;shared.fade.value=value;shared.turn.value=turn
    // These shaders mix in display space, so hand them the haze as it looks on screen.
    if(fog){shared.haze.value.copy(fog.color).convertLinearToSRGB();shared.hazeDensity.value=fog.density}
- },setBiome({cold,zenith,soil,rock,frost,sea,moon:[x,y,size,tint],glow=0,woods=[0,0,0]}){
+ },setBiome({cold,zenith,soil,rock,frost,sea,moon:[x,y,size,tint],glow=0,woods=[0,0,0],city:who}){
+   city.settle({...who,bare:!cold&&!woods[0]},glow?.8:.2)
    ;[wild.thick.value,wild.pine.value,wild.autumn.value]=woods
    shared.cold.value=cold;shared.frost.value=frost;heavens.zenith.value.set(...zenith);shared.molten.value=glow
-   shared.soilA.value.set(...soil[0]);shared.soilB.value.set(...soil[1]);shared.rockA.value.set(...rock[0]);shared.rockB.value.set(...rock[1]);shared.shoal.value.set(...sea[0]);shared.abyss.value.set(...sea[1])
+   shared.soilA.value.set(...soil[0]);shared.soilB.value.set(...soil[1]);town.green.value.set(...soil[1]).multiplyScalar(1.05);town.cover.value.set(...(cold?[.72,.78,.85,.8]:glow?[.028,.027,.029,.8]:woods[0]?[0,0,0,0]:[...soil[0].map(v=>v*.95),.5]));shared.rockA.value.set(...rock[0]);shared.rockB.value.set(...rock[1]);shared.shoal.value.set(...sea[0]);shared.abyss.value.set(...sea[1])
    moon.position.x=x;moon.position.y=y;moon.scale.setScalar(size);moon.material.color.set(tint)
  }}
 }

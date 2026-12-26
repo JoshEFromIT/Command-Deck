@@ -3,6 +3,7 @@
 // one mesh and one material; what each is made of travels with its vertices.
 import {T,PI,tau,group,mesh,box,cyl,ring,pipe,halo,oval,rng,paint,ice,ivory,ink,rim,silver,trim,lit,finish} from './art.js'
 import {forms,block,slab,round} from './skyline.js'
+import {skyShare} from './air.js'
 const {sin,cos}=Math
 
 const grit=`float h2(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
@@ -19,6 +20,7 @@ const patch=(m,vertex,fragment,extra={})=>{
    s.vertexShader=vertex[0]+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+vertex[1])
    s.fragmentShader=vertex[0].replace(/attribute[^;]+;/g,'')+grit+(fragment.head||'')+'\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat rough=roughness,metal=metalness;vec3 glow=vec3(0.),lean=vec3(0.);\n'+fragment.body)
     .replace('#include <roughnessmap_fragment>','float roughnessFactor=rough;').replace('#include <metalnessmap_fragment>','float metalnessFactor=metal;')
+    .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*='+skyShare+';')
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(normal+lean);')
     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=glow;')
  }

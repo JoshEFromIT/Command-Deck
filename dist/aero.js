@@ -42,7 +42,7 @@ export const slowest=h=>Math.sqrt(6.9/(26/900*density(h)+gravity/orbital**2))
 // rate of climb and `rudder` turns her on the spot. Jets make the speed, so she can back up.
 export const fieldTop=130       // height above ground at which the lift field lets go
 const held=(agl,drive)=>15*drive*smooth(170,110,agl)
-function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},{ground,drive=1,assist=true,edge=1350},dt){
+function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},{ground,over=ground,drive=1,assist=true,edge=1350},dt){
  const rho=density(a.h),floor=ground(a.x,a.z),wetFloor=floor<sea-.5
  a.agl=a.h-(wetFloor&&a.h>sea-keel+.6?sea-keel+.6:floor)
  // Fraction of the hull under water; the centre sits on the surface at one half.
@@ -115,7 +115,7 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0},
    if(a.v>14&&a.gear<.5&&!a.hover){
      let clear=-1e9,px=a.x,pz=a.z,way=a.yaw
      for(let t=0;t<=3.2;t+=.4){
-       const g=ground(px,pz)
+       const g=over(px,pz)                             // roofs count as well as rock
        clear=Math.max(clear,g>sea?g+15-t*2:a.v>34?sea+9:-1e9)
        way+=a.turn*.4;px-=Math.sin(way)*a.v*.4;pz-=Math.cos(way)*a.v*.4
      }

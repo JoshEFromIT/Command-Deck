@@ -3,12 +3,13 @@
 // stands there, how tall, and of which kind. Nothing is stored, however far the ship flies.
 import {T,V,rng,tau} from './art.js'
 import {terrain,reach,cells,sites} from './world.js'
-import {bend} from './air.js'
+import {bend,skyShare} from './air.js'
+import {shapes} from './capital.js'
 
 export const wild={thick:{value:0},pine:{value:1},autumn:{value:0}}      // set per world
-const clearings=Object.values(sites).filter(s=>s.kind==='land').map(s=>`smoothstep(${(s.r*1.5+(s.x?0:30)).toFixed(1)},${(s.r*2.6+(s.x?0:46)).toFixed(1)},length(g-vec2(${s.x.toFixed(1)},${s.z.toFixed(1)})))`).join('*')
+const clearings=Object.values(sites).filter(s=>s.kind==='land').map(s=>`smoothstep(${(s.r*1.5+(s.x?0:30)).toFixed(1)},${(s.r*2.6+(s.x?0:46)).toFixed(1)},length(g-vec2(${s.x.toFixed(1)},${s.z.toFixed(1)})))`).concat('smoothstep(6.,46.,townEdge(toTown(g)))').join('*')
 // How close the trees stand at a place, from open ground to forest. Needs value2 and hash2.
-export const grove=`uniform float thick,pine,autumn,frost;
+export const grove=`${shapes}uniform float thick,pine,autumn,frost;
 float grove(vec2 g,float y){
   float n=value2(g*.0057+11.)*.5+value2(g*.019+3.)*.3+value2(g*.057+7.)*.2,line=min(frost,420.);
   return thick<=0.?0.:smoothstep(.66-.3*thick,.78-.3*thick,n)*smoothstep(3.5,8.,y)*(1.-smoothstep(line-70.,line-22.,y+(n-.5)*60.))*${clearings};}`
@@ -62,6 +63,7 @@ export function woodland(parent){
          leaf.a*=1.+mip*.32;diffuseColor.rgb=leaf.rgb*vTone*(vLeaf.x<.75?vec3(.6,.55,.5):vec3(.9));diffuseColor.a=clamp((leaf.a-.45)/max(fwidth(leaf.a),.08)+.5,0.,1.);`)
        .replace('#include <alphatest_fragment>','if(diffuseColor.a<.06)discard;')
        .replace('#include <normal_fragment_begin>','float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
+       .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*='+skyShare+';')
        .replace('#include <opaque_fragment>','gl_FragColor=vec4(outgoingLight,diffuseColor.a);')
    }
    bend(material);const o=new T.Mesh(geometry,material);o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;parent.add(o);this.mesh=o;return o

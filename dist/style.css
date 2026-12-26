@@ -15,6 +15,7 @@ html,body{margin:0;background:#080b0d;color:var(--iv);overflow:hidden;overscroll
 #world{pointer-events:auto;display:block}
 #wash{background:#dcefff;opacity:0}
 #load{display:grid;align-content:center;text-align:center;background:#10161a;color:var(--iv);letter-spacing:.21em;font:30px var(--title)}
+#meter{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(0px,env(safe-area-inset-top)) + 54px);font:11px var(--display);color:#cfe3ec;opacity:.72;pointer-events:none;z-index:5}
 #load small{margin-top:14px;color:var(--led)}
 button,.heading,.pair,.sub{display:flex;align-items:center}
 small,#hint{font:500 12px/1.35 var(--mono);letter-spacing:.05em}

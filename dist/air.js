@@ -4,6 +4,7 @@
 import {T,V} from './art.js'
 // All of this is in the frame of the land: x and z from the pad, y above it.
 export const sunward=V(.67,.42,.48).normalize()
+export const skyShare=.6                         // how much of the open sky's light the ground gets
 export const curve=1/80000                       // the ground falls away by this much times distance squared
 export const deck={base:166,top:300,high:470}    // the cumulus layer and the ice cloud over it
 export const heavens={sunward:{value:sunward},zenith:{value:V(.055,.19,.46)},hazeTint:{value:new T.Color(.78,.84,.89)},airness:{value:1},dip:{value:0}}

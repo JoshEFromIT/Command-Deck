@@ -484,6 +484,26 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  assert(place({x:0,z:30}).r===21,'near the pad, the pad')
  console.log('Landing by steps passed')
 }
+{// The city is one plan: the same every time, on firm ground, and the same for whoever asks.
+ const city=await import('./dist/capital.js'),{ground:floor,over,sites}=await import('./dist/world.js'),{place:choose,begin,run:step}=await import('./dist/landing.js'),{lots,trees,people}=city.plan()
+ assert(lots.length>900&&trees.length>4000&&people>1e6,'a city of '+lots.length+' buildings and '+people+' people');assert(Math.max(...lots.map(o=>o.h))>110)
+ for(const [u,v] of [[0,0],[-150,90],[120,-200]]){const [a,b]=city.toTown(...city.toWorld(u,v));assert(Math.abs(a-u)+Math.abs(b-v)<1e-9)}
+ let crossed=0;for(const o of lots){
+   assert(city.dry(o.u,o.v)<-.7,'building '+o.id+' stands on land');assert.equal(over(o.x,o.z)>=o.y+o.h-1e-9,true,'its roof is where the flight model looks')
+   for(const q of city.plan().index.near(o.x,o.z,1))if(q.id<o.id&&q.name!=='podium'&&o.name!=='podium'&&Math.abs(q.x-o.x)<Math.min(q.w,q.d,o.w,o.d)*.4&&Math.abs(q.z-o.z)<Math.min(q.w,q.d,o.w,o.d)*.4)crossed++}
+ assert(crossed<6,crossed+' buildings stand in one another')
+ for(const b of city.bridges)assert(city.water(b.u,b.v)<-8,'bridges cross water')
+ const spire=lots.find(o=>o.name==='spire'),level=[spire.x-60,spire.y+70,spire.z],hit=city.trace([level[0],level[1],level[2]],[1,0,0],200);assert(hit&&hit.t>0&&hit.n[0]<0,'a line meets the first wall in its way')
+ assert.equal(city.trace([spire.x,spire.y+300,spire.z],[0,-1,0],400).lot,spire,'and from above the spire');assert.equal(city.trace([spire.x-200,400,spire.z],[1,0,0],400),null)
+ const {x,z}=sites.skyport;assert(city.open(x,z,17)&&Math.abs(floor(x,z)-sites.skyport.h)<.01,'the Skyport is clear and level');assert(!city.open(spire.x,spire.z,8))
+ // Low over the rooftops with the crew's help, she never meets one.
+ for(const lane of [-140,-60,20,90]){const a=Object.assign(airState(),{x:lane,z:-150,h:26,v:38,yaw:0});let close=99;for(let t=0;t<16;t+=1/60){fly(a,{thrust:.5},{ground:floor,over,assist:true},1/60);close=Math.min(close,a.h-over(a.x,a.z))}assert(close>1,'lane '+lane+' clears the roofs by '+close.toFixed(1))}
+ // Asked to land among towers, she goes up, over them and down at the port.
+ const a=Object.assign(airState(),{x:-120,z:-330,h:14,hover:true}),site=choose(a);assert.equal(site.name,'Skyport');const l=begin(site);let near=99;for(let t=0;t<90&&l.at<1;t+=1/60){if(!l.go)l.go=true;fly(a,step(l,a,false,1/60)||{hover:true},{ground:floor,over,assist:true},1/60);if(t>6)near=Math.min(near,a.h-over(a.x,a.z))}
+ assert(l.at>=1&&near>3,'over the roofs to the port, '+near.toFixed(1)+' clear')
+ const {meter}=await import('./dist/meter.js'),m=meter();let said;for(let ms=1;ms<1100;ms+=20)said=m(ms)||said;assert(said.rate>=49&&said.rate<=51&&said.worst===20)
+ console.log('City plan, roofs, port and frame meter passed')
+}
 {// The ground every pilot flies over: water round the pad and under the quay, a sea to the west,
  // levelled landing places, and a mesh that agrees with the function it was drawn from.
  const {relief,elevation,horizon}=await import('./dist/world.js')
