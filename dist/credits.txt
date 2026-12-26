@@ -87,6 +87,13 @@ https://kenney.nl/assets/rpg-audio
 These excerpts have been edited for interactive playback.
 https://creativecommons.org/publicdomain/zero/1.0/
 
+PLANTS AND GROUND
+
+Leaves and ground textures from EZ Tree by Daniel Greenheck, MIT license
+https://github.com/dgreenheck/ez-tree
+Bark by Poly Haven, https://polyhaven.com/a/bark_brown_02, CC0
+Parquet from ambientCG, https://ambientcg.com/view?id=WoodFloor041, CC0
+
 RENDERER AND TYPEFACES
 
 Three.js and GLTFLoader, MIT license
