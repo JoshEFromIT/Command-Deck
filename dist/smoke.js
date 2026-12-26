@@ -6,9 +6,9 @@
 // All of it is in the frame of the land. Colours are premultiplied, so one draw call can hold
 // flame that only adds light and soot that only takes it away, sorted from far to near.
 import {T} from './art.js'
-import {heavens,heaven,curve,sunward} from './air.js'
+import {heavens,heaven,level,falls,sunward} from './air.js'
 const {exp,min,max,floor,log2,abs}=Math
-export const kinds={smoke:0,dust:1,water:2,spark:3}
+export const kinds={smoke:0,flame:.4,dust:1,water:2,spark:3}
 const row=16                                 // numbers per puff
 
 // ---- Sixteen puffs drawn once: where each is solid, how thick, and which way its heads face.
@@ -27,39 +27,46 @@ function sheet(renderer){
 }
 const vertexShader=`attribute vec4 from,vel,body,look;uniform float clock,tall;uniform vec3 wind;uniform vec4 murk;
 varying vec2 at;varying vec4 vLook;varying float age,old,deep,size,fade,far;varying vec3 air,sun;
-${heaven}
+${falls}${heaven}
 void main(){
   float t=clock-from.w,k=max(body.z,.02),e=exp(-k*t),kind=look.z;age=clamp(t/vel.w,0.,1.);old=max(0.,t);
   // Pushed by the wind and lifted by its own heat, or pulled down by its weight, against drag.
   vec3 drift=vec3(wind.x*(kind>2.5?0.:1.),body.w/k,wind.z*(kind>2.5?0.:1.)),p=from.xyz+drift*t+(vel.xyz-drift)*(1.-e)/k;
-  size=mix(body.x,body.y,1.-exp(-age*2.7));vLook=look;vec4 w=modelMatrix*vec4(p,1.);vec3 ray=w.xyz-cameraPosition;float l=length(ray);
-  w.y-=dot(w.xz,w.xz)*${curve.toExponential(4)};vec4 v=viewMatrix*w;mat3 turned=mat3(viewMatrix)*mat3(modelMatrix);sun=turned*vec3(${sunward.toArray().map(v=>v.toFixed(5)).join()});
+  size=mix(body.x,body.y,1.-exp(-age*2.7));vLook=look;vec4 w=modelMatrix*vec4(p,1.);mat3 home=transpose(mat3(modelMatrix));vec3 ray=home*(w.xyz-cameraPosition);float l=length(ray);
+  w.xyz=falls(w.xyz);vec4 v=viewMatrix*w;mat3 turned=mat3(viewMatrix)*mat3(modelMatrix);sun=turned*vec3(${sunward.toArray().map(v=>v.toFixed(5)).join()});
   if(kind>2.5){vec3 q=turned*(drift+(vel.xyz-drift)*e);vec2 d=normalize(q.xy+1e-4);float long0=size+length(q.xy)*.045;at=position.xy;v.xy+=d*position.y*long0+vec2(-d.y,d.x)*position.x*max(size*.3,-v.z*.0011);}
-  else{float r=look.w*6.2832+(fract(look.w*7.)-.5)*2.2*(1.-exp(-age*2.)),c=cos(r),s=sin(r);mat2 m=mat2(c,s,-s,c);v.xy+=m*position.xy*size;v.z+=size*.2;sun.xy=sun.xy*m;
-    float tile=floor(fract(look.w*13.7)*16.);at=(vec2(mod(tile,4.),floor(tile/4.))+position.xy*.98+.5)/4.;}
+  else{float tile=floor(fract(look.w*13.7)*16.);
+    // Flames and spray are drawn out along the way they move; smoke and dust turn over as they grow.
+    if(kind>1.5||kind>.3&&kind<.5){vec3 q=turned*(drift+(vel.xyz-drift)*e);vec2 d=normalize(q.xy+vec2(0.,.02)),c=vec2(d.y,-d.x);float s=1.+min(1.5,length(q.xy)*(kind<1.?.22:.13));v.xy+=(c*position.x+d*position.y*s)*size;sun.xy=vec2(dot(sun.xy,c),dot(sun.xy,d));}
+    else{float r=look.w*6.2832+(fract(look.w*7.)-.5)*2.2*(1.-exp(-age*2.)),c=cos(r),s=sin(r);mat2 m=mat2(c,s,-s,c);v.xy+=m*position.xy*size;sun.xy=sun.xy*m;}
+    v.z+=size*.2;at=(vec2(mod(tile,4.),floor(tile/4.))+position.xy*.98+.5)/4.;}
   deep=-v.z;gl_Position=projectionMatrix*v;
   fade=smoothstep(0.,.05,age+step(.5,look.x))*(1.-smoothstep(.55,1.,age))*(kind>2.5?1.:smoothstep(.35,1.3,deep/size));
   // The air between here and the eye, thinner with height.
-  float up=ray.y/max(l,.01),g=up*l*murk.y,y=max(0.,cameraPosition.y-modelMatrix[3].y);far=1.-exp(-murk.x*l*exp(-y*murk.y)*(abs(g)<.001?1.:(1.-exp(-g))/g)-pow(l*murk.z,2.));
+  float up=ray.y/max(l,.01),g=up*l*murk.y,y=max(0.,(home*(cameraPosition-modelMatrix[3].xyz)).y);far=1.-exp(-murk.x*l*exp(-y*murk.y)*(abs(g)<.001?1.:(1.-exp(-g))/g)-pow(l*murk.z,2.));
   vec3 way=ray/max(l,.01);air=pow(max(heaven(normalize(vec3(way.x,max(way.y,.02),way.z))),0.),vec3(2.2));
 }`
 const fragmentShader=`varying vec2 at;varying vec4 vLook;varying float age,old,deep,size,fade,far;varying vec3 air,sun;uniform sampler2D puffs,depth;uniform vec4 lens;uniform vec3 sunlight,skylight;
-vec3 burning(float t){return mix(mix(vec3(.5,.035,.004),vec3(2.7,.62,.07),smoothstep(.1,.42,t)),vec3(8.,4.6,1.5),smoothstep(.45,1.05,t))*smoothstep(.02,.2,t);}
+vec3 burning(float t){return mix(mix(vec3(.55,.07,.008),vec3(2.7,.7,.085),smoothstep(.1,.42,t)),vec3(7.2,3.7,1.),smoothstep(.45,1.1,t))*smoothstep(.05,.3,t);}
 void main(){
   float kind=vLook.z;
   if(kind>2.5){float d=length(at)*2.,a=smoothstep(1.,.1,d)*fade;gl_FragColor=vec4(burning(vLook.x*(1.-age*.8))*a*2.2*(1.-far),0.);}
   else{
     vec4 k=texture2D(puffs,at);
     // It wears through where it is thin first.
-    float thin0=kind<.5?.36:.62,worn=age*age*.72-.05-.12*(kind<.5?0.:1.),a=smoothstep(worn,worn+thin0,k.g)*k.r*fade*(kind<.5?1.:kind<1.5?.72:.86);if(a<.004)discard;
+    float thin0=kind<.5?mix(.34,.85,age):.62,worn=age*age*.72-.05-.12*(kind<.5?0.:1.),a=smoothstep(worn,worn+thin0,k.g)*k.r*fade*(kind<.5?1.:.72);
+    // Spray comes apart into drops.
+    if(kind>1.5)a*=smoothstep(0.,.42,texture2D(puffs,fract(at*vec2(11.,4.)+vLook.w*7.)).g+.5-age*.95)*mix(.3,1.15,vLook.y);
+    if(a<.004)discard;
     // Soft where it meets something solid.
     if(lens.w>.5){float z=texture2D(depth,gl_FragCoord.xy*lens.xy).x;if(z<1.){float solid=lens.z*9400./(9400.-(9400.-lens.z)*z);a*=clamp((solid-deep)/(size*.34),0.,1.);}}
-    vec2 q=k.ba*2.-1.;vec3 n=vec3(q,sqrt(max(.05,1.-dot(q,q))));
-    float lit=clamp(dot(n,sun)*.58+.42,0.,1.);lit=lit*lit*mix(1.,.62,k.g)+max(0.,-sun.z)*(1.-k.g)*.3;
+    // Young smoke is all heads; as it spreads they run together into one soft shape.
+    vec2 q=k.ba*2.-1.,b=fract(at*4.)*2.-1.;float calm=clamp(.1+age*.95,0.,.72);vec3 n=normalize(mix(vec3(q,sqrt(max(.05,1.-dot(q,q)))),vec3(b,sqrt(max(.05,1.-dot(b,b)))),calm));
+    float lit=clamp(dot(n,sun)*.58+.42,0.,1.);lit=lit*lit*mix(1.,.62,mix(k.g,.5,calm))+max(0.,-sun.z)*(1.-k.g)*.3;
     vec3 base=kind<.5?mix(vec3(.018,.0165,.016),vec3(.42,.41,.4),vLook.y):kind<1.5?mix(vec3(.12,.098,.074),vec3(.255,.24,.218),vLook.y):vec3(.62,.7,.74);
     vec3 c=base*(sunlight*lit+skylight*(.62+.38*n.y));
     // Fire cools by the second, last where it is thickest.
-    float cool=exp(-old*1.25),hot=vLook.x>0.?clamp(vLook.x*cool+(k.g-.5)*step(.2,vLook.x)*sqrt(cool)*.9,0.,1.4):0.;
+    float cool=exp(-old*1.25),hot=vLook.x>0.?clamp(vLook.x*cool+(k.g-.5)*step(.2,vLook.x)*pow(cool,.75)*.9,0.,1.4):0.;
     // Sheer flame lets light through; soot does not.
     float cover=a*(1.-.72*smoothstep(.25,.8,hot));
     gl_FragColor=vec4(mix(c*cover+burning(hot)*a*step(.001,vLook.x),air*cover,far),cover);
@@ -72,7 +79,7 @@ export function smoke(parent,room=4096){
  const own=new Float32Array(room*row),sorted=new Float32Array(room*row),buffer=new T.InstancedInterleavedBuffer(sorted,row,1),g=new T.InstancedBufferGeometry();buffer.setUsage(T.DynamicDrawUsage)
  g.setAttribute('position',new T.Float32BufferAttribute([-.5,-.5,0,.5,-.5,0,.5,.5,0,-.5,.5,0],3));g.setIndex([0,1,2,0,2,3])
  for(const [k,o] of [['from',0],['vel',4],['body',8],['look',12]])g.setAttribute(k,new T.InterleavedBufferAttribute(buffer,4,o));g.instanceCount=0
- const u={...heavens,clock:{value:0},tall:{value:720},wind:{value:new T.Vector3(1.15,0,.55)},murk:{value:new T.Vector4(.0006,1/150,0,0)},puffs:{value:null},depth:{value:null},lens:{value:new T.Vector4(1,1,.5,0)},sunlight:{value:new T.Vector3(2.1,2,1.8)},skylight:{value:new T.Vector3(.34,.42,.52)}}
+ const u={...heavens,upright:level.upright,pivot:level.pivot,clock:{value:0},tall:{value:720},wind:{value:new T.Vector3(1.15,0,.55)},murk:{value:new T.Vector4(.0006,1/150,0,0)},puffs:{value:null},depth:{value:null},lens:{value:new T.Vector4(1,1,.5,0)},sunlight:{value:new T.Vector3(2.1,2,1.8)},skylight:{value:new T.Vector3(.34,.42,.52)}}
  const o=new T.Mesh(g,new T.ShaderMaterial({uniforms:u,vertexShader,fragmentShader,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}))
  o.frustumCulled=false;o.castShadow=o.receiveShadow=false;o.renderOrder=6;o.userData.keep=true;parent.add(o)
  let n=0,over=0,now=0;const eye=new T.Matrix4(),steps=256,tally=new Uint32Array(steps+1),keyOf=new Uint16Array(room),seen=new Uint16Array(room)

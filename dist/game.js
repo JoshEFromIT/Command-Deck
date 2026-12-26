@@ -41,7 +41,7 @@ import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
 import {meter} from './meter.js'
 import {shared as town} from './masonry.js'
-import {heavens,curve,sunward,thickness,deck as cloudDeck} from './air.js'
+import {heavens,level,fallen,curve,sunward,thickness,deck as cloudDeck} from './air.js'
 import {interior} from './interior.js'
 import {spotOn,strikes,severities} from './structure.js'
 import {battleSpool} from './battle.js'
@@ -867,12 +867,14 @@ function lighting(exterior){
 }
 const deepSpace=new T.Color(0x01030a)
 // A place on the land as it is drawn: out where the camera is, and lower with distance.
-function worldly(at){const q=land.land.localToWorld(V(...at));q.y-=(q.x*q.x+q.z*q.z)*curve;return q}
+const worldly=at=>fallen(land.land.localToWorld(V(...at)))
 // Where each thing that can be marked stands in the world at this moment.
-const pins=marks($('marks'),{cam,hull:ship.hull,at:{
+const pins=marks($('marks'),{cam,at:{
  fighting:()=>fx.fx.visible,foe:h=>fx.fx.localToWorld(V(...s.battle.local(h,s))),hostile:()=>fx.hostile.getWorldPosition(V()),
  planet:()=>space.world.getWorldPosition(V()),cityShown:()=>city.shown,city:()=>city.city.root.getWorldPosition(V()),
- sight:(v=p.guns.aim)=>v&&worldly(v),reading:()=>reading(p.guns,field?.town),
+ sight:(v=p.guns.aim)=>v&&worldly(v),
+ // A way to go, in her own axes, as a point far off along it.
+ way:(x,y,z)=>p.out?V(x,ship.hull.position.y+y,z):V(x,y,z).applyQuaternion(leaning).add(cam.position),reading:()=>reading(p.guns,field?.town),
  // The part of the view that looks out. On the bridge that is the main viewer, wherever it falls on the screen.
  window(){const a=V(5.6,3.62,16.2).project(cam),b=V(5.6,1.62,16.2).project(cam);return {wide:clamp(a.x*(!p.tall&&overlays(s,p).some(Boolean)?.47:1),.3,.8),high:a.y,low:b.y}}}})
 // A place in the city to look from: which way its ground lies, and the turn that levels it.
@@ -899,6 +901,24 @@ function foreground(){
    for(const root of [ship.hull,inside.root,fx.fx,land.near,...blaze.roots])root.traverse(o=>{if((o.isMesh||o.isSprite||o.isPoints||o.isLine)&&(Array.isArray(o.material)?o.material[0]:o.material).transparent)glassy.push(o)})
  }
  return land?.land.visible?[...glassy,...field.glowing()]:glassy
+}
+// On the bridge she stands still, and the world outside rolls and pitches round the captain's
+// chair. The main viewer looks a little below the bow, and further down when there is something
+// to see there: what the guns are on, or the pad while she comes down to it.
+const chair=V(),leaning=new T.Quaternion(),angles=new T.Euler(0,0,0,'ZXY')
+function tiltWorld(dt,outside){
+ const {air:a,motion:m,guns:g,landing:l}=p,{upright,pivot,sunAt,sunHue,skyHue}=level,at=g.armed&&p.airborne?p.pointer&&!p.pinned&&!g.lock?null:g.aim:l?[l.site.x,l.site.h||0,l.site.z]:null
+ let want=p.walk?0:p.airborne?g.armed?.075+.3*clamp(a.agl/90,0,1):.075:.03
+ if(at&&!p.walk){const dx=at[0]-a.x,dz=at[2]-a.z,far=Math.hypot(dx,dz);if(-(dx*Math.sin(a.yaw)+dz*Math.cos(a.yaw))>far*.4)want=clamp(Math.atan2(a.h+7.3-at[1],far+10)+.09,.05,.62)}
+ m.dip=ease(m.dip,want,1.7,dt)
+ if(outside){pivot.value.set(0,0,0);upright.value.set(0,1,0);leaning.identity();sunAt.value.w=0;skyHue.value=1;return}
+ pivot.value.copy(chair.set(0,p.levelY+1.3,26));angles.set(m.dip-m.pitch*.85,0,-m.bank*.8);leaning.setFromEuler(angles);land.land.rotation.set(angles.x,-a.yaw,angles.z,'ZXY')
+ land.land.position.sub(chair).applyQuaternion(leaning).add(chair);upright.value.set(0,1,0).applyQuaternion(leaning)
+}
+// The land seen from inside is lit by its own sun, not by the lamps in the cabin.
+function sunlit(density){
+ const {sunAt,sunHue,skyHue}=level,v=V().copy(sunward).applyQuaternion(land.land.quaternion).transformDirection(cam.matrixWorldInverse);sunAt.value.set(v.x,v.y,v.z,1)
+ sunHue.value.set(daystar.r,.94*daystar.g,.86*daystar.b).multiplyScalar((2.5+4.3*density)*.82);skyHue.value=1.7
 }
 function draw(dt){
  const outside=p.out||p.ground,ext=p.out
@@ -932,9 +952,9 @@ function draw(dt){
    blown+=(work-blown)*(1-Math.exp(-dt*3));land.blow(air.x,air.z,blown,renderer.domElement.height)
    land.under.visible=air.h<.65&&air.h>-.5&&Math.hypot(air.x,air.z)<16
    land.spray.u.age.value+=dt;land.spray.w.time.value=s.t;land.spray.w.from.value.set(air.x,air.h,air.z)
-   land.land.rotation.y=-air.yaw
+   land.land.rotation.set(0,-air.yaw,0)
    const c=Math.cos(air.yaw),a=Math.sin(air.yaw)
-   land.land.position.set(-air.x*c+air.z*a,outside?0:deckY-6-air.h,-air.x*a-air.z*c+(outside?0:26))
+   land.land.position.set(-air.x*c+air.z*a,outside?0:deckY-6-air.h,-air.x*a-air.z*c+(outside?0:26));tiltWorld(dt,outside)
    const u=land.sky.material.uniforms
    heavens.airness.value=smooth((620-air.h)/460);heavens.dip.value=2*Math.sqrt(Math.max(0,air.h+3)*curve)
    u.fade.value=density;u.ice.value=camera.enabled?0:1
@@ -943,7 +963,7 @@ function draw(dt){
    Object.assign(town.clock,{value:s.t});town.shipAt.value.set(air.x,orbitalY,air.z,air.yaw)
  }
  // Haze: thin and blue up high, pale at the horizon, thick inside cloud, and teal under water.
- const eye=planet?cam.position.y-(outside?0:deckY-6-air.h):9
+ const eye=planet?outside?cam.position.y:air.h+cam.position.y-deckY+6:9
  const diving=planet&&eye<sea&&ground(air.x,air.z)<sea
  const tint=stars[p.sector].ground?.haze||stars.Vesper.ground.haze
  // With the full pipeline the air is drawn over the finished picture; otherwise this stands in.
@@ -952,7 +972,7 @@ function draw(dt){
  fog.color.set(tint[0]).lerp(new T.Color(tint[1]),smooth((air.h-60)/240)).lerp(new T.Color(tint[2]),smooth((air.h-330)/240))
  heavens.hazeTint.value.copy(new T.Color(tint[0]).lerp(new T.Color(tint[1]),smooth((air.h-60)/420)*.7).convertLinearToSRGB())
  if(diving){const deep=clamp((sea-eye)/95,0,1);fog.color.set(0x14606f).lerp(new T.Color(0x03141f),deep**.6);fog.density=.0105+.004*deep}
- if(land){land.fade(smooth5((600-air.h)/110),s.t,fog,-air.yaw);land.sky.visible=!diving;land.spray.snow.visible=diving}
+ if(land){land.fade(smooth5((600-air.h)/110),s.t,fog);land.sky.visible=!diving;land.spray.snow.visible=diving}
  scene.fog=fog;if(!planet)fog.density=0
  scene.background=planet?fog.color:deepSpace
  // Ashore, or in a transit car, everything outside turns to the ground you stand on.
@@ -1021,10 +1041,10 @@ function draw(dt){
    cam.fov=(p.walk?(cam.aspect<1?84:69):(cam.aspect<1?61:49))*clamp(m.zoom,.38,1.12)+wave*12
    const sway=p.walk?{x:0,y:0,z:0}:m.sway           // pressed into the chair, or out of it
    cam.position.set(p.x+.08*lurch-sway.x*.011,p.ground?footing(p.x,p.z)+p.air.h+.39:deckY+p.rise+cameraY+.078*recoil*Math.sin(s.t*48)-sway.y*.006,p.z+.13*lurch+(p.walk?0:s.kick*.115)-sway.z*.011)
-   cam.rotation.set(p.tilt+(p.walk?0:m.pitch*.79-.018)-(p.airborne?.062:0),p.look,jitter-s.heel.z*.42-(p.walk?0:m.bank*.57)+sway.x*.0042+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
+   cam.rotation.set(p.tilt+(p.walk?0:m.pitch*(planet?.2:.79)-.018)-(p.airborne?.034:0),p.look,jitter-s.heel.z*.42-(p.walk?0:m.bank*(planet?.12:.57))+sway.x*.0042+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
    stagger(dt)
  }
- cam.updateProjectionMatrix();cam.updateMatrixWorld();blaze.update(s,p,dt,cam.position)
+ cam.updateProjectionMatrix();cam.updateMatrixWorld();if(planet&&land&&!outside)sunlit(density);blaze.update(s,p,dt,cam.position)
  city.update(s,p,cam,{tall:renderer.domElement.height,away:planet,ashore:view,inHall:!car&&!outside&&p.deck===ASHORE});if(view)city.berthed(ship.hull)
  p.near=facilities.select(p,cam,cam.aspect)
  p.person=inside.people.closest(p,cam)

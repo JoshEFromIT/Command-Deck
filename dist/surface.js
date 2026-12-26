@@ -2,7 +2,7 @@
 // Heights come from world.js, so the mesh and the flight model can never disagree.
 import {paint,panel,tile,T,PI,tau,V,group,rng,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,trim,bake,screenColor} from './art.js'
 import {terrain,elevation,relief,sites,reach,horizon} from './world.js'
-import {bend,curve,heaven,heavens,sunward,skyShare} from './air.js'
+import {bend,level,falls,heaven,heavens,sunward,skyShare} from './air.js'
 import {grove,wild,woodland} from './woods.js'
 import {port} from './port.js'
 import {toTown,outline,bed} from './capital.js'
@@ -130,19 +130,18 @@ function seaMesh(parent,shared){
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const a=j*(N+1)+i;index.set([a,a+N+1,a+1,a+1,a+N+1,a+N+2],(j*N+i)*6)}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('depth',new T.Float32BufferAttribute(depth,1));g.setIndex(new T.BufferAttribute(index,1))
  const material=new T.ShaderMaterial({uniforms:shared,transparent:true,side:T.DoubleSide,
-   vertexShader:`attribute float depth;varying vec3 world;varying vec2 at;varying float under;
-   void main(){at=position.xz;under=depth;vec4 p=modelMatrix*vec4(position,1.);p.y-=dot(p.xz,p.xz)*${curve.toExponential(4)};world=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
-   fragmentShader:`varying vec3 world;varying vec2 at;varying float under;uniform float time,fade,hazeDensity,cold,molten,turn;uniform vec3 haze,shoal,abyss,wash;${noise}${heaven}
+   vertexShader:`attribute float depth;varying vec3 toEye;varying vec2 at;varying float under;${falls}
+   // The waves are worked out in the frame of the land, which turns and tilts round the ship.
+   void main(){at=position.xz;under=depth;vec4 p=modelMatrix*vec4(position,1.);p.xyz=falls(p.xyz);toEye=transpose(mat3(modelMatrix))*(cameraPosition-p.xyz);gl_Position=projectionMatrix*viewMatrix*p;}`,
+   fragmentShader:`varying vec3 toEye;varying vec2 at;varying float under;uniform float time,fade,hazeDensity,cold,molten;uniform vec3 haze,shoal,abyss,wash;${noise}${heaven}
    // Long swell everywhere, chop only where it is large enough on screen to resolve.
    float swell(vec2 p,float t,float f){return .34*value2(p*.031+vec2(t*.05,t*.03))+mix(.12,.32,f)*value2(p*.09+vec2(t*.12,t*.05))+f*(.2*value2(p*.31-vec2(t*.19,-t*.11))+.1*value2(p*.9+vec2(-t*.35,t*.4))+.045*value2(p*2.7+t*.6));}
    void main(){
-    vec3 toEye=cameraPosition-world;float range=length(toEye);vec3 view=toEye/range;
+    float range=length(toEye);vec3 view=toEye/range,sun=sunward;
     float fine=1.-smoothstep(40.,620.,range),e=.3+range*.006,h=swell(at,time,fine);
     // Thrusters blow a dish in the water and drive ripples out of it.
     float q=length(at-wash.xy),blown=wash.z*smoothstep(34.,5.,q),beat=q*2.4-time*15.;h+=blown*sin(beat)*.16;
     vec3 n=normalize(vec3((h-swell(at+vec2(e,0.),time,fine))/e*(.7+.9*fine),1.,(h-swell(at+vec2(0.,e),time,fine))/e*(.7+.9*fine)));if(blown>0.)n=normalize(n+vec3((at-wash.xy)/max(q,.5)*cos(beat)*blown*.5,0.).xzy);
-    // The waves are worked out in the frame of the land, which turns under the ship.
-    float ct=cos(turn),st=sin(turn);view.xz=vec2(view.x*ct-view.z*st,view.x*st+view.z*ct);vec3 sun=sunward;
     if(!gl_FrontFacing){
       // From below: a bright window overhead, dark mirror toward the horizon.
       float window=smoothstep(.52,.86,abs(view.y)+(h-.5)*.32);
@@ -233,7 +232,7 @@ function spray(parent){
 
 export function landscape(parent){
  const land=group(parent)
- const shared={...heavens,turn:{value:0},time:{value:0},fade:{value:0},cold:{value:0},soilA:{value:V(.21,.165,.115)},soilB:{value:V(.085,.115,.062)},rockA:{value:V(.055,.057,.064)},rockB:{value:V(.19,.165,.145)},frost:{value:142},shoal:{value:V(.12,.42,.46)},abyss:{value:V(.008,.055,.105)},molten:{value:0},haze:{value:new T.Color(0xc4d6e4).convertLinearToSRGB()},hazeDensity:{value:.0012},wash:{value:V(0,0,0)}}
+ const shared={...heavens,upright:level.upright,pivot:level.pivot,time:{value:0},fade:{value:0},cold:{value:0},soilA:{value:V(.21,.165,.115)},soilB:{value:V(.085,.115,.062)},rockA:{value:V(.055,.057,.064)},rockB:{value:V(.19,.165,.145)},frost:{value:142},shoal:{value:V(.12,.42,.46)},abyss:{value:V(.008,.055,.105)},molten:{value:0},haze:{value:new T.Color(0xc4d6e4).convertLinearToSRGB()},hazeDensity:{value:.0012},wash:{value:V(0,0,0)}}
  const sky=mesh(land,new T.SphereGeometry(2350,44,32),new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,transparent:true,uniforms:{...heavens,fade:{value:1},ice:{value:0}},
    vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -269,9 +268,9 @@ export function landscape(parent){
  const copies=new Map()
  ground.traverse(o=>{
    if(!o.material||o.material===water)return
-   if(!copies.has(o.material)){const c=o.material.clone();Object.assign(c,{onBeforeCompile:o.material.onBeforeCompile,customProgramCacheKey:o.material.customProgramCacheKey});copies.set(o.material,c.isShaderMaterial?c:bend(c))}
-   o.material=copies.get(o.material)
-   if(!o.material.transparent){o.material.transparent=true;o.renderOrder=-2}
+   const base=o.material;if(!copies.has(base)){const c=base.clone();Object.assign(c,{onBeforeCompile:base.onBeforeCompile,customProgramCacheKey:base.customProgramCacheKey});copies.set(base,c.isShaderMaterial?c:bend(c))}
+   o.material=copies.get(base)
+   if(!base.transparent){o.material.transparent=true;o.renderOrder=-2}         // every tile of it, before anything that lies on the ground
  })
  return {land,near,forest,sky,city,
  // What the thrusters do to whatever is under the ship.
@@ -280,10 +279,10 @@ export function landscape(parent){
    shared.wash.value.set(x,z,wet?power:0);wash.visible=on;if(!on)return
    v.at.value.set(x,Math.max(h,sea),z);v.power.value=power*(h===0?.42:1);v.time.value=shared.time.value;v.tall.value=tall
    v.hue.value.set(!dry||h===0?0xe8f2f8:shared.molten.value?0x6f625a:shared.cold.value?0xf2f8ff:0xc9b492)
- },under,moon,elevation,spray:fx,fade(value,time,fog,turn=0){
+ },under,moon,elevation,spray:fx,fade(value,time,fog){
    for(const [base,m] of copies)m.opacity=value*base.opacity
    ground.visible=value>.002;city.fade(value)
-   shared.time.value=time;shared.fade.value=value;shared.turn.value=turn
+   shared.time.value=time;shared.fade.value=value
    // These shaders mix in display space, so hand them the haze as it looks on screen.
    if(fog){shared.haze.value.copy(fog.color).convertLinearToSRGB();shared.hazeDensity.value=fog.density}
  },setBiome({cold,zenith,soil,rock,frost,sea,moon:[x,y,size,tint],glow=0,woods=[0,0,0],city:who}){

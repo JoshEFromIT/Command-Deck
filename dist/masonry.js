@@ -185,7 +185,7 @@ if(vFace.y<0.){
     // The inside of a wall that has lost its building: floors torn off along it.
     float fl=fract(vLocal.y/.62),edge=seam(fl,.2,fwidth(vLocal.y/.62));base=mix(vec3(.2,.19,.175)*(.6+.6*soot0),vec3(.4,.39,.36)*(.7+.5*h1(floor(vLocal.xz*2.)+floor(vLocal.y/.62))),edge)*(1.-.6*vHarm.z);rough=.95;metal=0.;glow=vec3(1.,.3,.06)*vHarm.w*smoothstep(.7,.95,n3(vLocal*2.3-vec3(0.,clock*.4,0.)))*1.6;day.y*=.6;day.x*=smoothstep(2.4,.2,into);
   }else if(worst<1.){float deep;vec3 seen=rooms(vLocal,normalize(vEye),vHarm.w,deep);base=vec3(0.);metal=0.;rough=1.;glow=mix(seen,vec3(.015),smoothstep(.93,1.,worst)*.7);}
-  else glow+=vec3(1.,.3,.05)*vHarm.w*2.2*smoothstep(1.3,1.02,worst)*smoothstep(.45,.8,n3(vLocal*5.+vec3(0.,-clock*.3,0.)));
+  else glow+=vec3(1.,.3,.05)*vHarm.w*1.7*smoothstep(1.3,1.02,worst)*smoothstep(.5,.85,n3(vLocal*3.1+vec3(0.,-clock*.3,0.))*.7+n3(vLocal*9.)*.3);
 }
 #endif
 diffuseColor.rgb=base;

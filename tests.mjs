@@ -504,6 +504,45 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  const {meter}=await import('./dist/meter.js'),m=meter();let said;for(let ms=1;ms<1100;ms+=20)said=m(ms)||said;assert(said.rate>=49&&said.rate<=51&&said.worst===20)
  console.log('City plan, roofs, port and frame meter passed')
 }
+{
+ // What breaks, what burns and what falls on what. The renderer only draws this.
+ const {plan,without,standing}=await import('./dist/capital.js'),{ruins,occupy,step,blast,ram,crater,craters,strength,souls,aged,hurt}=await import('./dist/ruin.js')
+ const {lots}=plan(),mid=lots.find(o=>o.kind==='mid'&&o.h>18),house=lots.find(o=>o.kind==='old'),tank=lots.find(o=>o.kind==='fuel'),tower=lots.filter(o=>o.kind==='core').sort((a,b)=>b.h-a.h)[3]
+ const fresh=()=>{const t=ruins({name:'Test',life:1});occupy(t);return t}
+ const wait=(t,sec)=>{const seen={};for(let i=0;i<sec*60;i++)for(const e of step(t,1/60)){assert(e.at.every(Number.isFinite));seen[e.kind]=(seen[e.kind]||0)+1}for(const b of t.of.values())assert([b.hp,b.top,b.burn,b.hot].every(Number.isFinite)&&b.top>=0&&b.top<=b.o.h);return seen}
+ let t=fresh(),b;blast(t,without(mid,mid.w/2+.3,mid.h*.5,0),60,7);wait(t,3);b=t.of.get(mid.id)
+ assert(b.holes.length&&b.hp>0&&standing(mid)===mid.h,'one missile opens a block but does not fell it')
+ t=fresh();blast(t,without(tower,tower.w/2+.3,9,0),260,16);let seen=wait(t,45)
+ assert(seen.break&&seen.heap&&t.toll.down>=1&&standing(tower)<tower.h*.5,'a torpedo low down brings a tower to the ground')
+ assert(t.alarm&&t.fled>.5&&souls(t)<plan().people/2,'the city clears out once it is attacked')
+ occupy(fresh());assert.equal(standing(tower),tower.h,'another world still has its tower')
+ t=fresh();blast(t,without(tank,0,tank.h+.5,0),60,7);seen=wait(t,12);assert(seen.blast>=2,'fuel stores set each other off')
+ t=fresh();for(let i=0;i<4;i++)hurt(t,house,[0,1,0],2,{heat:9});const alight=()=>[...t.of.values()].filter(b=>b.fire>0||b.burn>.3).length,was=alight();wait(t,150);assert(alight()>was+1,'old streets burn from house to house')
+ // A ship that runs into a building spends energy on it, and no more than it had.
+ t=fresh();assert.equal(ram(t,mid,without(mid,mid.w/2,8,0),[1,0,0],40,4),40);assert(!t.of.get(mid.id).doom)
+ t=fresh();const all=ram(t,mid,without(mid,mid.w/2,8,0),[1,0,0],4000,6);assert(all>40&&all<4000);wait(t,20);assert(standing(mid)<mid.h*.6)
+ t=fresh();for(let i=0;i<40;i++)crater(t,[400+i*9,0,300],2);assert.equal(t.scars.length,craters);crater(t,[400+39*9+1,0,300],2);assert(t.scars.some(c=>c.r>2.3),'two blasts in one place make one larger crater')
+ assert(aged(.5).size>lots.length*.35&&aged(.5).size<lots.length*.65);assert(strength(tower)>strength(house)*3);occupy(fresh())
+ // The guns: one aim point, and whatever stands in the way is hit first.
+ const G=await import('./dist/gunnery.js'),{airState}=await import('./dist/aero.js'),{ground}=await import('./dist/world.js')
+ const over=o=>Object.assign(airState(),{x:-20,z:-60,h:70,hover:true},o),let0=(g,t,a,sec)=>{const out=[];for(let i=0;i<sec*60;i++){G.sight(g,a);out.push(...G.work(g,t,a,1/60));step(t,1/60)}return out}
+ for(const [x,z,h,yaw] of [[-20,-60,70,0],[0,0,40,0],[-300,-200,60,-1.2],[0,0,200,1.5]]){const g=G.gunnery();G.sight(g,over({x,z,h,yaw}));assert(!g.aim||g.aim.every(Number.isFinite)&&g.range>10)}
+ for(const kind of ['missile','torpedo']){
+   const t=fresh(),g=G.gunnery(),a=over();g.armed=g.free=true;assert(G.next(g,a));G.sight(g,a);G.launch(g,kind,a);const hit=let0(g,t,a,9)
+   assert.equal(hit.length,1,kind+' arrives once');assert(hit[0].lot&&t.toll.hurt>0&&!g.rounds.length)
+ }
+ {const t=fresh(),g=G.gunnery(),a=over({x:-420,z:0,yaw:Math.PI/2});g.armed=g.free=true;G.sight(g,a);assert(ground(g.aim[0],g.aim[2])<-4.43);G.launch(g,'torpedo',a);assert(let0(g,t,a,9)[0].water,'at sea it raises a column of water')}
+ {const t=fresh(),g=G.gunnery(),a=over({x:200,z:250,h:60,yaw:2.4});g.armed=g.free=g.trigger=true;let0(g,t,a,4);assert(t.scars.length>=1&&t.scars[0].r>1,'a beam held on open ground digs')}
+ {const t=fresh(),g=G.gunnery();G.sight(g,over());g.aim=without(house,0,1,0);assert(G.held(g,t));t.fled=.9;assert(!G.held(g,t))}
+ // The tactical officer: locked on the ground, warns, asks once, and keeps the magazines.
+ const {gunner,reading}=await import('./dist/gunner.js'),s=new Ship(),p={airborne:false,air:over(),walk:false},town=fresh(),said=[],say=s.say.bind(s);s.say=(text,sec)=>{said.push(text);say(text,sec)}
+ const officer=gunner(p,s,{town:()=>town});officer.arm();assert(!p.guns.armed&&/locked/.test(said.at(-1)));p.airborne=true;officer.arm();assert(p.guns.armed&&town.alarm&&/clearing out/.test(said.at(-1)))
+ officer.choose();assert(p.guns.lock);assert(reading(p.guns,town)===null);officer.update(1/60);assert(/Locked/.test(reading(p.guns,town).note))
+ const had=s.missiles;assert(!officer.fire('missile'));assert(/still there/.test(said.at(-1)));assert.equal(s.missiles,had);assert(officer.fire('missile'));assert.equal(s.missiles,had-1)
+ let burst=0;for(let i=0;i<60*8;i++)burst+=officer.update(1/60).length;assert(burst===1&&s.missiles===had,'the armoury has made another')
+ p.walk=true;officer.update(1/60);assert(!p.guns.armed,'made safe when the captain leaves the helm');occupy(fresh())
+ console.log('Weapons over a planet, fires, falling buildings and craters passed')
+}
 {// The ground every pilot flies over: water round the pad and under the quay, a sea to the west,
  // levelled landing places, and a mesh that agrees with the function it was drawn from.
  const {relief,elevation,horizon}=await import('./dist/world.js')

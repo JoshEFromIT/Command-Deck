@@ -3,7 +3,7 @@
 // frame of the land; chunks and rings follow from the time they were thrown, like the smoke.
 import {T,rng} from './art.js'
 import {surface,shared} from './masonry.js'
-import {bend,curve} from './air.js'
+import {bend,level,falls} from './air.js'
 const {cos,sin,PI,hypot,min,max,sqrt,floor}=Math,tau=PI*2
 export const weight=5.2                       // how fast a chunk falls; a little more than a tower
 // One draw call for a pool of things that each carry sixteen numbers.
@@ -31,15 +31,17 @@ export function chunks(parent,room=900){
 // ---- Rings: a shock running out over the ground, or foam and ripples over water.
 export function rings(parent,room=20){
  const g=new T.InstancedBufferGeometry(),q=new T.PlaneGeometry(2,2);q.rotateX(-PI/2);g.setIndex(q.index);g.setAttribute('position',q.attributes.position)
- const m=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6,side:T.DoubleSide,uniforms:{clock:shared.clock},
-  vertexShader:`attribute vec4 from,span,tint,more;uniform float clock;varying vec2 at;varying float age,big;flat varying vec4 vSpan,vTint;
-   void main(){age=(clock-from.w)/span.y;vSpan=span;vTint=tint;big=span.x;at=position.xz;float on=step(0.,age)*step(age,1.);vec4 w=modelMatrix*vec4(from.xyz+position*span.x*on,1.);w.y-=dot(w.xz,w.xz)*${curve.toExponential(4)};gl_Position=projectionMatrix*viewMatrix*w;}`,
+ const m=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6,side:T.DoubleSide,uniforms:{clock:shared.clock,upright:level.upright,pivot:level.pivot},
+  vertexShader:`attribute vec4 from,span,tint,more;uniform float clock;varying vec2 at;varying float age,big;flat varying vec4 vSpan,vTint;${falls}
+   void main(){age=(clock-from.w)/span.y;vSpan=span;vTint=tint;big=span.x;at=position.xz;float on=step(0.,age)*step(age,1.);vec4 w=modelMatrix*vec4(from.xyz+position*span.x*on,1.);w.xyz=falls(w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
   fragmentShader:`varying vec2 at;varying float age,big;flat varying vec4 vSpan,vTint;
    float hh(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}float nn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1.,0.)),f.x),mix(hh(i+vec2(0.,1.)),hh(i+1.),f.x),f.y);}
    void main(){float r=length(at),a;if(r>1.)discard;vec2 p=at*big;float run=1.-pow(1.-age,2.4),left=1.-age;
     if(vSpan.z<.5){float front=run*.94,d=(r-front)*big;a=exp(-d*d/(1.+big*.02))*left*left+.35*smoothstep(front,front-.35,r)*step(r,front)*left*left*left;a*=.55+.45*nn(p*.8);}
     else{ // foam thrown from the middle, and rings of ripples outside it
-     float n=nn(p*.7+age*2.)*.6+nn(p*2.3-age*3.)*.4,front=.12+run*.8,foam=smoothstep(front,front*.35,r)*smoothstep(.2+age*.5,.75+age*.3,n+.25*left),w=exp(-pow((r-front)*big*.45,2.));a=(foam*.9+w*(.45+.5*n)+.3*exp(-pow((r-front*.72)*big*.5,2.)))*smoothstep(1.,.7,age)*smoothstep(1.,.86,r);}
+     float n=nn(p*.55+age*1.5)*.55+nn(p*1.7-age*2.)*.3+nn(p*5.3)*.15,wide=.14+.3*run,k=(r-run*.95)*big;
+     float foam=smoothstep(wide,wide*.45,r+.14*(n-.5))*smoothstep(.2+age*.55,.52+age*.42,n);
+     a=(foam*.8+pow(.5+.5*sin(k*1.5+n*1.4),4.)*exp(-abs(k)*.2)*.34*(.35+n)*left)*smoothstep(1.,.6,age)*smoothstep(1.,.9,r);}
     gl_FragColor=vec4(vTint.rgb,a*vTint.a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -50,14 +52,16 @@ export function rings(parent,room=20){
 
 // ---- Bowls. The ground is left out inside them (see `scars`), and this is what lies there instead.
 export function bowls(parent,room){
- const p=[],index=[],rows=[[0,-.36],[.18,-.345],[.36,-.28],[.55,-.17],[.74,-.03],[.9,.11],[1,.155],[1.12,.12],[1.3,.05],[1.55,-.02],[1.8,-.09]],n=30,rand=rng(4021),wobble=Array.from({length:3},()=>[rand()*tau,floor(rand()*4)+3])
- for(const [r,y] of rows)for(let i=0;i<n;i++){const a=i/n*tau,w=1+.05*wobble.reduce((s,[f,k])=>s+sin(a*k+f),0)*min(1,r*1.4);p.push(cos(a)*r*w,y+(r>.6&&r<1.4?.035*sin(a*9+r*7)*rand()*2:0),sin(a)*r*w)}
+ const p=[],index=[],rows=[[0,-.43],[.16,-.415],[.32,-.36],[.48,-.27],[.64,-.16],[.79,-.045],[.92,.052],[1.02,.085],[1.14,.072],[1.34,.034],[1.62,.004],[2,-.03],[2.4,-.085]],n=36,rand=rng(4021),wobble=Array.from({length:3},()=>[rand()*tau,floor(rand()*4)+3])
+ for(const [r,y] of rows)for(let i=0;i<n;i++){const a=i/n*tau,w=1+.05*wobble.reduce((s,[f,k])=>s+sin(a*k+f),0)*min(1,r*1.4);p.push(cos(a)*r*w,y+(r>.3&&r<1.7?.032*(sin(a*9+r*7)+sin(a*4-r*11))*rand():0),sin(a)*r*w)}
  for(let j=0;j<rows.length-1;j++)for(let i=0;i<n;i++){const a=j*n+i,b=j*n+(i+1)%n;index.push(a,b,a+n,b,b+n,a+n)}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(index);g.computeVertexNormals()
  const m=bend(surface('bowl',{varyings:'varying vec3 vLand,vBit;\n',vertex:'vBit=position;vLand=(instanceMatrix*vec4(position,1.)).xyz;',
-  body:`day=daylight(vLand);{float r=length(vBit.xz),n=n2(vLand.xz*1.3)*.5+n2(vLand.xz*4.1)*.3+n2(vLand.xz*11.)*.2,ray=n2(vec2(atan(vBit.z,vBit.x)*7.,r*1.5));vec3 soil=vec3(.17,.135,.1)*(.5+n),stone=vec3(.3,.29,.27)*(.5+.8*n);
-   vec3 c=mix(soil,stone,step(.62,n2(vLand.xz*2.7)));c=mix(c,vec3(.02,.018,.016),smoothstep(1.25,.2,r+.5*(ray-.5))*.86);diffuseColor.rgb=c;diffuseColor.a*=1.-smoothstep(1.25,1.72,r+(n-.5)*.7);rough=.96;lean=vec3(n2(vLand.xz*5.)-.5,0.,n2(vLand.xz*5.+9.)-.5)*.5;}`,options:{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}})),mesh=new T.InstancedMesh(g,m,room)
- m.transparent=true;mesh.count=0;mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.keep=true;mesh.renderOrder=-2.1;parent.add(mesh)
+  // Earth in beds, with stones in it, burnt toward the middle and thrown out in rays round the rim.
+  body:`day=daylight(vLand);{vec2 p=vLand.xz;float r=length(vBit.xz),n=n2(p*1.3)*.4+n2(p*4.1)*.3+n2(p*11.)*.3,fine=n2(p*27.),ray=n2(vec2(atan(vBit.z,vBit.x)*8.,r*1.3)),wall=smoothstep(1.,.75,r)*smoothstep(.1,.4,r);
+   vec3 c=mix(vec3(.105,.08,.058),vec3(.25,.205,.155),n);c*=mix(1.,.72+.6*n2(vec2(vBit.y*34.+n*2.5,3.)),wall);c=mix(c,vec3(.23,.215,.19)*(.5+.7*fine),smoothstep(.7,.8,n2(p*8.3)*.65+fine*.35)*.8);
+   c=mix(c,vec3(.02,.018,.016),smoothstep(1.3,.1,r+.7*(ray-.5))*.82);diffuseColor.rgb=c;diffuseColor.a*=(1.-smoothstep(1.15,2.05,r+(ray-.5)*1.1+(n-.5)*.5))*(1.-smoothstep(1.75,2.3,r));rough=.96;lean=vec3(n-.5,0.,n2(p*4.1+9.)-.5)*.7;}`,options:{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}})),mesh=new T.InstancedMesh(g,m,room)
+ m.transparent=true;mesh.count=0;mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.keep=true;mesh.renderOrder=-1.9;parent.add(mesh)
  const q=new T.Matrix4(),turn=new T.Quaternion(),spin=new T.Quaternion(),up=new T.Vector3(0,1,0),n0=new T.Vector3(),at=new T.Vector3(),size=new T.Vector3()
  // `lie` tells how the ground slopes under a place.
  return {mesh,material:m,lay(list,lie){list.forEach((c,i)=>{const e=c.r*.7,h=(a,b)=>lie(c.x+a,c.z+b);n0.set(h(-e,0)-h(e,0),2*e,h(0,-e)-h(0,e)).normalize();turn.setFromUnitVectors(up,n0).multiply(spin.setFromAxisAngle(up,c.x*7+c.z));mesh.setMatrixAt(i,q.compose(at.set(c.x,lie(c.x,c.z)+.03,c.z),turn,size.setScalar(c.r)))});mesh.count=list.length;mesh.instanceMatrix.needsUpdate=true}}

@@ -1,7 +1,6 @@
 // Marks over things in the world: the planet and the city to steer for, the place a mission wants
 // her set down, the ships in a fight, and where the hull is really heading. Each frame the list
 // of marks is worked out afresh from the state, and one function makes the page match the list.
-import {V} from './art.js'
 import {kilometres} from './helm.js'
 import {distance,harbour} from './harbourmaster.js'
 import {modes} from './battle.js'
@@ -11,7 +10,7 @@ const metres=m=>m>9500?(m/1000).toFixed(1)+' km':round(m).toLocaleString('en-US'
 
 // `at` finds each thing in the frame of the world. The game hands these in, so nothing here has
 // to know how the sky or the ships are built.
-export function marks(root,{cam,hull,at}){
+export function marks(root,{cam,at}){
  let pane=null
  const nodes=new Map(),vector=document.createElement('div');vector.id='vector';root.append(vector)
  function foes(s,list){
@@ -33,7 +32,7 @@ export function marks(root,{cam,hull,at}){
  }
  function site(s,p,{x,z,h,name},list){
    const a=p.air,dx=x-a.x,dz=z-a.z,c=cos(a.yaw),k=sin(a.yaw),range=hypot(dx,dz),side=dx*c-dz*k,ahead=dx*k+dz*c,lined=abs(Math.atan2(side,-ahead))<.12
-   list.push({key:'site',kind:'place',lead:true,lined,at:V(side,p.out?h:h-a.h,ahead+(p.out?0:26)),name,note:metres(range*6)+(range<60?a.h>h+20?' · Descend':' · In position':'')})
+   list.push({key:'site',kind:'place',lead:true,lined,at:at.sight([x,h,z]),name,note:metres(range*6)+(range<60?a.h>h+20?' · Descend':' · In position':'')})
  }
  function wanted(s,p){
    const list=[],target=p.missions.target(p)
@@ -73,11 +72,10 @@ export function marks(root,{cam,hull,at}){
    o.bars.forEach((e,i)=>{put(o,'bar'+i,m.bars?.[i]>=0?round(m.bars[i]*100)+'%':'',v=>{e.hidden=!v;e.style.setProperty('--v',v)})})
  }
  // Where she is really going, which is not always where the nose points.
- const seen=V()
  function heading(s,p){
    const a=p.air,on=p.airborne&&!p.trip&&!a.hover&&a.sub<1&&a.v>13;vector.hidden=!on;if(!on)return
    const k=130/hypot(a.v,a.vh,a.slip),run=min(a.v,42+max(0,a.v-42)*.14)/a.v
-   seen.set(a.slip*k,p.out?hull.position.y+a.vh*k/run:cam.position.y+a.vh*k/run,-a.v*k+(p.out?0:cam.position.z)).project(cam)
+   const seen=at.way(a.slip*k,a.vh*k/run,-a.v*k).project(cam)
    vector.hidden=seen.z>1||abs(seen.x)>.9||abs(seen.y)>.9
    vector.style.transform='translate('+((1+seen.x)*innerWidth/2).toFixed(1)+'px,'+((1-seen.y)*innerHeight/2).toFixed(1)+'px)'
    vector.classList.toggle('low',a.vh<-1&&a.agl/-a.vh<4.5&&a.gear<.5)

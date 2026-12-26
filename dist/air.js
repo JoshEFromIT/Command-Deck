@@ -19,18 +19,27 @@ vec3 heaven(vec3 d){
   return mix(c,vec3(1.,.85,.68),veil*pow(s,6.)*.55*airness);
 }
 `
+// Which way is up out there, and the point the ground falls away from. Seen from outside, up is
+// up; from the bridge the world rolls and pitches round the captain's chair instead. There the
+// lamps are the cabin's, so the world brings its own sun: a direction in the view, and a colour.
+export const level={upright:{value:V(0,1,0)},pivot:{value:V()},sunAt:{value:new T.Vector4(0,1,0,0)},sunHue:{value:V(1,1,1)},skyHue:{value:1}}
 // The ground falls away from the ship as a planet's does, so the horizon stands where it should.
-const fall=`.y-=dot(at.xz,at.xz)*${curve.toExponential(4)};`
+export const falls=`uniform vec3 upright,pivot;vec3 falls(vec3 p){vec3 q=p-pivot;float y=dot(q,upright);return p-upright*(dot(q,q)-y*y)*${curve.toExponential(4)};}\n`
+export function fallen(p){const q=p.clone().sub(level.pivot.value),y=q.dot(level.upright.value);return p.addScaledVector(level.upright.value,-(q.lengthSq()-y*y)*curve)}
+const sunny='getDirectionalLightInfo( directionalLight, directLight );'
 export function bend(m){
  const was=m.onBeforeCompile,key='bend'+m.customProgramCacheKey()
  m.onBeforeCompile=(s,r)=>{
-   was.call(m,s,r)
-   s.vertexShader=s.vertexShader.replace('#include <project_vertex>',`vec4 at=vec4(transformed,1.);
+   was.call(m,s,r);Object.assign(s.uniforms,level)
+   s.vertexShader=falls+s.vertexShader.replace('#include <project_vertex>',`vec4 at=vec4(transformed,1.);
      #ifdef USE_INSTANCING
      at=instanceMatrix*at;
      #endif
-     at=modelMatrix*at;at${fall}vec4 mvPosition=viewMatrix*at;gl_Position=projectionMatrix*mvPosition;`)
-    .replace('vec4 mvPosition = modelViewMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );',`vec4 at=modelMatrix*vec4(0.,0.,0.,1.);at${fall}vec4 mvPosition=viewMatrix*at;`)
+     at=modelMatrix*at;at.xyz=falls(at.xyz);vec4 mvPosition=viewMatrix*at;gl_Position=projectionMatrix*mvPosition;`)
+    .replace('vec4 mvPosition = modelViewMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );',`vec4 at=modelMatrix*vec4(0.,0.,0.,1.);at.xyz=falls(at.xyz);vec4 mvPosition=viewMatrix*at;`)
+   const f=s.fragmentShader.replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin);if(!f.includes(sunny))return
+   s.fragmentShader='uniform vec4 sunAt;uniform vec3 sunHue;uniform float skyHue;\n'+f.replaceAll(sunny,sunny+'if(UNROLLED_LOOP_INDEX==0&&sunAt.w>0.){directLight.direction=sunAt.xyz;directLight.color=sunHue;}')
+    .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=skyHue;reflectedLight.indirectSpecular*=skyHue;')
  }
  m.customProgramCacheKey=()=>key;return m
 }

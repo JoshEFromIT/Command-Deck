@@ -6,7 +6,7 @@ export function smooth5(x){x=clamp(x,0,1);return x*x*x*(10+x*(-15+6*x))}
 export const orbitHeight=top
 export const skyState=airState
 export function motionState(p){
- return {drift:{x:0,y:0,z:0},push:{x:0,y:0,z:0},twist:{turn:0,nod:0},slid:[0,0,0],lag:{x:0,y:0,z:0},sway:{x:0,y:0,z:0},target:0,bank:0,pitch:0,turn:0,nod:0,az:p.orbit,el:p.elev,distance:1,frame:0,angle:0,focus:0,surge:0,zoom:p.zoom||1}
+ return {drift:{x:0,y:0,z:0},push:{x:0,y:0,z:0},twist:{turn:0,nod:0},slid:[0,0,0],lag:{x:0,y:0,z:0},sway:{x:0,y:0,z:0},target:0,bank:0,pitch:0,turn:0,nod:0,az:p.orbit,el:p.elev,distance:1,frame:0,angle:0,focus:0,surge:0,dip:.075,zoom:p.zoom||1}
 }
 // In open space the stick turns her and the keys beside it slide her. With `slide` on they change
 // places, so one thumb can move her sideways and up and down.
