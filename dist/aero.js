@@ -195,7 +195,7 @@ export function toggle(a,part){
 
 // ---- Readouts
 export const altitude=h=>{const m=Math.max(0,h-Math.min(0,sea))*6*(1+20*(h/top)**4);return m<9500?Math.round(m).toLocaleString('en-US')+' m':Math.round(m/1000)+' km'}
-export const speedLabel=v=>{const u=7800*(v/orbital)**2.2;return u>=2000?(u/1000).toFixed(1)+' km/s':Math.round(u)+' m/s'}
+export const speedLabel=v=>{const u=7800*(Math.abs(v)/orbital)**2.2;return u>=2000?(u/1000).toFixed(1)+' km/s':Math.round(u)+' m/s'}
 export const metres=d=>Math.round(Math.max(0,d)*6).toLocaleString('en-US')+' m'
 // One line on what the ship is doing, most urgent first.
 export function advice(a){

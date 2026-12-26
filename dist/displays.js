@@ -86,7 +86,20 @@ function ladder({a,text,line,rect},x,side,label,value,shown,notch){
  rect(x-66,y-24,132,48,'rgba(8,34,62,.82)');line([[x-66,y-24],[x+66,y-24]],ice,3);line([[x-66,y+24],[x+66,y+24]],edge,2)
  text(shown,x,y+1,shown.length>7?22:shown.length>5?27:33,pale,'center',{weight:650})
 }
+// In the air the hologram shows the pilot's panel, with the way to the landing place beside it.
+const pilot={panel:null}
+function aloft(k,s,p){
+ const {a,text,line,arc,rect}=k,f=p.air,g=pilot.guide(),x=612,y=186,r=76
+ a.drawImage(pilot.panel,0,46,480,346,14,64,430,310);rect(470,76,1.5,284,edge)
+ text('Course',496,84,20,dim);text(pad((-f.yaw*deg%360+360)%360)+'°',742,84,27,amber,'right',{weight:700})
+ // Compass rose, bow up, with the bearing to the pad.
+ arc(x,y+14,r,edge,2);for(let i=0;i<36;i++){const t=i*PI/18+f.yaw-PI/2,l=i%9?i%3?6:10:0;if(l)line([[x+Math.cos(t)*r,y+14+Math.sin(t)*r],[x+Math.cos(t)*(r-l),y+14+Math.sin(t)*(r-l)]],i%3?edge:ice,2);else text('NESW'[i/9],x+Math.cos(t)*(r-15),y+14+Math.sin(t)*(r-15),19,i?dim:pale,'center',{weight:700})}
+ const t=-g.off-PI/2;a.fillStyle=amber;a.beginPath();for(const [q,d] of [[0,r-26],[2.6,14],[PI,6],[-2.6,14]])a.lineTo(x+Math.cos(t+q)*d,y+14+Math.sin(t+q)*d);a.fill()
+ text(g.name,496,310,22,ice);text(g.r*6>9500?(g.r*.006).toFixed(1)+' km':Math.round(g.r*6)+' m',742,310,25,pale,'right',{weight:650})
+ text(p.auto?'Autopilot':'Helm',496,346,22,dim);text(p.auto?p.auto.label:f.hover?'Lift field':'By hand',742,346,23,p.auto?'#8ff0c4':pale,'right',{weight:600})
+}
 function flight(k,s,p){
+ if(p.airborne&&!p.trip&&pilot.panel)return aloft(k,s,p)
  const {a,text,line,rect,arc,dot}=k,cx=384,cy=212,r=106,air=p.airborne,hdg=(s.bearing*deg%360+360)%360,bank=air?p.air.bank:p.motion?.bank||0
  // Heading tape.
  a.save();a.beginPath();a.rect(204,62,360,46);a.clip()
@@ -191,7 +204,7 @@ export function displays(){
  const damage=panels.damage=section()
  const screens=Object.fromEntries(Object.entries(panels).map(([k,v])=>[k,v.material]))
  let last=-1,mode='',failing=false
- return {screens,panels,material:damage.material,pick(uv){
+ return {screens,panels,pilot,material:damage.material,pick(uv){
    const x=uv.x*1024-8,y=(1-uv.y)*512-65
    return x>714?Object.keys(systems)[Math.floor((y-5)/56)]:Object.keys(systems).find(k=>damage.canvas.getContext('2d').isPointInPath(new Path2D(profile[k]),x,y))
  },update(s,p){

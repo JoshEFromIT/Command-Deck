@@ -564,6 +564,8 @@ body:not(.pilot) #harm{top:calc(var(--y) + 208px)}
 .bound{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:baseline;margin-bottom:4px}.bound b{font:600 20px var(--display)}.bound span{color:#bcd3e4}.bound i{grid-column:1/-1;font-style:normal;color:#ffc477}
 .known{margin:8px 0 12px;display:grid;gap:5px}.known div{display:grid;grid-template-columns:78px 1fr;gap:8px}.known dt{color:#8fb0c8}.known dd{margin:0}.known .warn{color:#ffae8a}
 
+/* On the bridge the same panel stands in the middle hologram, unless that one is folded away. */
+.pilot:not(.fold-flight):not(.fold-all) #instruments.deck{display:none}
 /* ---- The conn: one panel that follows the phase of flight, and a lever that changes its meaning. */
 #instruments.deck{width:clamp(196px,18.4vw,252px);padding:7px 8px 5px;display:block;border-left-width:2px}
 #instruments.deck>:not(canvas,.fold){display:none}#deckpanel{display:block;width:100%;height:auto}

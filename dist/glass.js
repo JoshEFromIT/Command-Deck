@@ -45,6 +45,6 @@ export function updateGlass(s,p,tucked){
  engine.hidden=!!p.diag;trend.hidden=!p.diag
  const toggle=['diag',p.diag?'Drive':'Trends']
  row('engine',p.landed||p.docked?[toggle]:[['minus','− 10'],toggle,['plus','+ 10']])
- row('flight',p.docked?[['service','Service'],['dock','Undock']]:p.airborne?[['gear',p.air.gearDown?'Gear up':'Gear down'],['heatshield',p.air.shieldUp?'Stow shield':'Heat shield'],['land','Autoland']]:p.landed?[['ground','Explore']]:[['nav','Nav'],['jump','Jump'],['cruise','Descend']])
+ row('flight',p.docked?[['service','Service'],['dock','Undock']]:p.airborne?['land','orbit'].includes(p.auto?.name)?[[p.auto.name==='land'?'land':'climb','Take over'],['skip','Finish']]:[['gear',p.air.gearDown?'Gear up':'Gear down'],p.air.hover?['hover','Fly on']:['heatshield',p.air.shieldUp?'Stow shield':'Heat shield'],['land','Autoland']]:p.landed?[['ground','Explore']]:[['nav','Nav'],['jump','Jump'],['cruise','Descend']])
  row('tactical',p.landed||p.docked||p.airborne?[['systems','Systems']]:[['lock',s.locked?'Locked':'Lock'],['boost',s.boost?'Boost on':'Boost'],['auto',s.auto?'Auto on':'Auto']])
 }

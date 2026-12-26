@@ -17,7 +17,7 @@ import {skyState,orbitHeight,motionState,viewDynamics,flySpace,smooth5,ease,zoom
 import {startApproach,advance,atmosphericFX,meetAir,leaveAir,clearance} from './approach.js'
 import {conn} from './conn.js'
 import {flightDeck} from './flightdeck.js'
-import {pad as landingPad} from './glide.js'
+import {pad as landingPad,guide as bearings} from './glide.js'
 import {fly,toggle,toll,settled,sea,orbital} from './aero.js'
 import {ground} from './world.js'
 import {folding} from './hud.js'
@@ -82,6 +82,7 @@ scene.environment=rigs.space
 if(document.fonts)await Promise.all(['22px Michroma','500 22px "Inter Tight"','600 22px "Inter Tight"'].map(f=>document.fonts.load(f))).catch(()=>{})
 const space=universe(scene),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull),warp=warpEffect(scene)
 installGlass(station)
+station.pilot.panel=$('deckpanel');station.pilot.guide=()=>{const g=landingSite();return {...bearings(p.air,g),name:g.name}}
 const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),city=cityView(scene),map=deckMap($('map'))
 const rescue=rescuePod(scene,inside)
 const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space)
@@ -1119,6 +1120,7 @@ function frame(ms){
    // Mass takes time to move. Guidance keeps its crisper response for precise stops, and
    // the burn holds the drives above their rating for as long as the core stays cool.
    if(p.landed&&!p.walk&&(p.motion.target>0||p.lever>.1||ctrl.step>0)){openLand();p.motion.target=0;p.touchdown=null;helmsman.engage('lift');sound('thrust');s.say('Lift off',2)}
+   s.compass=p.airborne||p.landed?-p.air.yaw:null
    p.burn=!!(ctrl.burn||ctrl.aim&&!s.running)&&!p.walk&&!p.landed&&!p.docked&&!(p.airborne&&p.air.hover)&&s.heat<85;s.surge=p.burn
    const goal=p.burn?130:p.motion.target
    s.speed=ease(s.speed,goal,p.missions.guided||s.running?2.24:p.burn?1.5:goal>s.speed?.95:1.45,dt)

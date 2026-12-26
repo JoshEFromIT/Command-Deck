@@ -69,7 +69,8 @@ export class Ship {
   get speedNow(){return this.speed*this.frame.thrust*this.hp.drive/100*(1-this.derate)*(this.thermal>=85?.56:1)*(this.ejected?.4:1)*(this.dark(2)||this.dark(13)?.35:1)*(1+.3*this.hab.spare)}
   // Whether a deck the ship depends on has been shut down.
   dark(i){const d=this.hab.list[i];return !d.power||d.vent}
-  get heading(){return (Math.round(this.bearing*180/Math.PI)%360+360)%360}
+  // Over a planet the compass turns with the ground; in space it keeps to the stars.
+  get heading(){return (Math.round((this.compass??this.bearing)*180/Math.PI)%360+360)%360}
   get pitch(){return Math.round(-this.angle*180/Math.PI)}
   get breach(){return this.leak>0}
   get leak(){return (this.isolated.hull?0:Math.max(0,67-this.hp.hull)*.18)+this.frame.leak}
