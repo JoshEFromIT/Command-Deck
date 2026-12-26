@@ -7,9 +7,9 @@ export const sunward=V(.67,.42,.48).normalize()
 export const skyShare=.6                         // how much of the open sky's light the ground gets
 export const curve=1/80000                       // the ground falls away by this much times distance squared
 export const deck={base:166,top:300,high:470}    // the cumulus layer and the ice cloud over it
-export const heavens={sunward:{value:sunward},zenith:{value:V(.055,.19,.46)},hazeTint:{value:new T.Color(.78,.84,.89)},airness:{value:1},dip:{value:0}}
+export const heavens={sunward:{value:sunward},zenith:{value:V(.055,.19,.46)},hazeTint:{value:new T.Color(.78,.84,.89)},airness:{value:1},dip:{value:0},starlight:{value:new T.Color(1,1,1)}}
 // Colour of the open sky along a direction, as it looks on screen.
-export const heaven=`uniform vec3 sunward,zenith,hazeTint;uniform float airness,dip;
+export const heaven=`uniform vec3 sunward,zenith,hazeTint,starlight;uniform float airness,dip;
 vec3 heaven(vec3 d){
   float y=max(0.,d.y+dip),s=max(dot(d,sunward),0.);
   vec3 up=mix(vec3(.004,.01,.035),zenith,airness);

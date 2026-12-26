@@ -15,14 +15,18 @@ const sail=(()=>{const a=[];for(let i=0;i<=8;i++){const t=i/8*2-1;a.push([.2*(1-
 export function block(out,shape,{y0,y1,from=1,to=from,x=0,z=0,turn=0,layers=turn||from!==to?6:1,roof=true,curve=1}){
  const n=shape.length,edge=[0];for(let i=0;i<n;i++){const a=shape[i],b=shape[(i+1)%n];edge.push(edge[i]+hypot(a[0]-b[0],a[1]-b[1]))}
  const at=(i,k)=>{const f=k/layers,s=from+(to-from)*f**curve,q=turn*f,[px,pz]=shape[i%n];return [x+(px*cos(q)-pz*sin(q))*s,y0+(y1-y0)*f,z+(px*sin(q)+pz*cos(q))*s]}
+ const own=i=>shape.smooth?[-1,edge[n]/3.2,y0,y1]:[edge[i]/3.2,(edge[i+1]-edge[i])/3.2,y0,y1]
  for(let k=0;k<layers;k++)for(let i=0;i<n;i++){
    const a=at(i,k),b=at(i+1,k),c=at(i+1,k+1),d=at(i,k+1),u0=edge[i]/3.2,u1=edge[i+1]/3.2
    // Sloped walls lean a little; the normal keeps the horizontal direction, which is what reads.
    const nx=b[2]-a[2],nz=a[0]-b[0],l=hypot(nx,nz)||1,flat=[nx/l,0,nz/l]
    const soft=v=>{if(!shape.smooth)return flat;const q=[v[0]-x,0,v[2]-z],m=hypot(...q)||1;return q.map(w=>w/m)}
-   for(const [v,u] of [[a,u0],[c,u1],[b,u1],[a,u0],[d,u0],[c,u1]]){out.p.push(...v);out.n.push(...soft(v));out.u.push(u,v[1])}
+   for(const [v,u] of [[a,u0],[c,u1],[b,u1],[a,u0],[d,u0],[c,u1]]){out.p.push(...v);out.n.push(...soft(v));out.u.push(u,v[1]);out.w?.push(...own(i))}
  }
- if(roof)for(let i=1;i<n-1;i++)for(const j of [0,i+1,i]){const v=at(j,layers);out.p.push(...v);out.n.push(0,1,0);out.u.push(v[0]*.31,-.32+v[2]*.31)}
+ if(!roof)return
+ // A roof knows its middle and its size: a rectangle, or a circle, whose first number is negative.
+ const rim=shape.map((_,i)=>at(i,layers)),[xs,zs]=[0,2].map(k=>rim.map(v=>v[k])),size=[Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs)].map(v=>v/2),flat=n===8||n===4?size:shape.smooth||n===6?[-Math.min(...size),Math.min(...size)]:[0,0],mid=[xs,zs].map(q=>(Math.max(...q)+Math.min(...q))/2)
+ for(let i=1;i<n-1;i++)for(const j of [0,i+1,i]){const v=rim[j];out.p.push(...v);out.n.push(0,1,0);out.u.push(v[0]*.31,-.32+v[2]*.31);out.w?.push(...mid,...flat)}
 }
 export const forms=[
  // Stepped slab.

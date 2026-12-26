@@ -8,6 +8,7 @@ import {plan,shapes,shapesOf,dry,level,bed,bounds,bridges,channel,turn as headin
 import {walls,broken,sliced,paving,fitting,shared,picture,view,daylight} from './masonry.js'
 import {bend} from './air.js'
 import {traffic,flow} from './traffic.js'
+import {rooftops} from './rooftops.js'
 const {sin,cos,PI,hypot,max,min,abs,floor,ceil,sign}=Math,tau=2*PI
 // The town's plan and its light, for shaders that are not built by `surface`.
 const townOf=`${shapes}
@@ -21,7 +22,9 @@ const cube=(g,x0,x1,z0,z1,y0,y1,more)=>block(g,[[x1,z0],[x1,z1],[x0,z1],[x0,z0]]
 // A flat face through its corners, turned so that it looks along `n`.
 function face(g,pts,kind,n){
  const [a,b,c]=pts,p=b.map((v,i)=>v-a[i]),q=c.map((v,i)=>v-a[i]);let m=[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]];const l=hypot(...m)||1;m=m.map(v=>v/l);const flip=m[0]*n[0]+m[1]*n[1]+m[2]*n[2]<0;if(flip)m=m.map(v=>-v)
- for(let i=1;i<pts.length-1;i++)for(const k of flip?[0,i+1,i]:[0,i,i+1]){const v=pts[k];g.p.push(...v);g.n.push(...m);kind===0?g.u.push((abs(m[0])>abs(m[2])?v[2]:v[0])/3.2+.5,v[1]):g.u.push(abs(m[0])>abs(m[2])?v[2]:v[0],kind)}
+ // Measured along the wall the way the other walls are; a gable says so by a length below zero.
+ const run=v=>(m[0]*v[2]-m[2]*v[0])/3.2+.5,ends=pts.map(run),own=kind===0?[min(...ends),min(...ends)-max(...ends),min(...pts.map(v=>v[1])),max(...pts.map(v=>v[1]))]:[0,0,0,0]
+ for(let i=1;i<pts.length-1;i++)for(const k of flip?[0,i+1,i]:[0,i,i+1]){const v=pts[k];g.p.push(...v);g.n.push(...m);g.w.push(...own);kind===0?g.u.push(run(v),v[1]):g.u.push(abs(m[0])>abs(m[2])?v[2]:v[0],kind)}
 }
 // A pitched roof with its ridge along z, and the gables under it.
 function pitched(g,x0,x1,z0,z1,y0,y1,over=.05,kind=mark.tile){
@@ -36,7 +39,7 @@ function turned(g,n,rows){
    const [r0,y0]=rows[j-1],[r1,y1,kind=0]=rows[j]
    for(let i=0;i<n;i++){
      const ring=[[r0,i,y0],[r1,i,y1],[r1,i+1,y1],[r0,i+1,y0]].map(([r,t,y])=>{const a=t/n*tau;return {v:[cos(a)*r,y,sin(a)*r],n:unit([cos(a)*(y1-y0),r0-r1,sin(a)*(y1-y0)]),u:kind?[t/n*8,kind]:[t/n*.98,y]}})
-     for(const k of [0,1,2,0,2,3]){g.p.push(...ring[k].v);g.n.push(...ring[k].n);g.u.push(...ring[k].u)}
+     for(const k of [0,1,2,0,2,3]){g.p.push(...ring[k].v);g.n.push(...ring[k].n);g.u.push(...ring[k].u);g.w.push(...(kind?[0,0,0,0]:[-1,.98,min(y0,y1),max(y0,y1)]))}
    }
  }
 }
@@ -59,7 +62,8 @@ const more={
  block:g=>{block(g,slab(.5,.5,.01),{y0:0,y1:.965});block(g,slab(.14,.3,.01),{x:-.2,y0:.965,y1:1})}
 }
 const drafts=shapesOf.map((name,i)=>i<9?forms[i]:more[name])
-function solid(draw){const out={p:[],n:[],u:[]};draw(out);const g=new T.BufferGeometry();for(const [k,v,w] of [['position',out.p,3],['normal',out.n,3],['uv',out.u,2]])g.setAttribute(k,new T.Float32BufferAttribute(v,w));return g}
+const drawn=draw=>{const out={p:[],n:[],u:[],w:[]};draw(out);return out}
+function solid(out){const g=new T.BufferGeometry();for(const [k,v,w] of [['position',out.p,3],['normal',out.n,3],['uv',out.u,2],['wall',out.w,4]])g.setAttribute(k,new T.Float32BufferAttribute(v,w));return g}
 
 // ---- Crowds: instances that can join and leave. `rows` are the extra numbers each one carries.
 export function crowd(parent,geometry,material,room,rows={}){
@@ -156,7 +160,7 @@ function avenue(parent,trees){
    s.fragmentShader='uniform sampler2D leaves;varying vec2 vLeaf;varying float vTone;varying vec3 vLand;vec2 day=vec2(1.);\n'+lightOf+s.fragmentShader
     .replace('#include <map_fragment>',`vec4 leaf=texture2D(leaves,vLeaf);vec2 px=fwidth(vLeaf)*vec2(1024.,512.);float mip=clamp(log2(max(px.x,px.y)),0.,6.);leaf.a*=1.+mip*.32;day=daylight(vLand+vec3(0.,.6,0.));
       diffuseColor.rgb=mix(leaf.rgb*vTone*(vLeaf.x<.75?vec3(.68,.72,.53):vec3(.9)),cover.rgb*.8,cover.w*.6);diffuseColor.a=clamp((leaf.a-.45)/max(fwidth(leaf.a),.08)+.5,0.,1.);`)
-    .replace('#include <alphatest_fragment>','if(diffuseColor.a<.06)discard;').replace('#include <normal_fragment_begin>','float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
+    .replace('#include <alphatest_fragment>','if(diffuseColor.a<.06)discard;').replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=.25;material.specularF90=.15;').replace('#include <normal_fragment_begin>','float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );directLight.color*=UNROLLED_LOOP_INDEX==0?day.x:.16;'))
     .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=1.15*mix(.6,1.,day.y);')
     .replace('#include <opaque_fragment>','gl_FragColor=vec4(outgoingLight,diffuseColor.a);')
@@ -164,45 +168,28 @@ function avenue(parent,trees){
  const o=new T.Mesh(g,m);o.frustumCulled=false;o.castShadow=o.receiveShadow=false;o.userData.keep=true;parent.add(o);return {mesh:o,thin(share){g.instanceCount=ceil(n*share)}}
 }
 
-// Plant on the roofs: machines, tanks, stairheads and masts. Each knows its building, whose state
-// is kept in a small picture, and goes with it.
-function rooftops(parent,states){
- const {lots}=plan(),rand=dice(77),cubeG=new T.BoxGeometry(1,1,1);cubeG.translate(0,.5,0)
- const flat=new Set(['plain','court','corner','block','podium','shed','stepped','twin','arcology']),list=[]
- for(const o of lots){
-   if(!flat.has(o.name)||o.kind==='fuel')continue;const n=min(9,2+floor(o.w*o.d/34)),court=o.name==='court'
-   for(let k=0;k<n;k++){
-     let a=(rand()-.5)*.8,b=(rand()-.5)*.8,h=o.h*(o.name==='corner'&&b>0?.82:o.name==='plain'?.94:o.name==='block'?.965:o.name==='stepped'?.12:o.name==='twin'?.09:o.name==='shed'?.9:1);if(court)rand()<.5?a=sign(a||1)*(.33+rand()*.1):b=sign(b||1)*(.33+rand()*.1)
-     if(o.name==='corner'&&a>0&&b>0)continue
-     const thin=rand()<.12;list.push([o,a*o.w,h,b*o.d,thin?.07:.35+rand()*.9,thin?1.1+rand()*2.4:.22+rand()*.5,thin?.07:.35+rand()*.8,rand()])
-   }
- }
- const m=fitting('plant',0xffffff,.6,.35,{}),was=m.onBeforeCompile;m.customProgramCacheKey=()=>'city-plant'
- m.onBeforeCompile=(s,r)=>{was.call(m,s,r);s.uniforms.states=states;s.vertexShader='uniform sampler2D states;attribute vec2 of;varying float vSort;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSort=fract(of.y*7.);{int k=int(of.x);if(texelFetch(states,ivec2(k%64,k/64),0).r<of.y*0.+instanceMatrix[3].y-.7)transformed*=0.;}');s.fragmentShader='varying float vSort;\n'+s.fragmentShader.replace('diffuseColor.rgb*=.82+.34*n;','diffuseColor.rgb=(vSort<.4?vec3(.33,.34,.34):vSort<.7?vec3(.2,.21,.22):vSort<.85?vec3(.45,.44,.42):vec3(.24,.19,.15))*(.8+.36*n);')}
- const g=cubeG,of=new Float32Array(list.length*2),o=new T.InstancedMesh(g,m,list.length),q=new T.Matrix4()
- list.forEach(([lot,a,h,b,w,t,d,r],i)=>{const c=cos(heading+lot.turn),s=sin(heading+lot.turn);q.compose(at.set(lot.x+a*c-b*s,lot.y+h,lot.z+a*s+b*c),spin.setFromAxisAngle(up,-(heading+lot.turn)),size.set(w,t,d));o.setMatrixAt(i,q);of.set([lot.id,r],i*2)})
- g.setAttribute('of',new T.InstancedBufferAttribute(of,2));o.frustumCulled=false;o.castShadow=o.receiveShadow=false;o.userData.keep=true;parent.add(o);return o
-}
-
 export function downtown(parent){
- const root=group(parent),{lots,trees}=plan(),near=walls(),hurt=broken()
+ const root=group(parent),{lots,trees}=plan(),near=walls(),hurt=broken(),shapesDrawn=drafts.map(drawn)
  // The state of every building in one small picture: how high its top now stands.
  const heights=new Float32Array(64*32*4),states={value:new T.DataTexture(heights,64,32,T.RGBAFormat,T.FloatType)};for(const o of lots)heights.set([o.y+o.h,0,0,1],o.id*4);states.value.needsUpdate=true
  const n=256,ash=new Uint8Array(n*n*4),soot=new T.DataTexture(ash,n,n,T.RGBAFormat,T.UnsignedByteType);soot.minFilter=soot.magFilter=T.LinearFilter;soot.needsUpdate=true;shared.soot.value=soot
  const sets=shapesOf.map((name,i)=>{
-   const mine=lots.filter(o=>o.form===i),g=solid(drafts[i]),room=max(1,mine.length),harm={look:4,harm:4,woundA:4,woundB:4,woundC:4}
+   const mine=lots.filter(o=>o.form===i),g=solid(shapesDrawn[i]),room=max(1,mine.length),harm={look:4,harm:4,woundA:4,woundB:4,woundC:4}
    const set={sound:crowd(root,g,near,room,{look:4}),broken:crowd(root,g,hurt,room,harm),loose:crowd(root,g,hurt,min(30,room),harm)};for(const o of mine)set.sound.put(o.id,matrixOf(o),{look:lookOf(o)});return set
  })
- const ground=streets(root),steel=structures(root),plants=rooftops(root,states),green=avenue(root,trees),moving=traffic(root)
+ const ground=streets(root),steel=structures(root),plants=rooftops(root,states,shapesDrawn),green=avenue(root,trees),moving=traffic(root)
  // Near things first, so that what they hide is not worked out twice.
  const leaf=new T.BufferGeometry();leaf.setAttribute('position',new T.Float32BufferAttribute([-.5,0,0,.5,0,0,.5,1,0,-.5,1,0],3));leaf.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0],3));leaf.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));leaf.setIndex([0,1,2,0,2,3])
  const open=crowd(root,leaf,sliced(),64,{look:4,harm:4,woundA:4,woundB:4,woundC:4});open.mesh.renderOrder=-2.3          // the cut faces of blocks that have lost a side
- for(const s of sets)for(const k of ['sound','broken','loose'])s[k].mesh.renderOrder=-2.3;steel.renderOrder=plants.renderOrder=-2.25;ground.renderOrder=-2.2
- const materials=[near,hurt,open.mesh.material,ground.material,steel.material,plants.material,green.mesh.material];for(const m of materials){bend(m);m.transparent=m.forceSinglePass=true}
- materials.push(...moving.materials);const share=materials.map(m=>m.opacity)
+ for(const s of sets)for(const k of ['sound','broken','loose'])s[k].mesh.renderOrder=-2.3;steel.renderOrder=-2.25;ground.renderOrder=-2.2
+ const materials=[near,hurt,open.mesh.material,ground.material,steel.material,...plants.materials,green.mesh.material];for(const m of materials){bend(m);m.transparent=m.forceSinglePass=true}
+ materials.push(...moving.materials);const share=materials.map(m=>m.opacity),sheer=new Set([green.mesh.material,moving.craft.wake.material,...plants.materials.slice(1)])
  let shot=null,stale=true,taken=-9
  // `fine` is what is too small to show in a reflection.
- return {root,sets,ground,green,heights,ash,soot,moving,fine:[moving.root,green.mesh,plants,steel],fade(value){root.visible=value>.002;materials.forEach((m,i)=>m.opacity=value*share[i])},
+ return {root,sets,ground,green,heights,ash,soot,moving,fine:[moving.root,green.mesh,...plants.meshes,steel],
+   // Once it is all there nothing is mixed with what lies behind it any more, and the graphics chip of a phone
+   // or tablet can leave out every wall that another one hides. Leaves, wakes and shadows stay sheer.
+   fade(value){root.visible=value>.002;materials.forEach((m,i)=>{m.opacity=value*share[i];m.blending=value>.998&&!sheer.has(m)?T.NoBlending:T.NormalBlending})},
    // What a building looks like now: `harm` null means sound.
    show(o,harm){const s=sets[o.form],m=matrixOf(o),cut=harm?.woundC[3]===-1;if(cut)open.put(o.id,m,{look:lookOf(o),...harm});else open.drop(o.id);if(!harm){s.broken.drop(o.id);s.sound.put(o.id,m,{look:lookOf(o)})}else{s.sound.drop(o.id);s.broken.put(o.id,m,{look:lookOf(o),...harm})}heights[o.id*4]=o.y+(cut?0:standing(o));states.value.needsUpdate=true;stale=true},
    stale(){stale=true},
@@ -210,6 +197,6 @@ export function downtown(parent){
    settle({life=0,bare=false}={}){flow.value=life;shared.power.value=life?1:0;green.mesh.visible=!bare;for(const o of lots)this.show(o,null)},
    // Once a frame: where the eye is in the land, and new pictures from above if something has changed.
    see(camera,land,renderer,size){
-     if(!root.visible)return;const light=size<1000;land.updateMatrixWorld();moving.update(shared.clock.value,camera,land,light);green.thin(light?.5:1);land.worldToLocal(shared.eyeLand.value.setFromMatrixPosition(camera.matrixWorld))
+     if(!root.visible)return;const light=size<1000;shared.finery.value=light?.4:1;land.updateMatrixWorld();moving.update(shared.clock.value,camera,land,light);green.thin(light?.5:1);land.worldToLocal(shared.eyeLand.value.setFromMatrixPosition(camera.matrixWorld))
      if(shot&&shot.size!==size){shot.tall.dispose();shot.out.dispose();shot=null;stale=true}if(!shot){shot=picture(renderer,sets.flatMap(s=>[{mesh:s.sound.mesh},{mesh:s.broken.mesh,broken:true}]),green.mesh.geometry,size);shot.size=size}const now=shared.clock.value;if(stale&&!(now-taken<.4&&now>=taken)){stale=false;taken=now;shot.take()}}}
 }

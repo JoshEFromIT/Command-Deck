@@ -280,7 +280,7 @@ export function landscape(parent){
    v.at.value.set(x,Math.max(h,sea),z);v.power.value=power*(h===0?.42:1);v.time.value=shared.time.value;v.tall.value=tall
    v.hue.value.set(!dry||h===0?0xe8f2f8:shared.molten.value?0x6f625a:shared.cold.value?0xf2f8ff:0xc9b492)
  },under,moon,elevation,spray:fx,fade(value,time,fog){
-   for(const [base,m] of copies)m.opacity=value*base.opacity
+   for(const [base,m] of copies){m.opacity=value*base.opacity;if(!base.transparent)m.blending=value>.998?T.NoBlending:T.NormalBlending}
    ground.visible=value>.002;city.fade(value)
    shared.time.value=time;shared.fade.value=value
    // These shaders mix in display space, so hand them the haze as it looks on screen.
