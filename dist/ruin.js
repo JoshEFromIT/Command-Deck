@@ -9,8 +9,9 @@
 // foot. `top` is how high it still stands, `ragged` how uneven the break is, `burn` how black it
 // is, `hot` how much of it is on fire, and each hole is [across, up, along, radius]. Where one
 // side has come away, `slant` is the slope it left: how it falls across and along, and its height
-// in the middle.
+// in the middle. What each loss comes to is written down in tally.js, and `by` says who began it.
 import {plan,dice,turn,within,without,standing,street,trace,avenue,storey} from './capital.js'
+import {ledger,struck,fell,assess,caught,sweep,pit,there,loss} from './tally.js'
 const {min,max,floor,hypot,sin,cos,abs,sign,sqrt,cbrt,PI,round,exp}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
 
@@ -22,8 +23,8 @@ export const none=[0,0,0,0]
 
 // ---- The state of a town
 export function ruins({name='',life=0,wreck=0}={},burnt=.3){
- const town={name,life,t:0,of:new Map(),live:new Set(),pending:[],events:[],changed:new Set(),scars:[],alarm:false,fled:0,toll:{down:0,hurt:0,souls:0},rand:dice(5501),debt:0}
- if(wreck)for(const [id,b] of aged(wreck,burnt)){const o=plan().lots[id],full=strength(o);town.of.set(id,{...sound(o),...b,full,hp:full*.5*b.top/o.h,old:true})}
+ const town={name,life,t:0,of:new Map(),live:new Set(),pending:[],events:[],changed:new Set(),scars:[],alarm:false,fled:0,toll:ledger(),rand:dice(5501),debt:0}
+ if(wreck)for(const [id,b] of aged(wreck,burnt)){const o=plan().lots[id],full=strength(o);const was={...sound(o),...b,full,hp:full*.5*b.top/o.h,old:true};was.booked=loss(was);town.of.set(id,was)}
  return town
 }
 const sound=o=>{const full=strength(o);return {o,full,hp:full,top:o.h,ragged:0,burn:0,hot:0,fire:0,holes:[],doom:0,fall:null,lost:0}}
@@ -72,16 +73,15 @@ export function gap(b,y){
  for(const [a,h,c,r] of b.holes){const q=r*r-((y-h)*.82)**2;if(q<=0)continue;const s=sqrt(q),span=(m,half)=>max(0,min(m+s,half)-max(m-s,-half));gone+=min(span(a,w/2)*span(c,d/2),PI*q)*.85}
  return min(1,gone/(w*d))
 }
-const lose=(town,b,share)=>{const n=round((b.o.people||0)*town.life*(1-town.fled)*(1-b.lost)*share*.7);b.lost+=(1-b.lost)*share;town.toll.souls+=n}
 // `dose` is how much of a blow this building takes at `p`. `wide` sets how large a hole it leaves,
-// `heat` how likely it is to burn, and `dir` which way it is being pushed.
-export function hurt(town,o,p,dose,{heat=1,wide=.26,dir=null}={}){
+// `heat` how likely it is to burn, `dir` which way it is being pushed, and `by` what is doing it.
+export function hurt(town,o,p,dose,{heat=1,wide=.26,dir=null,by}={}){
  if(!(dose>.5)||standing(o)<.4)return null
  const b=look(town,o);if(b.fall||b.gone)return b
- if(b.hp===b.full)town.toll.hurt++
+ if(by)b.by=by;struck(town,b)
  b.hp-=dose;b.old=false;town.live.add(b);town.changed.add(o.id)
  const r=wide*sqrt(dose);if(r>.22)puncture(b,p,r)
- b.burn=min(.92,b.burn+min(.34,dose/b.full*.36*heat));lose(town,b,min(.5,dose/b.full*.3))
+ b.burn=min(.92,b.burn+min(.34,dose/b.full*.36*heat));caught(town,b,min(.5,dose/b.full*.3),'struck');assess(town,b)
  if(o.kind!=='park'&&town.rand()<dose/b.full*2.4*heat){if(!b.fire)said(town,'ignite',without(o,...p),{size:r});b.fire=max(b.fire,(o.kind==='fuel'?70:26)+66*town.rand())}
  if(b.doom)return b
  const weak=b.holes.find(h=>h[1]<b.top*.92&&gap(b,h[1])>.6)
@@ -89,26 +89,26 @@ export function hurt(town,o,p,dose,{heat=1,wide=.26,dir=null}={}){
  return b
 }
 // A blast in the open air. Whatever stands in front takes most of it.
-export function blast(town,at,power,reach){
+export function blast(town,at,power,reach,by){
  const found=[];for(const o of plan().index.near(at[0],at[2],reach)){if(standing(o)<.4)continue;const {p,d}=nearest(o,at);if(d<reach)found.push({o,p,d})}
  let most=0,panes=0;for(const {o,p,d} of found.sort((a,b)=>a.d-b.d)){
    let cover=1;if(d>1.5){const to=without(o,...p),way=to.map((v,i)=>(v-at[i])/d),first=trace(at,way,d-.05);if(first&&first.lot!==o)cover=.35}
-   const dose=power*(1-d/reach)**1.5*cover;most=max(most,dose);hurt(town,o,p,dose)
+   const dose=power*(1-d/reach)**1.5*cover;most=max(most,dose);hurt(town,o,p,dose,{by})
    // The front of the blast takes the windows as it passes.
    if(dose>3&&o.style<4&&panes++<9){const to=without(o,...p);said(town,'shatter',to,{wait:d/57,size:min(3,.5+dose/40),n:to.map((v,i)=>(at[i]-v)/(d+.4))})}
  }
- said(town,'stain',at,{r:reach*.8,soot:min(1,power/170)});if(power>=200)mains(town,at);town.alarm=true;return most
+ said(town,'stain',at,{r:reach*.8,soot:min(1,power/170)});if(power>=200)mains(town,at,by);if(at[1]-reach<(street(at[0],at[2])??-99))sweep(town,at,reach*.56*min(1,power/60),by);town.alarm=true;return most
 }
 // Gas runs under the streets. A heavy blast close to one can run along it, one cover after another.
-function mains(town,[x,,z]){
+function mains(town,[x,,z],by){
  const {rand}=town,{at,way,off}=avenue(x,z);if(off>13||rand()>.6)return
  const s=rand()<.5?-1:1;let t=town.t+.55,far=3
- for(let i=2+floor(rand()*4);i>=0;i--){t+=.2+.24*rand();far+=5+4*rand();const p=at.map((v,k)=>v+way[k]*s*far),y=street(...p);if(y===null)return;town.pending.push({t,at:[p[0],y+.2,p[1]],power:26,reach:6,gas:true})}
+ for(let i=2+floor(rand()*4);i>=0;i--){t+=.2+.24*rand();far+=5+4*rand();const p=at.map((v,k)=>v+way[k]*s*far),y=street(...p);if(y===null)return;town.pending.push({t,at:[p[0],y+.2,p[1]],power:26,reach:6,gas:true,by})}
 }
 // The ship drives into a building with some energy. The answer is how much of it the building took.
 export function ram(town,o,at,dir,energy,wide=3){
  const b=look(town,o),{p}=nearest(o,at);if(b.fall||b.gone)return min(energy,b.full*.1)
- const need=b.hp*.8+b.full*.12,spent=min(energy,need),through=energy>=need
+ b.by='ship';const need=b.hp*.8+b.full*.12,spent=min(energy,need),through=energy>=need
  b.push=dir;town.alarm=true
  hurt(town,o,p,max(.6,spent),{heat:.7,wide:wide/sqrt(max(1,spent)),dir})
  if(through&&!b.fall){b.hp=min(b.hp,0);if(!b.doom)doom(town,b,p[1],dir);b.doom=.04;b.at=min(p[1],standing(o)*.92)}
@@ -116,10 +116,10 @@ export function ram(town,o,at,dir,energy,wide=3){
 }
 // A bowl in open ground. Only so many are kept; the oldest and smallest fill in first.
 export const craters=24
-export function crater(town,[x,y,z],r){
+export function crater(town,[x,y,z],r,by){
  const old=town.scars.find(c=>hypot(c.x-x,c.z-z)<max(c.r,r)*.55)
  if(old){old.r=min(9,cbrt(old.r**3+r**3));old.t=town.t}else{if(town.scars.length>=craters)town.scars.splice(town.scars.reduce((m,c,i,l)=>c.r+c.t*.01<l[m].r+l[m].t*.01?i:m,0),1);town.scars.push({x,y,z,r,t:town.t})}
- said(town,'crater',[x,y,z],{r});return old||town.scars.at(-1)
+ pit(town,[x,y,z],old?r*.5:r,by);said(town,'crater',[x,y,z],{r});return old||town.scars.at(-1)
 }
 
 // ---- Coming down
@@ -129,7 +129,7 @@ function doom(town,b,height,dir){
  b.doom=o.kind==='fuel'?.05:tall<6?.12:.5+min(1.9,tall*.03)*(.5+town.rand())
  if(tall>7)said(town,'groan',without(o,0,b.at,0),{size:tall})
  // Stored fuel goes up a moment later, and takes its neighbours with it.
- if(o.kind==='fuel')town.pending.push({t:town.t+.1+town.rand()*.55,at:without(o,0,min(2,tall/2),0),power:150+60*town.rand(),reach:13,fuel:true})
+ if(o.kind==='fuel')town.pending.push({t:town.t+.1+town.rand()*.55,at:without(o,0,min(2,tall/2),0),power:150+60*town.rand(),reach:13,fuel:true,by:b.by})
 }
 function give(town,b){
  const {o,worst}=b,{rand}=town,tall=b.top,slim=tall/min(o.w,o.d),high=b.at>tall*.35,t=turn+o.turn
@@ -142,12 +142,12 @@ function give(town,b){
    const half=side[0]?o.w/2:o.d/2,at=clamp(worst[1]*.55,.4,tall*.4);b.slant=o.cut=slope(o,side,at,tall,-.15+.55*rand())
    b.fall={kind:'shear',at,len:tall-at,heap:clamp(.05*tall+.006*o.w*o.d,.35,2),t:0,side,half,angle:0,spin:.012,free:true,s:0,h:(at+tall)/2,vs:0,vh:0}
    b.ragged=max(b.ragged,.45);b.doom=0;b.hp=b.full*.3;b.fire=max(b.fire,12);b.holes=b.holes.filter(h=>h[1]<b.slant[1]+b.slant[0]*h[0]+b.slant[2]*h[2]).slice(0,2)
-   lose(town,b,.45);town.toll.down++;town.changed.add(o.id);said(town,'break',without(o,side[0]*half,at,side[1]*half),{size:tall-at,how:'shear',b});return
+   caught(town,b,.45,'fallen');fell(town,b);assess(town,b);town.changed.add(o.id);said(town,'break',without(o,side[0]*half,at,side[1]*half),{size:tall-at,how:'shear',b});return
  }
  const at=clamp(high?b.at:b.at*.7,min(.7,tall*.3),tall*.94),len=tall-at,heap=clamp(.09*tall+.012*o.w*o.d,.35,3)
  b.fall={kind:over?'topple':'sink',at,len,heap,t:0,drop:0,v:0,side,half:side[0]?o.w/2:o.d/2,angle:.02,spin:b.push?.16:.03,slip:at>4?.72+rand()*.35:9,free:false,s:0,h:at+len/2,vs:0,vh:0}
  b.top=o.top=at;b.ragged=min(2.4,.35+.05*min(o.w,o.d)+.02*tall)*(.7+.6*rand());b.doom=0;b.hp=b.full*max(.1,.55*at/o.h);b.fire=max(b.fire,over||at>3?14:0)
- lose(town,b,over?len/tall:1);if(!b.slant)town.toll.down++;town.changed.add(o.id);said(town,'break',without(o,0,at,0),{size:len,how:b.fall.kind,b})
+ caught(town,b,over?len/tall:1,'fallen');fell(town,b);assess(town,b);town.changed.add(o.id);said(town,'break',without(o,0,at,0),{size:len,how:b.fall.kind,b})
 }
 // Where a point of the falling part is now, in the world. In the plane it turns in, `s` runs the
 // way it falls and `h` is height; the third direction does not change.
@@ -190,7 +190,7 @@ function drop(town,b,dt){
    if(h<floorAt(o,x,z)+.15)hit=true
    else for(const n of plan().index.at(x,z)){if(n===o)continue;const q=within(n,x,h,z),m=town.of.get(n.id);if(m?.fall||abs(q[0])>n.w/2||abs(q[2])>n.d/2||q[1]>standing(n))continue
      // It meets a neighbour: that one takes the blow, and it is held up a little.
-     if((f.met??=new Set()).has(n.id))continue;f.met.add(n.id);const force=b.full*(.1+f.len*.0036);hurt(town,n,nearest(n,[x,h,z]).p,force,{heat:.3,dir:way(o,f)});said(town,'slam',[x,h,z],{size:side,from:[x,h,z]});f.spin*=.72;if(f.free)f.vh*=.6}
+     if((f.met??=new Set()).has(n.id))continue;f.met.add(n.id);const force=b.full*(.1+f.len*.0036);hurt(town,n,nearest(n,[x,h,z]).p,force,{heat:.3,dir:way(o,f),by:b.by});said(town,'slam',[x,h,z],{size:side,from:[x,h,z]});f.spin*=.72;if(f.free)f.vh*=.6}
  }
  if(hit)land(town,b)
 }
@@ -200,19 +200,21 @@ function land(town,b){
  if(f.kind==='sink'){
    b.top=o.top=f.heap;b.fall=null;b.holes=[];b.gone=true;b.slant=null;delete o.cut;b.fire=b.fire>0?20:0
    said(town,'heap',without(o,0,0,0),{w:o.w,d:o.d,h:f.heap,turn:o.turn,size:f.at+f.len,b});said(town,'stain',without(o,0,0,0),{r:max(o.w,o.d)*.9+4,soot:.12,dust:1})
-   for(const n of plan().index.near(o.x,o.z,max(o.w,o.d)/2+4)){if(n===o)continue;const {p,d}=nearest(n,without(o,0,1.5,0)),reach=max(o.w,o.d)/2+4;if(d<reach)hurt(town,n,p,min(46,b.full*.16)*(1-d/reach),{heat:.15})}
-   town.changed.add(o.id);return
+   for(const n of plan().index.near(o.x,o.z,max(o.w,o.d)/2+4)){if(n===o)continue;const {p,d}=nearest(n,without(o,0,1.5,0)),reach=max(o.w,o.d)/2+4;if(d<reach)hurt(town,n,p,min(46,b.full*.16)*(1-d/reach),{heat:.15,by:b.by})}
+   sweep(town,without(o,0,0,0),max(o.w,o.d)*.62+1,b.by);assess(town,b);town.changed.add(o.id);return
  }
  if(f.kind==='shear'){
    const far=f.half*.8+f.s,wide=f.half*1.1+3,at=without(o,f.side[0]*far,0,f.side[1]*far),w=f.side[0]?wide:o.w,d=f.side[0]?o.d:wide
    b.fall=null;b.push=null;at[1]=floorAt(o,at[0],at[2]);said(town,'heap',at,{w,d,h:f.heap,turn:o.turn,size:f.len,b});said(town,'stain',at,{r:max(w,d)*.8+3,soot:.1,dust:1});town.changed.add(o.id)
-   for(const n of plan().index.near(at[0],at[2],wide)){if(n===o)continue;const {p,d}=nearest(n,[at[0],at[1]+1.5,at[2]]);if(d<wide)hurt(town,n,p,min(40,b.full*.1)*(1-d/wide),{heat:.15})}
+   for(const n of plan().index.near(at[0],at[2],wide)){if(n===o)continue;const {p,d}=nearest(n,[at[0],at[1]+1.5,at[2]]);if(d<wide)hurt(town,n,p,min(40,b.full*.1)*(1-d/wide),{heat:.15,by:b.by})}
+   sweep(town,at,wide*.7,b.by)
    return
  }
  // Along its whole length it comes down on whatever is there.
  const from=pose(b,[0,f.at,0]),to=pose(b,[0,f.at+f.len,0]),wide=(f.side[0]?o.d:o.w)/2,dir=way(o,f),n=max(2,round(f.len/4)),speed=f.free?hypot(f.vs,f.vh)+f.spin*f.len/2:f.spin*f.len
  const met=new Set();for(let i=0;i<=n;i++){const k=i/n,x=from[0]+(to[0]-from[0])*k,z=from[2]+(to[2]-from[2])*k
-   for(const q of plan().index.near(x,z,wide+1)){if(q===o||met.has(q.id)||f.met?.has(q.id))continue;const at=[x,floorAt(o,x,z)+2,z],{p,d}=nearest(q,at);if(d<wide+1){met.add(q.id);hurt(town,q,[p[0],standing(q)*.7,p[2]],b.full*(.08+.0022*f.len)*(.5+speed/14)*(1-.4*d/(wide+1)),{heat:.3,dir})}}}
+   for(const q of plan().index.near(x,z,wide+1)){if(q===o||met.has(q.id)||f.met?.has(q.id))continue;const at=[x,floorAt(o,x,z)+2,z],{p,d}=nearest(q,at);if(d<wide+1){met.add(q.id);hurt(town,q,[p[0],standing(q)*.7,p[2]],b.full*(.08+.0022*f.len)*(.5+speed/14)*(1-.4*d/(wide+1)),{heat:.3,dir,by:b.by})}}
+   sweep(town,[x,0,z],wide+.6,b.by)}
  said(town,'slam',[(from[0]+to[0])/2,min(from[1],to[1]),(from[2]+to[2])/2],{from,to,size:wide,speed,long:f.len,b})
  for(let i=0;i<=2;i++)said(town,'stain',[from[0]+(to[0]-from[0])*i/2,0,from[2]+(to[2]-from[2])*i/2],{r:wide+f.len/6+2,soot:.1,dust:1})
  // A tower that went over at its foot lies where it fell. What fell from high up is only rubble.
@@ -230,7 +232,7 @@ export function step(town,dt){
 function tick(town,dt){
  const beat=floor(town.t*4);town.t+=dt;const pulse=floor(town.t*4)!==beat
  if(town.alarm)town.fled+=(.94-town.fled)*dt/38
- for(let i=town.pending.length;i-->0;){const q=town.pending[i];if(q.t>town.t)continue;town.pending.splice(i,1);said(town,q.gas?'gas':'blast',q.at,{power:q.power,reach:q.reach,fuel:q.fuel});if(q.gas&&town.rand()<.5)crater(town,[q.at[0],q.at[1]-.2,q.at[2]],.8+.5*town.rand());blast(town,q.at,q.power,q.reach)}
+ for(let i=town.pending.length;i-->0;){const q=town.pending[i];if(q.t>town.t)continue;town.pending.splice(i,1);said(town,q.gas?'gas':'blast',q.at,{power:q.power,reach:q.reach,fuel:q.fuel});if(q.gas&&town.rand()<.5)crater(town,[q.at[0],q.at[1]-.2,q.at[2]],.8+.5*town.rand(),q.by);blast(town,q.at,q.power,q.reach,q.by)}
  for(const b of town.live){
    const {o}=b
    if(b.doom&&(b.doom-=dt)<=0)give(town,b)
@@ -239,9 +241,9 @@ function tick(town,dt){
      b.fire-=dt;b.hot+=(min(1,.3+b.fire/36)-b.hot)*dt*.5;b.burn=min(.92,b.burn+.007*b.hot*dt)
      if(!b.fall&&!b.doom&&!b.gone){b.hp-=b.full*.0032*b.hot*dt;if(b.hp<=0)doom(town,b,null,null)}
      // Old streets burn from house to house.
-     if(pulse&&(o.kind==='old'||o.kind==='villa')&&b.hot>.5&&town.rand()<.012){const next=plan().index.near(o.x,o.z,4).filter(n=>n!==o&&!town.of.get(n.id)?.fire&&standing(n)>1);if(next.length){const n=next[floor(town.rand()*next.length)];hurt(town,n,nearest(n,without(o,0,1.5,0)).p,3,{heat:0});const c=look(town,n);c.fire=40+50*town.rand()}}
+     if(pulse&&(o.kind==='old'||o.kind==='villa')&&b.hot>.5&&town.rand()<.012){const next=plan().index.near(o.x,o.z,4).filter(n=>n!==o&&!town.of.get(n.id)?.fire&&standing(n)>1);if(next.length){const n=next[floor(town.rand()*next.length)];hurt(town,n,nearest(n,without(o,0,1.5,0)).p,3,{heat:0,by:b.by});const c=look(town,n);c.fire=40+50*town.rand()}}
    }else if(b.hot)b.hot=b.hot<.02?0:b.hot*(1-dt*.25)
-   if(pulse&&(b.hot||b.fire>0))town.changed.add(o.id)
+   if(pulse&&(b.hot||b.fire>0)){town.changed.add(o.id);if(b.hot>.2&&!b.gone)caught(town,b,.0014*b.hot,'burning');assess(town,b)}
    if(!b.doom&&!(b.fire>0)&&!b.hot&&(!b.fall||b.fall.lies&&b.fall.settle>=1))town.live.delete(b)
  }
 }
@@ -252,4 +254,4 @@ export function* fires(town){
    yield {b,at:h&&h[1]<b.top?without(o,h[0],h[1],h[2]):without(o,0,b.top*.95,0),size:h?h[3]:min(o.w,o.d)*.4,heat:b.hot}
  }
 }
-export const souls=town=>max(0,round(plan().people*town.life*(1-town.fled)-town.toll.souls*(1-town.fled)))
+export const souls=town=>round(there(town))

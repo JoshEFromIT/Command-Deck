@@ -10,6 +10,7 @@ import {ground} from './world.js'
 import {sea} from './aero.js'
 import {hardpoints} from './hullform.js'
 import {hurt,blast,crater,souls} from './ruin.js'
+import {used} from './tally.js'
 const {min,max,hypot,sin,cos,abs,sign,sqrt,cbrt,exp,round}=Math
 
 // `power` is in the units ruin.js measures buildings in, `reach` how far the blast carries,
@@ -111,8 +112,8 @@ function guide(r,dt){
 }
 function burst(town,r,hit){
  const R=arms[r.kind],w=r.power,at=hit.at.map((v,i)=>v+hit.n[i]*.35)
- if(hit.water)blast(town,at,R.power*w*.4,R.reach*w**.36)  // a quay close by still feels it
- else{blast(town,at,R.power*w,R.reach*w**.36);if(!hit.lot)crater(town,hit.at,R.pit*w**.34)}
+ if(hit.water)blast(town,at,R.power*w*.4,R.reach*w**.36,r.kind)  // a quay close by still feels it
+ else{blast(town,at,R.power*w,R.reach*w**.36,r.kind);if(!hit.lot)crater(town,hit.at,R.pit*w**.34,r.kind)}
  return {kind:'burst',by:r.kind,at,n:hit.n,lot:hit.lot,water:hit.water,size:R.size*w**.38,power:w}
 }
 // A salvo spreads: the mark first, then round it in a widening spiral, onto whatever stands there.
@@ -134,9 +135,9 @@ export function rail(g,town,a){
  const R=arms.rail,from0=aboard(a,[0,-1,-13.4]),d=unit(from(from0,g.aim)),out=[];let at=from0,left=R.power,gone=0
  for(let i=0;i<10&&left>25&&gone<R.far;i++){
    const h=strike(at,d,R.far-gone);if(!h){at=at.map((v,k)=>v+d[k]*(R.far-gone));break}
-   if(!h.lot){const k=left/R.power;if(!h.water)crater(town,h.at,1+1.8*k);out.push({kind:'slug',at:h.at,n:h.n,lot:null,water:h.water,size:1.4+2.2*k});at=h.at;break}
+   if(!h.lot){const k=left/R.power;if(!h.water)crater(town,h.at,1+1.8*k,'rail');out.push({kind:'slug',at:h.at,n:h.n,lot:null,water:h.water,size:1.4+2.2*k});at=h.at;break}
    const o=h.lot,deep=through(o,h.at,d),exit=h.at.map((v,k)=>v+d[k]*deep),dose=min(left*.45,R.power*.42)
-   hurt(town,o,within(o,...h.at),dose*.5,{wide:.15,heat:.5,dir:d});hurt(town,o,within(o,...exit),dose*.5,{wide:.24,heat:.6,dir:d})
+   hurt(town,o,within(o,...h.at),dose*.5,{wide:.15,heat:.5,dir:d,by:'rail'});hurt(town,o,within(o,...exit),dose*.5,{wide:.24,heat:.6,dir:d,by:'rail'})
    out.push({kind:'slug',at:h.at,n:h.n,lot:o,size:1.2},{kind:'slug',at:exit,n:d,lot:o,size:2,out:true})
    left-=dose*1.2+deep*1.5;gone+=h.t+deep;at=exit.map((v,k)=>v+d[k]*.06)
  }
@@ -144,10 +145,10 @@ export function rail(g,town,a){
 }
 // A tenth of a second of beam on whatever it touches.
 function burn(g,town,h){
- const e={kind:'beam',at:h.at,n:h.n,lot:h.lot,water:h.water,power:1+1.5*g.focus};if(h.water)return e
- if(h.lot){const q=within(h.lot,...h.at);hurt(town,h.lot,q,arms.beam.rate*.1*(1+1.8*g.focus),{wide:arms.beam.wide*(1-.2*g.focus),heat:1.5});town.alarm=true;return e}
+ const e={kind:'beam',at:h.at,n:h.n,lot:h.lot,water:h.water,power:1+1.5*g.focus};used(town,'beam',.1);if(h.water)return e
+ if(h.lot){const q=within(h.lot,...h.at);hurt(town,h.lot,q,arms.beam.rate*.1*(1+1.8*g.focus),{wide:arms.beam.wide*(1-.2*g.focus),heat:1.5,by:'beam'});town.alarm=true;return e}
  const o=g.scorch;if(o&&hypot(...from(o.at,h.at))<1.3)o.t+=.1;else g.scorch={at:h.at,t:.1,cut:0}
- const s=g.scorch;if(s.t-s.cut>.5){s.cut=s.t;crater(town,s.at,min(2.6,.55+.4*cbrt(s.t)))}
+ const s=g.scorch;if(s.t-s.cut>.5){s.cut=s.t;crater(town,s.at,min(2.6,.55+.4*cbrt(s.t)),'beam')}
  return e
 }
 // One frame. `able` says whether the guns have power. Returns what has happened.

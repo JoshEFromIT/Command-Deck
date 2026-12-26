@@ -26,6 +26,7 @@ import {siege} from './siege.js'
 import {outline,toTown} from './capital.js'
 import {flightDeck} from './flightdeck.js'
 import {pad as landingPad,guide as bearings} from './glide.js'
+import {summary} from './tally.js'
 import {fly,toggle,toll,settled,sea,orbital} from './aero.js'
 import {ground,over,shoreline} from './world.js'
 import {folding,needed,overlays,remembered,turn as turnDisplay,words as displayWords} from './hud.js'
@@ -66,9 +67,9 @@ const p={map:false,display:'quiet',wheel:{page:'helm',at:-1},tips:{},stirred:0,p
   instant:false,brisk:false,dim:false,scan:-100,coffee:-100,filter:-100,seat:null,route:null,out:true,walk:false,ground:false,deck:0,levelY:0,rise:0,hold:false,x:0,z:26.45,look:0,tilt:0,
   orbit:Math.atan2(home.x,home.z),elev:Math.asin(home.y),sector:'Vesper',planet:'Caldera',landed:false,trip:null,lift:null,
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
-p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.chase=chaser();p.film=false;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
+p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.chase=chaser();p.film=false;p.board=true;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.chase.mode=checkpoint.getItem('meridian.shots')||p.chase.mode;p.meter=checkpoint.getItem('meridian.meter')==='on';p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';p.board=checkpoint.getItem('meridian.board')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.chase.mode=checkpoint.getItem('meridian.shots')||p.chase.mode;p.meter=checkpoint.getItem('meridian.meter')==='on';p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
 if(p.harbour!=='Haven')p.harbour='Concord'
 p.fingers=matchMedia('(pointer:coarse)').matches;p.display=remembered(checkpoint);try{Object.assign(p.tips,JSON.parse(checkpoint?.getItem('meridian.tips')||'{}'))}catch{}
 p.auto=p.landing=p.touch=p.touchdown=p.called=null;p.lever=0;p.slide=false;p.jets=thrusterState();p.nav.city=cityState();p.sail=null;p.dest='Lyra';p.course=null;p.sky=weatherState();p.visited=new Set([homeSystem])
@@ -78,7 +79,7 @@ p.missions=new Missions(checkpoint)
 let savedLevel;try{savedLevel=checkpoint?.getItem('meridian.damage')}catch{}
 const audio=shipAudio(p),{sound,unlock}=audio
 const s=new Ship(sound);s.grade(savedLevel)
-const helmsman=conn(p,s,{sound:(...a)=>sound(...a),store:checkpoint}),tactical=gunner(p,s,{sound:(...a)=>sound(...a),town:()=>p.airborne||p.landed?field?.town:null}),flightPanel=flightDeck($('deckpanel'))
+const helmsman=conn(p,s,{sound:(...a)=>sound(...a),store:checkpoint}),tactical=gunner(p,s,{sound:(...a)=>sound(...a),town:()=>p.below()}),flightPanel=flightDeck($('deckpanel'))
 // Where the pilot is being guided to: the mission's landing place if it has one, or the pad.
 p.marks=()=>[landingPad,landingSite()]
 const landingSite=()=>{if(p.landing)return p.landing.site;const l=p.missions.active&&p.missions.leg;return l&&l.goal==='land'&&l.sector===p.sector?l.site:landingPad}
@@ -124,6 +125,10 @@ function openLand(){
  // Each world keeps what has been done to its city for as long as the voyage lasts.
  const {ground:look}=stars[p.sector];land.world=p.sector;land.setBiome(look);field.visit(p.sector,look.city,look.glow?.8:.2)
 }
+// The state of the city below, for the weapons, the damage board and the log.
+p.below=()=>p.airborne||p.landed?field?.town:null
+// Leaving the air, the log takes down what was lost there since the last time.
+function noteLosses(){const t=field?.town;if(!t||t.toll.since===null||t.noted===t.toll.last)return;t.noted=t.toll.last;s.log.unshift({h:s.hab.hour,text:summary(t)})}
 function rebuild(){field.forget(p.sector);land.world=null;openLand();s.say(field.town.name+' · Rebuilt',2.4)}
 // Quiet frames go toward the next world, so that arriving there costs nothing: first the cloud,
 // a slice at a time, then the land itself and its shaders once the planet is near.
@@ -364,7 +369,7 @@ function order(k){
 // ---- Orders. A press goes through three steps: what the key means where the ship is now, then
 // the menu or wheel that is open, if any, and last the order itself. Each order is one function
 // in a table, so the wheel, the bar, a key and a gamepad button all end in the same place.
-const live=new Set(['systems','trial','structure','compartments','orders'])
+const live=new Set(['systems','trial','structure','compartments','tally','orders'])
 // A gamepad's triggers brake and turn in the air, so they give no orders there; the D-pad does.
 const aloft={fire:'',aim:'',deck:'hold',jump:'arms'},inAir={auto:'hover',fire:'arms',torpedo:'arms',aim:'hold',lock:'gear',boost:'heatshield',drill:'arms'}
 // With the weapons armed, the keys next to the stick belong to them.
@@ -421,6 +426,7 @@ const settings={
  alarm(){p.alarm=cycle(Object.keys(alarms),p.alarm);keep('alarm',p.alarm);unlock();audio.audition()},
  steps(){p.steps=!p.steps;keep('steps',p.steps?'steps':'straight')},
  follow(){p.follow=!p.follow;keep('follow',p.follow?'on':'off')},
+ tallyboard(){p.board=!p.board;keep('board',p.board?'on':'off')},
  shots(){p.chase.mode=cycle(chaseModes,p.chase.mode);keep('shots',p.chase.mode)},
  harbour(){if(p.docked||p.trip){s.say('Undock first');return}p.harbour=cycle(['Concord','Haven'],p.harbour);p.nav.city=cityState();keep('harbour',p.harbour)},
  livery(){p.livery=wear(next(p.livery));keep('livery',p.livery);shadowKey=null;probe.off()},
@@ -432,7 +438,7 @@ const settings={
 for(const k of ['instant','alarms','ambience','invert'])settings[k]=()=>{p[k]=!p[k]}
 for(const k of ['auto','boost','assist'])settings[k]=()=>{s[k]=!s[k];sound('ok')}
 const parent={officer:'crew',help:'pause',nav:'pause',credits:'pause'},pageless=new Set(['plus','minus','aim','fire','torpedo','view','lock','orders','brisk'])
-const opens=new Set(['missions','crew','chart','log','structure','transit','nav','help','credits','descent','report','places','restart'])
+const opens=new Set(['tally','missions','crew','chart','log','structure','transit','nav','help','credits','descent','report','places','restart'])
 function newVoyage(){
  Object.assign(p.missions,{assist:false,working:false,progress:0})
  Object.assign(p,{openBay:false,bay:-100,survey:-100,report:null,dest:'Lyra',course:null,sail:null,sector:homeSystem,filter:-100,scan:-100,coffee:-100,dim:false,auto:null,touch:null,touchdown:null,lever:0,
@@ -496,9 +502,10 @@ const anytime={
  core(){s.ejectCore()},
  orders(){p.wheel={page:s.battle&&!p.walk?'tactical':'helm',at:-1};menu('orders')},
  display(){say(displayWords[turnDisplay(p,checkpoint)],2.6)},
+ untally(){settings.tallyboard();say('Damage board put away · Orders, tactical page brings it back',3)},
  compartments(){p.ward=p.walk&&!ashore(p.deck)?p.deck:p.ward??0;menu('compartments')}
 }
-for(const k of ['pause','missions','chart','report','log','crew','help'])anytime[k]=()=>menu(k)
+for(const k of ['tally','pause','missions','chart','report','log','crew','help'])anytime[k]=()=>menu(k)
 // On the way somewhere by autopilot, dock or drive.
 const onPassage={
  view(){flip(!p.out)},manual,breakoff(){breakOff(p,s)},skip(){advanceTrip(p.trip.duration)},
@@ -1085,7 +1092,7 @@ if(p.film&&land){
  if(dim)sun.intensity*=.25
  ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:Math.max(.17*p.dark,(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(1-p.strain*(.45+.35*(Math.sin(s.t*13)*Math.sin(s.t*2.9)>.35)))*(1-.86*p.dark)*(dim?.2:s.alert?.62:1)),tint:p.dark>.6?0xff5a44:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
  // Sunlight takes the colour of the star it comes from.
- daystar.set(stars[p.sector].sky.hue).lerp(white,.5)
+ daystar.set(stars[p.sector].sky.hue).lerp(white,.5);heavens.starlight.value.copy(daystar)
  if(outside&&planet){
    // Low sun, clear sky: about twice as much light from the one as from the other.
    ambient.intensity=.62+density*.12;sun.intensity=2.5+4.3*density;sun.color.set(0xfff0dc).multiply(daystar);renderer.toneMappingExposure=.91+.05*density
@@ -1147,7 +1154,7 @@ function atmosphere(stick,dt){
    p.airborne=false;p.landed=true;const t=helmsman.arrived()
    s.say('Touchdown'+(p.onPad?' · Pad 07':'')+' · '+t.word,4);sound('ok')
  }
- if(a.escape){p.auto=null;p.lever=0;leaveAir(p);s.say('Clear of the atmosphere · '+p.sector);sound('ok')}
+ if(a.escape){noteLosses();p.auto=null;p.lever=0;leaveAir(p);s.say('Clear of the atmosphere · '+p.sector);sound('ok')}
 }
 let last=0,consoleFrame=0,beat=0;const pulse=meter();$('meter').hidden=!p.meter
 function frame(ms){

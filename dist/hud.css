@@ -54,6 +54,14 @@
  #hyper,#burn{transition:opacity .25s}#hyper:hover #leap{display:block}.resting #throttle:not(:hover,:focus-within,.working){opacity:.5}
 }
 
+/* What it has cost, while there is something to count. Pressing it opens the report. */
+#tally{position:absolute;right:var(--x);top:calc(var(--y) + 47px);width:clamp(166px,17vw,224px)}
+#hud #toll{display:grid;gap:5px;justify-content:stretch;width:100%;padding:9px 12px 10px;background:rgba(7,21,37,.52);border:0;border-radius:12px;text-align:left;font:500 13px/1.25 var(--mono)}
+#toll>b{font:600 14px/1.25 var(--display);padding-right:24px;overflow:hidden;text-overflow:ellipsis}
+.line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#c5d8e6}.line b{font:600 15px/1.2 var(--display);color:#fff}
+:is(.line,.tile) b{transition:color .6s}:is(.line,.tile) b.lit{color:var(--brass);transition-duration:.08s}
+#hud #untally{position:absolute;right:1px;top:1px;width:36px;height:34px;padding:0;border:0;background:none;color:var(--muted);font:400 19px/1 var(--display)}#untally:after{content:'';position:absolute;inset:-6px -6px -2px -4px}
+
 /* ---- Foot: what the ship says, what is in front of you, and the few orders that fit the moment */
 #foot{position:absolute;left:50%;bottom:var(--bt);transform:translateX(-50%);width:max-content;max-width:calc(100vw - 2*var(--x) - 176px);display:grid;justify-items:center;gap:12px}
 #event{display:grid;justify-items:center;gap:4px;text-align:center;text-wrap:balance;text-shadow:var(--glow);font-size:15px}
@@ -146,6 +154,7 @@
 }
 @media(max-width:420px){#hud #bar button{flex-direction:column;gap:3px;height:50px;font-size:12px;padding:0 3px;letter-spacing:-.01em}#bar button span{white-space:nowrap}#stick,#throttle{bottom:calc(var(--bt) + 68px)}#stick{width:92px}}
 @media(max-height:480px){
+ #tally{top:var(--y);right:calc(var(--x) + 136px);width:172px}#hud #toll{gap:3px;padding:7px 10px}
  #corner{gap:6px;width:170px}#place{font-size:15px}#gauges{width:128px;gap:6px}#harm{width:140px}
  #throttle{height:min(58vh,220px)}#bar button{height:38px}#foot{gap:7px}#stick{width:88px;bottom:calc(var(--bt) + 6px)}
  #wheel{gap:4px}.disc{width:min(80vh,94vw)}#wheel .how{display:none}#wheel .pages button{min-height:30px}

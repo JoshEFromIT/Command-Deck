@@ -12,6 +12,7 @@ import {ashore,ASHORE} from './floors.js'
 import {districts} from './districts.js'
 import {consoleView,drawConsole} from './engineering.js'
 import {manual,topics} from './manual.js'
+import {boardView,drawReport} from './board.js'
 const $=s=>document.querySelector(s)
 const text=(id,value)=>{const e=$(id);if(e&&e.textContent!==value)e.textContent=value}
 let buttons=[]
@@ -19,6 +20,7 @@ let buttons=[]
 export function refreshMenu(s,p){
  if(p.menu==='systems')drawConsole(s,p)
  else if(p.menu==='compartments')drawWards(s,p)
+ else if(p.menu==='tally')drawReport(p.below())
  else if(p.menu)drawSheet(s)
 }
 export function drawMenu(s,p,keep=false){
@@ -72,6 +74,9 @@ export function drawMenu(s,p,keep=false){
    html=sheet+(s.frame.missing?para(s.frame.missing+(s.frame.missing===1?' person has':' people have')+' been lost.'+(s.frame.away?' '+s.frame.away+' are in lifeboats.':'')):'')+
    row('goto','Go to damage',p.walk&&!p.out?'On foot':'Outside camera')+
    col(row('compartments','Compartments','Air, power, bulkheads'),row('systems','Damage control','Repair systems'))+col(severity(),row('trial','Damage trial','Strike the hull'))+row('close','Return to duty','','primary')
+   break
+ case 'tally':
+   [title,html,hint]=boardView(p.below(),p,{row,para,h})
    break
  case 'debrief':
    [title,html]=debrief(s,{row,para,h})
@@ -179,16 +184,16 @@ export function drawMenu(s,p,keep=false){
  default:
    title='Command paused · v6'
    html=row('close','Resume','','primary')+(!p.trip&&!p.lift&&!p.walk?row('nav','Flight control',p.landed?'Launch':p.docked?'Undock':'Fly, land or dock'):'')+row('missions','Relief routes','Missions')+row('drill','Combat',s.running?'Under way':'Attacks and drills')+row('chart','Star chart',p.sector)+row('compartments','Compartments','Decks, crew and residents')+row('log','Ship’s log',s.log[0]?.text||'')+row('crew','Duty officers','8')+
-   row('help','Controls','Xbox · Touch · Keys')+row('display','Display',{quiet:'Quiet · Instruments when they matter',clear:'Clear · Only the view',full:'Full · Every instrument'}[p.display])+row('graphics','Graphics',p.graphics)+row('meter','Frame rate',p.meter?'Shown':'Hidden')+severity()+row('calm','Motion effects',p.calm?'Gentle · Less shake, no slow motion':'Full')+row('follow','Follow damage',p.follow?'On · Camera goes to new damage':'Off')+row('shots','Shot camera',{Torpedoes:'Torpedoes · Rides along and stays to watch','Every shot':'Every shot · Missiles and rail gun too',Off:'Off · Stays with the ship'}[p.chase.mode])+row('harbour','Home port',p.harbour==='Haven'?'Haven · Relay station':'Concord · Harbour city')+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('steps','Landing',p.steps?'By steps · You say when':'Straight down')+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
+   row('help','Controls','Xbox · Touch · Keys')+row('display','Display',{quiet:'Quiet · Instruments when they matter',clear:'Clear · Only the view',full:'Full · Every instrument'}[p.display])+row('graphics','Graphics',p.graphics)+row('meter','Frame rate',p.meter?'Shown':'Hidden')+severity()+row('calm','Motion effects',p.calm?'Gentle · Less shake, no slow motion':'Full')+row('follow','Follow damage',p.follow?'On · Camera goes to new damage':'Off')+row('shots','Shot camera',{Torpedoes:'Torpedoes · Rides along and stays to watch','Every shot':'Every shot · Missiles and rail gun too',Off:'Off · Stays with the ship'}[p.chase.mode])+row('tallyboard','Damage board',p.board?'On · Comes up when something is hit':'Off')+row('harbour','Home port',p.harbour==='Haven'?'Haven · Relay station':'Concord · Harbour city')+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('steps','Landing',p.steps?'By steps · You say when':'Straight down')+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
    col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('alarm','Alarm sound',p.alarm+' · Tap to change and hear it')+row('restart','New voyage','Start over')
  }
  html=html.replaceAll('Haven',(menu==='missions'?s.home:s.port)||'Haven');title=title.replace('Haven',s.port||'Haven')
- text('#caption',title);text('#category','MERIDIAN  /  '+(['systems','trial','structure','compartments'].includes(menu)?'DAMAGE CONTROL':menu==='debrief'?'AFTER ACTION':'COMMAND'))
+ text('#caption',title);text('#category','MERIDIAN  /  '+(['systems','trial','structure','compartments'].includes(menu)?'DAMAGE CONTROL':menu==='debrief'?'AFTER ACTION':menu==='tally'?'DAMAGE REPORT':'COMMAND'))
  text('#hint',hint)
- $('article').classList.toggle('wide',['systems','trial','structure','debrief','compartments','help'].includes(menu))
+ $('article').classList.toggle('wide',['systems','trial','structure','debrief','compartments','help','tally'].includes(menu))
  $('#close').hidden=menu==='failed'
  $('#content').innerHTML=html
- if(menu==='systems')drawConsole(s,p);else if(menu==='compartments')drawWards(s,p);else drawSheet(s)
+ if(menu==='systems')drawConsole(s,p);else if(menu==='compartments')drawWards(s,p);else if(menu==='tally')drawReport(p.below(),true);else drawSheet(s)
  buttons=Array.from(document.querySelectorAll('#content button'))
  if(!keep){p.choice=0;$('article').scrollTop=0}
  highlight(p)

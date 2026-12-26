@@ -9,6 +9,7 @@ import {ashore} from './floors.js'
 import {lastDeck,number} from './ship.js'
 import {current} from './landing.js'
 import {outline,toTown} from './capital.js'
+import {summary} from './tally.js'
 
 // What the ship is doing, which decides what can be ordered.
 export function situation(s,p){
@@ -88,6 +89,7 @@ export const orders={
  missile:{icon:'missile',label:s=>'Missile '+s.missiles,note:'Guided. Hold for a salvo of eight',hold:true,why:(s,p)=>!p.guns?.armed?'Arm the weapons first':s.hp.guns<20?'Weapons array offline':s.missiles?'':'The armoury is making more'},
  rail:{icon:'rail',label:(s,p)=>p.guns?.rest>0?'Rail '+p.guns.rest.toFixed(1):'Rail gun',note:'Goes straight through several buildings',why:(s,p)=>!p.guns?.armed?'Arm the weapons first':s.hp.guns<20?'Weapons array offline':p.guns.rest>0?'Charging':''},
  target:{icon:'lock',label:'Next building',note:'Keeps the aim on one building ahead',why:(s,p)=>p.guns?.armed?'':'Arm the weapons first',on:(s,p)=>!!p.guns?.lock,stay:true},
+ tally:{icon:'tally',label:'Damage report',note:(s,p)=>{const t=p.below?.();return t&&t.toll.since!==null?summary(t):'Lives, buildings, property, and what did it'},why:(s,p)=>p.airborne||p.landed?'':'For use over a planet'},
  mend:{icon:'repair',label:'Rebuild the city',note:'Everything here as it was when you came',why:(s,p)=>p.airborne||p.landed?'':'For use over a planet'},
  torpedo:{icon:'torpedo',label:s=>'Torpedo '+s.tubeStatus,note:(s,p)=>p.airborne?'Brings down a tower. Hold to load up to three warheads':'Heavy. Best once their shield is down',hold:true,why:s=>s.tubes&&s.hp.guns>=20?'':'Tubes '+s.tubeStatus.toLowerCase()},
  'target-next':{icon:'lock',label:'Next target',note:s=>s.battle?.current?s.battle.current.name+' · '+Math.round(s.distance)+' m':'No contacts',why:s=>s.battle?s.battle.live.length?'':'No contacts':'No contacts',stay:true},
@@ -131,7 +133,7 @@ const helm={
 }
 export const pages={
  helm:{name:'Helm',slots:(s,p)=>helm[situation(s,p)]||helm.space},
- tactical:{name:'Tactical',slots:(s,p)=>p.airborne||p.landed?['arms','target','torpedo','rail','missile','mend','','view']:['target-next','order-aim','auto','order-arc','order-decoy','order-security','trial','drill']},
+ tactical:{name:'Tactical',slots:(s,p)=>p.airborne||p.landed?['arms','target','torpedo','rail','missile','mend','tally','view']:['target-next','order-aim','auto','order-arc','order-decoy','order-security','trial','drill']},
  engineering:{name:'Engineering',slots:()=>['boost','cool','flush','reserve','systems','compartments','goto','structure']},
  operations:{name:'Operations',slots:()=>['missions','survey','log','crew','pause','display','chart','places']}
 }

@@ -25,12 +25,20 @@ export function closeWork(s,p){
  if(phase!=='air')return phase
  return p.auto?.name==='land'||a.gear>.5||a.stall>.2||a.h<170&&Math.hypot(a.x,a.z)<230?phase:''
 }
+// The damage board comes up with the first loss over a city, unless it has been put away. It goes
+// again when nothing more has been lost for a while and the weapons are safe.
+const linger=45
+function counting(s,p){
+ const t=p.board&&p.below?.();if(!t||t.toll.since===null)return false
+ return p.display==='full'||!!p.guns?.armed||t.t-t.toll.last<linger
+}
 // Everything the page can show, and whether it should.
 export function needed(s,p){
  // On the bridge the main viewer carries the instruments, unless the screen is too narrow for its ends.
  const full=p.display==='full',clear=p.display==='clear',seat=!p.walk&&!p.out,read=seat&&!p.tall,aboard=p.walk&&!p.out&&!p.ground,ends=!!s.perish
- // While the lens is out with a shot there is only the picture.
- if(p.film)return {gauges:[false,false,false],plan:false,repairs:[],panel:false,compass:false,glass:false,lever:false,bar:false,marks:false,map:false,leg:false}
+ // While the lens is out with a shot there is only the picture, and the count once it has hit.
+ const tally=counting(s,p)
+ if(p.film)return {tally:tally&&p.chase?.phase==='watch',gauges:[false,false,false],plan:false,repairs:[],panel:false,compass:false,glass:false,lever:false,bar:false,marks:false,map:false,leg:false}
  const open=!p.trip&&!p.lift&&!p.stand,phase=closeWork(s,p),fight=fighting(s),work=p.trip?.sail&&p.sail?.manual&&p.sail.stage<3
  const plan=!read&&(p.out||seat)&&open&&!clear&&!ends&&(s.battle||hurt(s)||full&&s.frame.wounds.length>0)
  const repairs=open&&!p.ground&&!ends&&!clear?reachable(trouble(s),p).filter(o=>full||o.rank>=2.2):[]
@@ -43,6 +51,7 @@ export function needed(s,p){
    glass:full&&seat&&!p.trip&&!ends&&!(p.tall&&(phase||fight)),
    lever:!clear&&!p.walk&&!p.docked&&!ends&&(!p.trip||!!work),
    bar:!clear&&!ends,marks:!clear&&!p.menu&&!p.walk&&!ends,map:aboard&&p.map&&!clear&&open,
+   tally:tally&&!clear&&open&&!p.walk&&!ends,
    leg:!clear&&!!p.missions?.active&&open&&!p.walk&&!s.running&&!s.critical
  }
 }

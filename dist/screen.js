@@ -9,6 +9,7 @@ import {planCard} from './hullplan.js'
 import {flightInfo} from './approach.js'
 import {following,trouble} from './trouble.js'
 import {battleSpool} from './battle.js'
+import {installBoard,drawBoard} from './board.js'
 
 const $=id=>document.getElementById(id),root=document.body
 // One memory for everything written to the page: a value goes out only when it is new.
@@ -24,7 +25,7 @@ const touch=matchMedia('(pointer:coarse)'),rest=5000
 const readings=[['field','shield','Shields'],['hull','hull','Hull'],['air','air','Oxygen']]
 // `keepTips` stores how often each tip has been shown.
 export function installScreen(keepTips){
- remember=keepTips
+ remember=keepTips;installBoard()
  $('gauges').innerHTML=readings.map(([zone,ic,name])=>'<button class="gauge" data-act="diagnose-'+zone+'" hidden>'+icon(ic)+'<span>'+name+'</span><b></b><i></i></button>').join('')
  $('detents').innerHTML=Array.from({length:11},(_,i)=>'<i>'+(i%5?'':'<span>'+(100-i*10)+'</span>')+'</i>').join('')
  $('tape').innerHTML=Array.from({length:41},(_,i)=>'<i>'+(i%5===0?'<span></span>':'')+'</i>').join('')
@@ -36,7 +37,7 @@ export function drawScreen(s,p,n){
  put('view',p.out,v=>{$('view').innerHTML=icon(v?p.walk?'walk':'bridge':'view');$('view').setAttribute('aria-label',v?p.walk?'Back inside':'Bridge view':'Outside view')})
  mark('seated',!p.walk&&!p.out);mark('aiming',p.aim&&p.out);mark('perishing',s.perish&&!s.failed);mark('fighting',s.combat)
  mark('resting',!touch.matches&&performance.now()-p.stirred>rest)
- corner(s,p,n);lever(s,p,n);buttons(s,p,n);words(s,p,n)
+ corner(s,p,n);drawBoard(p.below?.(),n.tally);lever(s,p,n);buttons(s,p,n);words(s,p,n)
  shown('stick',!p.trip&&!p.lift&&!p.stand&&!((p.landed||p.docked)&&!p.walk)&&!(p.walk&&p.out)||p.trip?.sail&&p.sail?.manual&&p.sail.stage<3)
  if(n.compass)compass(s.heading)
  shown('compass',n.compass)

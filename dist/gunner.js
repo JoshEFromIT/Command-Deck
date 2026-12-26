@@ -3,6 +3,7 @@
 // Like the conn, it has no renderer and no page, so the tests give it orders as the game does.
 import {gunnery,sight,work,next,point,launch,rail,fan,held,people,nameOf,inTown,arms} from './gunnery.js'
 import {souls} from './ruin.js'
+import {used} from './tally.js'
 import {standing,outline,toTown} from './capital.js'
 const {max,min,round,hypot,floor}=Math,count=n=>n.toLocaleString('en-US')
 const supplies={missile:2.4,torpedo:22}           // seconds the armoury takes to make another
@@ -35,7 +36,7 @@ export function gunner(p,s,{sound=()=>{},town=()=>null,store={missile:24,torpedo
    if(kind==='beam')return true                       // the trigger does the rest for as long as it is held
    if(kind==='rail'){
      if(g.rest>0){say('Rail gun charging · '+g.rest.toFixed(1)+' s',1);return false}
-     done.push(...rail(g,town(),p.air));sound('rail');if(!p.air.hover)p.air.v=max(0,p.air.v-1.6);return true
+     const t=town();if(t){done.push(...rail(g,t,p.air));used(t,'rail')}sound('rail');if(!p.air.hover)p.air.v=max(0,p.air.v-1.6);return true
    }
    if(g.wait>0||loading)return false
    if(kind==='torpedo'){if(!s.tubes||s.reload>0){sound('warn');say(s.loose(kind),1.6);return false}loading={t:0};return true}
@@ -46,12 +47,12 @@ export function gunner(p,s,{sound=()=>{},town=()=>null,store={missile:24,torpedo
  function one(k){
    const no=s.loose('missile');if(no){if(!k){sound('warn');say(no,1.6)}return false}
    if(!k)g.told=Math.random()*6.28
-   launch(g,'missile',p.air,fan(g,k));sound('launch');return true
+   launch(g,'missile',p.air,fan(g,k));if(town())used(town(),'missile');sound('launch');return true
  }
  // A torpedo goes when the key is let go. Held, more warheads are loaded into it, one tube each.
  function release(){
    const n=min(s.tubes,1+floor(loading.t*2.999));loading=null;g.load=0;if(s.loose('torpedo'))return
-   s.tubes-=n-1;launch(g,'torpedo',p.air,{power:arms.torpedo.yields[n-1]});sound('torpedo');if(n>1)say(['','','Double','Triple'][n]+' warhead away',1.8)
+   s.tubes-=n-1;launch(g,'torpedo',p.air,{power:arms.torpedo.yields[n-1]});if(town())used(town(),'torpedo');sound('torpedo');if(n>1)say(['','','Double','Triple'][n]+' warhead away',1.8)
  }
  function choose(){const o=next(g,p.air);sound(o?'tick':'warn');say(o?nameOf(o)+' · '+round(hypot(o.x-p.air.x,o.z-p.air.z)*6)+' m':'No building ahead',1.6)}
  return {arm,fire,choose,refusal,
