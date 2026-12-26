@@ -3,23 +3,50 @@ import {clamp} from './ship.js'
 import {smooth,entryTrip,portTrip,dockingState} from './harbor.js'
 import {smooth5,orbitHeight,skyState} from './motion.js'
 import {hardpoints} from './hullform.js'
+import {aimAt,steerTo,airspeed,entrySpeed} from './helm.js'
 export function startApproach(p,type){
-  const duration={jump:6.9,land:24,cruise:15,launch:19,climb:14,return:14,dock:13,undock:9}[type]
-  p.trip={type,duration,t:0,fraction:0,start:{...p.air},label:'',phase:-1}
-  if(entryTrip(type)){
-    if(type==='land'||type==='cruise')Object.assign(p.air,skyState(),{h:orbitHeight,x:0,z:182,entry:type==='cruise'})
-    if(type==='cruise')p.trip=null
-    p.airborne=true
-  }
+  // Descents from orbit open with a burn toward the planet, in proportion to its range.
+  const range=p.nav?.range??1,lead=type==='land'||type==='cruise'?2.5+6*range:0
+  const duration=lead+{jump:6.9,land:24,cruise:0,launch:19,climb:14,return:14,dock:13,undock:9}[type]
+  p.trip={type,duration,lead,range,t:0,fraction:0,start:{...p.air},label:'',phase:-1}
+  if(entryTrip(type)&&!lead)p.airborne=true
 }
+export function meetAir(p){
+  Object.assign(p.air,skyState(),{h:orbitHeight,z:182,v:entrySpeed,vh:-10,entry:true})
+  p.airborne=true
+}
+// Leaving the air: the range opens with the climb's momentum and the horizon stays under the bow.
+export const clearance=nav=>aimAt(nav.dir,-.95)
+export function leaveAir(p){
+  p.airborne=false;p.air=skyState()
+  if(p.nav)Object.assign(p.nav,{range:.012,rate:.3,clear:clearance(p.nav)})
+}
+// Smooth in time, but already moving at the interface so entry and exit never pause there.
+const s0=smooth5(.2),glide=u=>(smooth5(.2+.8*clamp(u,0,1))-s0)/(1-s0)
 export function advance(p,s,dt,sound){
  const t=p.trip
  if(!t)return
  t.t+=dt
  let f=t.fraction=clamp(t.t/t.duration,0,1)
+ const height=p.air.h
  const step=(phase,label,cue)=>{
    t.label=label
    if(t.phase!==phase){t.phase=phase;if(cue)sound(cue)}
+ }
+ if(t.lead){
+   if(p.nav){
+     const x=clamp(t.t/t.lead,0,1)
+     steerTo(s,aimAt(p.nav.dir),dt,1.9)
+     p.nav.range=t.range*(1-x*x*(1.6-.6*x));p.nav.rate=0
+   }
+   if(t.t<t.lead){
+     if(t.t<t.lead*.35)step(-2,'Coming about · '+p.planet,'ok')
+     else step(0,'Deorbit burn · '+p.planet,'thrust')
+     return
+   }
+   if(!p.airborne)meetAir(p)
+   p.air.entry=t.type==='cruise'
+   f=t.type==='cruise'?1:clamp((t.t-t.lead)/(t.duration-t.lead),0,1)
  }
  let a=p.air
  if(t.type==='jump'){
@@ -27,8 +54,8 @@ export function advance(p,s,dt,sound){
      t.switched=true
      p.sector=p.sector==='Vesper'?'Lyra':'Vesper';p.planet=p.sector==='Vesper'?'Caldera':'Selene'
    }
-   if(f<.19)step(0,'Synchronizing drives')
-   else if(f<.69)step(1,'Hyperspace   /   '+(t.switched?p.sector:p.sector==='Lyra'?'Vesper':'Lyra'),'jumpIn')
+   if(f<.05)step(0,'Drive field stable')
+   else if(f<.78)step(1,'Hyperspace   /   '+(t.switched?p.sector:p.sector==='Lyra'?'Vesper':'Lyra'),'jumpIn')
    else step(2,'Decelerating   /   '+p.sector,'jumpOut')
  }else if(portTrip(t.type)){
    const near=t.type==='dock'?f:1-f
@@ -53,11 +80,11 @@ export function advance(p,s,dt,sound){
    a.h=t.start.h+(orbitHeight-t.start.h)*r;a.z=t.start.z-72*r*Math.cos(t.start.yaw);a.x=t.start.x-72*r*Math.sin(t.start.yaw)
    a.bank=t.start.bank*(1-r)
    step(0,'Climbing to orbit','thrust')
- }else{
-   let u=t.type==='launch'?1-f:t.type==='cruise'?f*.60:f
+ }else if(t.type!=='cruise'){
+   let u=t.type==='launch'?1-f:f
    // A continuous approach from the thermosphere through the cloud deck,
    // a shallow glide over the valley and a final vertical flare.
-   a.h=orbitHeight*(1-smooth5(u))
+   a.h=orbitHeight*(1-glide(u))
    a.z=182*(1-smooth5(u/.835))
    a.x=0;a.yaw=0
    a.bank=.071*Math.sin(u*PI*4)*Math.sin(u*PI)
@@ -65,11 +92,15 @@ export function advance(p,s,dt,sound){
       if(f<.21)step(0,'Lift off · Gear retracting','thrust')
       else if(f<.7)step(1,'Climbing through cloud cover','wind')
       else step(2,'Exiting atmosphere','thrust')
-   }else if(u<.18)step(0,'Deorbit burn · '+p.planet,'thrust')
-   else if(u<.4)step(1,'Atmospheric entry','entry')
+   }else if(u<.36)step(1,'Atmospheric entry','entry')
    else if(u<.6)step(2,'Descending through clouds','wind')
    else if(u<.83)step(3,'Glide path · Pad 07','radio')
    else step(4,'Landing gear down','lift')
+ }
+ if(p.airborne&&f<1){
+   a.vh=dt?(a.h-height)/dt:0
+   if(t.lead&&t.t-dt<t.lead)a.vh=-10
+   airspeed(a,t.type==='launch'||t.type==='climb'?38:17,dt)
  }
  if(f<1)return
  const type=t.type
@@ -78,20 +109,26 @@ export function advance(p,s,dt,sound){
    p.docked=type==='dock'
    s.say(p.docked?'Docked · Select Board to visit Haven':'Clear of Haven · Free flight',4)
  }else if(type==='jump')s.say('Arrived  /  '+p.sector)
+ else if(type==='cruise')s.say('Pilot control · Hold the glide or pull up to level off',4)
  else{
-   p.landed=type==='land'||type==='return';p.airborne=false;p.air=skyState()
+   leaveAir(p);p.landed=type==='land'||type==='return'
+   if(p.landed&&p.nav){p.nav.rate=0;p.nav.clear=null}
    s.say(p.landed?'Touchdown · Select Explore':'Orbit reached')
  }
  sound(p.landed?'couple':'ok')
 }
+// Orbital speed at the interface, a few hundred metres per second in the valley.
+const speedLabel=a=>{const v=2.27*(a.v||0)**2;return v>=2000?(v/1000).toFixed(1)+' km/s':Math.round(v)+' m/s'}
+// Metres over the valley, stretching to 120 km at the interface where the space leg begins.
+export const altitude=h=>{const m=h*6*(1+56*(h/orbitHeight)**4);return m<9500?Math.round(m).toLocaleString('en-US')+' m':Math.round(m/1000)+' km'}
 export function flightInfo(p,s){
  let t=p.trip
  if(t&&portTrip(t.type)){
     const {gap}=dockingState(p)
     return ['HAVEN   /   BERTH 07',gap<.01?'SEALED':(gap*6).toFixed(1)+' m',Math.ceil(t.duration-t.t)+' s']
  }
- if(t?.type==='jump')return ['HYPERDRIVE',t.fraction<.19?'Charging':t.fraction<.69?'In transit':'Braking',Math.max(0,t.duration-t.t).toFixed(1)+' s']
- if(p.airborne)return [p.planet.toUpperCase()+'   /   '+(p.air.h>247?'ENTRY':p.air.h>115?'CLOUDS':'FLIGHT'),Math.round(p.air.h*6)+' m',t?Math.ceil(t.duration-t.t)+' s':Math.round(s.speedNow*1.92)+' m/s  ·  '+Math.round(6*Math.hypot(p.air.x,p.air.z))+' m to pad']
+ if(t?.type==='jump')return ['HYPERDRIVE',t.fraction<.05?'Field stable':t.fraction<.78?'In transit':'Braking',Math.max(0,t.duration-t.t).toFixed(1)+' s']
+ if(p.airborne)return [p.planet.toUpperCase()+'   /   '+(p.air.h>247?'ENTRY':p.air.h>115?'CLOUDS':'FLIGHT'),altitude(p.air.h),t?Math.ceil(t.duration-t.t)+' s':speedLabel(p.air)+'  ·  '+Math.round(6*Math.hypot(p.air.x,p.air.z))+' m to pad']
  return []
 }
 export function atmosphericFX(scene,land,hull){

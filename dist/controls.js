@@ -12,10 +12,15 @@ export const gateSetting=(pos,top,height)=>10*Math.round(clamp((1-(pos-top)/heig
 export function controls(ui){
  let down={},prior=[],mouse=null,start=null,joy=[0,0],lastStep=0,mode=false,prevAxis=0,waiting=false
  const gate=document.getElementById('gate'),travel=document.getElementById('travel')
- let dragged=null
+ const lane=document.getElementById('hyper')
+ let dragged=null,gated=false
  function shift(e){
-   const b=travel.getBoundingClientRect()
-   if(b.height)ui.thrust(gateSetting(e.clientY,b.top,b.height))
+   const b=travel.getBoundingClientRect(),limit=lane.getBoundingClientRect().bottom
+   if(!b.height)return
+   // Past the top stop the lever enters the hyperdrive gate; easing back out stands it down.
+   const past=lane.offsetHeight>0&&e.clientY<limit-4
+   if(past!==gated){gated=past;ui.hyper(past)}
+   ui.thrust(gateSetting(e.clientY,b.top,b.height))
  }
  gate.onpointerdown=e=>{
    if(dragged!==null||ui.inMenu())return
@@ -23,7 +28,7 @@ export function controls(ui){
    e.preventDefault()
  }
  gate.onpointermove=e=>{if(e.pointerId===dragged)shift(e)}
- gate.onlostpointercapture=()=>{dragged=null}
+ gate.onlostpointercapture=()=>{dragged=null;gated=false}
  gate.onkeydown=e=>{
    const current=Number(gate.getAttribute('aria-valuenow'))
    const options={Home:0,End:100,ArrowUp:current+10,ArrowRight:current+10,ArrowDown:current-10,ArrowLeft:current-10,PageUp:current+20,PageDown:current-20}
@@ -52,7 +57,7 @@ export function controls(ui){
    switchTo(false);ui.unlock()
    const btn=e.target.closest('button')
    if(btn){let act=btn.dataset.act
-     if(['fire','minus','plus'].includes(act)){
+     if(['fire','minus','plus','burn'].includes(act)){
        btn.setPointerCapture(e.pointerId);press(act)
        btn.onlostpointercapture=()=>{delete down[act]}
      }
@@ -66,7 +71,7 @@ export function controls(ui){
     const btn=e.target.closest('button')
     if(btn){
       let act=btn.dataset.act
-      if(!['fire','minus','plus'].includes(act)||!e.detail)ui.action(act)
+      if(!['fire','minus','plus','burn'].includes(act)||!e.detail)ui.action(act)
     }else if(e.target.id==='overlay')ui.action('close')
  })
  addEventListener('pointermove',e=>{
@@ -104,6 +109,6 @@ export function controls(ui){
    }else lastStep=0
    let key=n=>Number(!!down[n])
    ui.look(((a[2]||0)+key('ArrowRight')-key('ArrowLeft'))*dt*1.9,((a[3]||0)+key('down')-key('up'))*dt*1.9)
-   return {x:clamp((a[0]||joy[0])+key('KeyD')-key('KeyA'),-1,1),y:clamp((a[1]||joy[1])+key('KeyS')-key('KeyW'),-1,1),fire:!!(b[7]||down.fire),aim:b[6]||down.aim}
+   return {x:clamp((a[0]||joy[0])+key('KeyD')-key('KeyA'),-1,1),y:clamp((a[1]||joy[1])+key('KeyS')-key('KeyW'),-1,1),fire:!!(b[7]||down.fire),aim:b[6]||down.aim,burn:!!(down.brisk||down.burn)}
  }}
 }

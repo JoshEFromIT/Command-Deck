@@ -43,7 +43,7 @@ const wordmark=(w,h,lines)=>paint(w,h,(a,W)=>{
 export function cruiser(scene){
   const hull=group(scene),fixed=group(hull),jets=[],lamps=[],strobes=[]
   const iron=plated({color:0x48505a,metalness:.62,roughness:.4,contrast:.5}),slate=plated({color:0x313943,metalness:.6,roughness:.44,contrast:.5,scale:.86})
-  const keel=plated({color:0x21456f,metalness:.6,roughness:.34,contrast:.3,scale:.7}),edge=plated({color:0x8793a0,metalness:.62,roughness:.36,contrast:.2,scale:2})
+  const keel=plated({color:0x21456f,metalness:.6,roughness:.34,contrast:.1,scale:.7}),edge=plated({color:0x8793a0,metalness:.62,roughness:.36,contrast:.2,scale:2})
   const recess=finish(0x080c11,.5,.5),glass=finish(0x07111b,.7,.08),trim=finish(0xb9c6d2,.9,.3),steel=finish(0x3a424c,.85,.36)
   const channel=vanes(),thrust=glowing(0x90ceff,1.6),seam=glowing(0x9fe4ff,1.5),amber=glowing(0xffb65e,1.5),core=glowing(0xd9f4ff,2.4)
   const lay=(geo,mat)=>mesh(fixed,geo,mat)

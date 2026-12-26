@@ -8,7 +8,8 @@ import {reflections} from './rigs.js'
 import {damageArt} from './faults.js'
 import {plan,endpoint,route,approachAngle,floorMap} from './passage.js'
 import {skyState,orbitHeight,cruise,motionState,viewDynamics,flySpace,smooth5,ease} from './motion.js'
-import {startApproach,advance,atmosphericFX} from './approach.js'
+import {startApproach,advance,atmosphericFX,meetAir,leaveAir,clearance} from './approach.js'
+import {navState,closeRange,steerTo,spool,sight,kilometres,thermalLoad} from './helm.js'
 import {dockingState,portTrip,entryTrip,harbor,smooth} from './harbor.js'
 import {amenities} from './amenities.js'
 import {T,PI,V} from './art.js'
@@ -25,7 +26,7 @@ const $=id=>document.getElementById(id)
 const p={map:true,page:'flight',stand:null,officer:0,ambience:true,alarms:true,openBay:false,bay:-10,survey:-100,report:null,docked:false,airborne:false,air:skyState(),gaze:null,vx:0,vz:0,stride:0,bob:0,near:null,
   instant:false,brisk:false,dim:false,scan:-100,coffee:-100,filter:-100,seat:null,route:null,out:true,walk:false,ground:false,deck:0,levelY:0,x:0,z:26.45,look:0,tilt:0,
   orbit:Math.atan2(home.x,home.z),elev:Math.asin(home.y),sector:'Vesper',planet:'Caldera',landed:false,trip:null,lift:null,
-  menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,sens:1,dz:.16,sound:true}
+  menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
 p.motion=motionState(p)
 let checkpoint
 try{checkpoint=window.localStorage}catch{}
@@ -47,7 +48,7 @@ scene.add(shine)
 const rigs=reflections(renderer),camera=lens(renderer)
 scene.environment=rigs.space
 if(document.fonts)await document.fonts.load('22px Chakra').catch(()=>{})
-const space=universe(scene),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull),warp=warpEffect(scene)
+const space=universe(scene),planetDirection=space.world.position.clone().normalize(),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull),warp=warpEffect(scene)
 installGlass(station)
 const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),map=floorMap($('map'))
 const rescue=rescuePod(scene,inside)
@@ -55,6 +56,16 @@ const scars=damageArt(inside,ship.hull),cinema=filmicFX(scene,ship,space)
 let vapor
 const fog=new T.FogExp2(0xf5d6c1,.0055)
 let shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0
+// Lyra's world stands on the far side of the sky from Vesper's.
+function chart(){
+ const {x,y,z}=planetDirection,side=p.sector==='Lyra'?-1:1
+ p.nav.dir=[x*side,y,z*side]
+}
+chart()
+function openLand(){
+ if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull)}
+ land.setBiome(p.sector==='Lyra')
+}
 function resize(){
  renderer.setPixelRatio(quality*Math.min(devicePixelRatio,1.68,Math.sqrt((p.graphics==='High detail'?2900000:1850000)/(innerWidth*innerHeight))))
  renderer.setSize(innerWidth,innerHeight,false)
@@ -118,13 +129,31 @@ function board(){
  if(p.ground){visit(6);return}
  p.ground=true;p.walk=true;p.x=-10;p.z=-13;p.look=-2.52;p.tilt=.21;flip(false);s.until=0
 }
+// Why a maneuver cannot start right now, or nothing when it can.
+function blocked(type){
+ if(p.walk)return 'Return to the helm on deck 01'
+ if(s.running||p.lift)return 'End the drill or lift ride first'
+ if(s.hp.drive<50&&!portTrip(type)&&!(p.airborne&&type==='return'))return 'Repair engines to 50% or dock for service'
+ if((p.docked&&type!=='undock')||(p.landed&&type!=='launch')||(p.airborne&&!['return','climb'].includes(type)))return p.docked?'Undock before departure':'Return to orbit first'
+}
+// One latch for every hyperdrive control: engage to spool up, again to stand down.
+function hyperdrive(on=!p.nav.charging){
+ if(on===p.nav.charging)return
+ if(on){
+   const reason=blocked('jump')
+   if(reason){s.say(reason);return}
+   p.missions.assist=false;sound('warp')
+   s.say('Hyperdrive spooling · '+(p.sector==='Vesper'?'Lyra':'Vesper'),3)
+ }else{sound('shift');s.say('Hyperdrive stood down',1.5)}
+ p.nav.charging=on
+}
+// Missions and menus depart through here, so a jump always spools first.
+function depart(type){type==='jump'?hyperdrive():travel(type)}
 function travel(type){
- if(p.walk){s.say('Return to the helm on deck 01');return}
- if(s.running||p.lift){s.say('End the drill or lift ride first');return}
- if(s.hp.drive<50&&!portTrip(type)&&!(p.airborne&&type==='return')){s.say('Repair engines to 50% or dock for service');return}
- if((p.docked&&type!=='undock')||(p.landed&&type!=='launch')||(p.airborne&&!['return','climb'].includes(type))){s.say(p.docked?'Undock before departure':'Return to orbit first');return}
- if(entryTrip(type)&&!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull)}
- if(land)land.setBiome(p.sector==='Lyra')
+ const reason=blocked(type)
+ if(reason){s.say(reason);return}
+ p.nav.charging=false;p.nav.clear=null
+ if(entryTrip(type))openLand()
  if(p.openBay){p.openBay=false;p.bay=s.t;sound('door')}
  const wasInside=!p.out&&!p.walk
  const fromCruise=p.airborne
@@ -132,23 +161,23 @@ function travel(type){
  if(type==='jump'){p.orbit=.028;p.elev=.145}
  else if(portTrip(type)){p.orbit=-.8;p.elev=.28}
  else if(!fromCruise||type==='return'||type==='climb'){p.orbit=type==='launch'?-.25:.018;p.elev=type==='return'?.37:.21}
- p.motion.turn=0;p.motion.nod=0;p.motion.target=type==='cruise'?Math.max(63,p.motion.target):0
+ p.motion.turn=0;p.motion.nod=0;p.motion.target=type==='cruise'?Math.max(60,p.motion.target):0
  if(!entryTrip(type)&&type!=='jump'){s.bearing=s.angle=0}
  if(type!=='cruise')s.speed=0
  s.beam=0;s.explosion=0
  startApproach(p,type)
- if(type==='cruise'){s.say('Pilot control · Steer now · Pull up to level off',4);sound('thrust')}
- if(type==='jump'){s.speed=p.motion.target=0;sound('warp')}
+ if(type==='jump')s.speed=p.motion.target=0
 }
 function manual(){
  if(!p.trip||!['land','launch','return','cruise'].includes(p.trip.type)||p.air.h>322||p.air.h<28)return
- p.trip=null;p.landed=false;p.air.entry=false;p.motion.target=56;s.speed=38;s.say('Pilot control · Turn and climb with left stick')
+ p.trip=null;p.landed=false;p.air.entry=false;p.motion.target=60;s.speed=52;s.say('Pilot control · Turn and climb with left stick')
 }
 function advanceTrip(dt){
  const t=p.trip,type=t.type,before=p.sector
  advance(p,s,dt,sound)
  if(type==='jump'){
    if(before!==p.sector){
+     chart();p.nav.range=1;p.nav.rate=0;s.bearing=s.angle=0
      space.sky.children[0].rotation.y+=2.2
    }
    if(!p.trip){p.orbit=.38;p.elev=.238}
@@ -171,7 +200,7 @@ function act(k){
    if(['close','pause','back'].includes(k)){menu(k==='back'&&p.menu==='officer'?'crew':k==='back'&&p.menu==='crew'?'deck':p.menu==='help'||p.menu==='nav'||p.menu==='credits'?'pause':'');return}
    if(['plus','minus','aim','fire','torpedo','view','lock'].includes(k))return
    if(k==='systems'&&p.menu==='systems'){menu('');return}
-   if(['instant','brisk','alarms','ambience'].includes(k)){p[k]=!p[k];drawMenu(s,p,true);return}
+   if(['instant','brisk','alarms','ambience','invert'].includes(k)){p[k]=!p[k];drawMenu(s,p,true);return}
    if(k==='graphics'){
      p.graphics=p.graphics==='Adaptive'?'High detail':p.graphics==='High detail'?'Performance':'Adaptive'
      quality=p.graphics==='Performance'?.64:1;renderer.shadowMap.enabled=p.graphics!=='Performance'
@@ -185,7 +214,7 @@ function act(k){
    }
    if(k==='begin'){p.missions.begin(s);menu('');return}
    if(k==='replay'){p.missions.restart();menu('missions');return}
-   if(k==='next-leg'){menu('');p.missions.act(p,s,travel,menu);return}
+   if(k==='next-leg'){menu('');p.missions.act(p,s,depart,menu);return}
    if(k==='missions'){menu(k);return}
    if(k==='audio')return
    if(k==='auto'||k==='boost'||k==='assist'){
@@ -222,7 +251,7 @@ function act(k){
      if(p.sector==='Lyra')space.sky.children[0].rotation.y-=2.2
      p.sector='Vesper';p.planet='Caldera'
      p.filter=p.scan=p.coffee=-100;p.dim=false;s.auto=s.boost=s.assist=false
-     s.kills=0;s.restored();p.landed=false;p.docked=false;p.airborne=false;p.air=skyState();p.trip=null;p.lift=null;altitude=0;s.bearing=s.angle=s.speed=0
+     s.kills=0;s.restored();p.landed=false;p.docked=false;p.airborne=false;p.air=skyState();p.trip=null;p.lift=null;altitude=0;p.nav=navState();chart();s.bearing=s.angle=s.speed=0
      helm();flip(true);p.orbit=Math.atan2(home.x,home.z);p.elev=Math.asin(home.y);p.motion=motionState(p);menu('');return
    }
    if(k.startsWith('attack-')){menu('');if(p.walk&&k==='attack-duel'){s.say('Return to the helm for the duel');return}startAttack(k.slice(7));return}
@@ -238,7 +267,7 @@ function act(k){
  if(k.startsWith('diagnose-')&&!p.lift&&!p.trip){menu('systems');p.channel=k.slice(9);drawConsole(s,p);return}
  if(k==='pause'){menu('pause');return}
  if(k==='missions'){menu('missions');return}
- if(k==='next-leg'){p.missions.act(p,s,travel,menu);return}
+ if(k==='next-leg'){p.missions.act(p,s,depart,menu);return}
  if(k==='report'){menu('report');return}
  if(p.trip){
    if(k==='view')flip(!p.out)
@@ -265,7 +294,9 @@ function act(k){
  if(k==='climb'){travel('climb');return}
  if(k==='boardStation'&&p.docked){goRoom(room(p.x,p.z,p.deck)===12?0:12);return}
  if(k==='service'&&p.docked){menu('service');return}
- if(k==='brisk'){p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
+ if(k==='brisk'){
+   if(!p.walk)return
+p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
  if(k==='cancel'){stopPath();return}
  if(k==='interact'||(k==='lock'&&p.walk)){
    if(inLift()){changeDeck((p.deck+1)%decks.length);return}
@@ -285,7 +316,8 @@ function act(k){
    else if(!p.docked)menu('descent')
    return
  }
- if(k==='descend'||k==='jump'){travel(k==='descend'?'land':'jump');return}
+ if(k==='jump'){hyperdrive();return}
+ if(k==='descend'){travel('land');return}
  if(k==='ground'){board();return}
  if(k==='boost'||k==='auto'){s[k]=!s[k];s.say((k==='auto'?'Auto fire':'Shield boost')+(s[k]?' on':' off'));return}
  if(p.airborne&&['back','fire','lock','aim','accept'].includes(k)){
@@ -298,7 +330,7 @@ function act(k){
    if(p.route){stopPath();return}
    if(p.walk&&p.out){flip(false);return}
    if(p.ground){board();return}
-   if(!p.walk){if(k==='back')leaveChair();else if(p.missions.active)p.missions.act(p,s,travel,menu);else menu('nav');return}
+   if(!p.walk){if(k==='back')leaveChair();else if(p.missions.active)p.missions.act(p,s,depart,menu);else menu('nav');return}
    if(inLift()){changeDeck((p.deck+1)%decks.length);return}
    if(p.near){use();return}
    s.say('Move closer to a station or the bridge chair',1.7);return
@@ -322,7 +354,7 @@ function look(dx,dy){
 }
 $('map').addEventListener('click',()=>act('deck'))
 const input=controls({
-  unlock,action:act,tap:pointAt,thrust:setThrust,look,inMenu:()=>!!p.menu,
+  unlock,action:act,tap:pointAt,thrust:setThrust,look,hyper:hyperdrive,inMenu:()=>!!p.menu,
   pad(v){p.pad=v;if(p.menu)highlight(p)},
   pause(){if(!p.menu&&last)menu('pause')}
 })
@@ -522,13 +554,33 @@ function lighting(exterior){
  }
  shine.intensity=s.hit*195+(s.alert?(1+Math.sin(s.t*5))*13:0)
 }
+// Bracket on the planet, or an arrow at the edge of the view, with the turn that lines it up.
+const deepSpace=new T.Color(0x01030a),beacon=$('beacon')
+function planetMarker(){
+ const free=!p.walk&&!p.trip&&!p.landed&&!p.docked&&!p.airborne&&!s.running&&!p.menu&&!p.missions.tracking(p,s)
+ beacon.hidden=!free
+ if(!free)return
+ const at=space.world.getWorldPosition(V()).project(cam),behind=at.z>1
+ let x=behind?-at.x:at.x,y=behind?-at.y:at.y
+ // Keep clear of the throttle, the gauges and, on the bridge, the console glass.
+ const wide=.7,low=p.out?.42:.08,tall=y<0?low:.62
+ const inside=!behind&&Math.abs(x)<wide&&Math.abs(y)<tall
+ if(!inside){const k=Math.max(Math.abs(x)/wide,Math.abs(y)/tall)||1;x/=k;y/=k}
+ beacon.style.left=(1+x)*50+'%';beacon.style.top=(1-y)*50+'%'
+ beacon.classList.toggle('edge',!inside);beacon.classList.toggle('lined',p.nav.aligned>.93)
+ beacon.style.setProperty('--turn',Math.atan2(-y*innerHeight,x*innerWidth)+'rad')
+ const [u,v]=sight(p.nav.dir,s.bearing,s.angle)
+ const cue=p.nav.aligned>.93?(s.speedNow>4?'CLOSING':'ON COURSE · THRUST'):Math.abs(u)>Math.abs(v)||p.nav.aligned<0?(u<0?'◂ TURN PORT':'TURN STARBOARD ▸'):v>0?'NOSE UP ▴':'NOSE DOWN ▾'
+ beacon.children[1].textContent=p.planet+'  '+kilometres(p.nav.range).toLocaleString('en-US')+' km'
+ beacon.children[2].textContent=cue
+}
 function draw(dt){
  const outside=p.out||p.ground,ext=p.out
  const phase=p.trip?p.trip.t/p.trip.duration:0
  const jumping=p.trip?.type==='jump'
  const m=p.motion,wave=viewDynamics(p,s,dt)
  const recoil=s.hit*s.energy
- const rumble=p.airborne?Math.exp(-Math.pow((p.air.h-122)/25,2))*.0024:0
+ const rumble=(p.airborne?Math.exp(-(((p.air.h-122)/25)**2))*.0024+Math.min(1.4,p.air.heat)*.0034:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)
  const jitter=recoil*.043*Math.sin(s.t*50)+rumble*Math.sin(s.t*32)
  const lurch=recoil*Math.sin(s.t*36)
  const air=p.air,planet=p.airborne||p.landed
@@ -554,8 +606,8 @@ function draw(dt){
  fog.color.set(0xecd3c1).lerp(new T.Color(0xb4d0ea),smooth(air.h/117)).lerp(new T.Color(0x071628),smooth((air.h-139)/113))
  fog.density*=density
  scene.fog=planet&&density>.001?fog:null
- scene.background=fog.color
- space.sky.visible=density<.999;space.update(s,dt);cinema.update(s,p,dt,wave,density)
+ scene.background=planet?fog.color:deepSpace
+ space.sky.visible=density<.999;space.update(s,dt);cinema.update(s,p,dt,wave,density,p.nav)
  space.sky.position.y=planet&&outside?air.h:0
  ship.hull.visible=outside
  ship.hull.position.y=orbitalY
@@ -563,6 +615,9 @@ function draw(dt){
  if(!planet&&!berth)ship.hull.position.y+=.074*Math.sin(s.t*.73)+.27*wave
  ship.gear.visible=planet&&air.h<14
  ship.gear.scale.y=clamp((14-air.h)/11,.04,1)
+ // The hull stretches along its axis as the field forms and recovers as it collapses.
+ const snap=jumping?Math.exp(-(((phase-.1)/.05)**2))+.6*Math.exp(-(((phase-.88)/.045)**2)):0
+ ship.hull.scale.set(1-.12*snap,1-.12*snap,1+1.5*snap+.05*p.nav.spool**4)
  ship.update(s)
  haven.update(s,p)
  inside.root.visible=!outside
@@ -611,7 +666,8 @@ function draw(dt){
  }
  if(!outside&&p.deck===1&&p.dim&&room(p.x,p.z,p.deck)===2){ambient.intensity=.42;bounce.intensity=.15;sun.intensity=.29;ambient.color.set(0xd8a177)}
  if(outside&&planet){ambient.intensity=.98+density*.52;sun.intensity=2.35-density*.64;sun.color.set(0xffeedc)}else sun.color.set(0xfff2d8)
- warp.update(phase,wave,!ext,p.graphics)
+ // Stars begin to draw out while the drive spools.
+ warp.update(phase,Math.max(wave,.2*p.nav.spool**3),!ext,p.graphics)
  fx.fx.visible=!planet&&!berth&&(!p.walk||ext||p.deck===0&&p.z<31)
  fx.update(s,dt,!outside);rescue(p,s)
  const aim=$('target')
@@ -626,7 +682,8 @@ function draw(dt){
      aim.style.left=(1+v.x)*50+'%';aim.style.top=(1-v.y)*50+'%';aim.classList.toggle('locked',s.locked)
    }
  }
- $('wash').style.opacity=jumping?(.18*wave+.74*Math.exp(-Math.pow((phase-.5)/.043,2))):0
+ planetMarker()
+ $('wash').style.opacity=jumping?(.05*wave+.5*Math.exp(-Math.pow((phase-.5)/.043,2))):0
  $('edge').style.opacity=Math.min(.86,s.hit+(s.alert?.21+.09*Math.sin(s.t*4):0))
  // Static orbital lighting can reuse the depth pass between camera movements.
  const change=p.sector+outside+p.deck+String(p.landed)+String(p.airborne)+String(berth)
@@ -656,22 +713,38 @@ function frame(ms){
  if(p.menu&&p.menu!=='systems'){requestAnimationFrame(frame);return}
  if(p.menu)dt*=.25
  const running=s.running
+ // Flight pitch follows a yoke when inverted: push to dive, pull to climb.
+ const pitch=(ctrl.y||0)*(p.invert?-1:1)
  if(p.stand)stepOut(dt)
  else if(p.lift)ride(dt)
  else if(p.trip)advanceTrip(dt)
  else if(!p.menu){
-   s.speed=ease(s.speed,p.motion.target,2.24,dt)
+   // Mass takes time to move. Guidance keeps its crisper response for precise stops, and
+   // the burn holds the drives above their rating for as long as the core stays cool.
+   p.burn=!!(ctrl.burn||ctrl.aim&&!s.running)&&!p.walk&&!p.landed&&!p.docked&&s.heat<85
+   const goal=p.burn?130:p.motion.target
+   s.speed=ease(s.speed,goal,p.missions.guided||s.running?2.24:p.burn?1.5:goal>s.speed?.95:1.45,dt)
    if(Math.abs(p.motion.target-s.speed)<.05)s.speed=p.motion.target
    if(p.walk)walk(Math.min(.28,dt),ctrl.x||0,ctrl.y||0)
    else if(p.airborne){
      let before=p.air.h
-     cruise(p,s,ctrl,dt,land.elevation)
+     cruise(p,s,{...ctrl,y:pitch},dt,land.elevation)
+     thermalLoad(p.air,s,dt)
+     // High cloud hides the stars, so the sky can turn to where a climb will need it.
+     if(p.air.h<180)Object.assign(s,clearance(p.nav))
      if(before>=216&&p.air.h<216)sound('entry')
      if(before>=114&&p.air.h<114)sound('wind')
-     if(p.air.escape){p.air=skyState();p.airborne=false;s.say('Orbit reached');sound('ok')}
+     if(p.air.escape){leaveAir(p);s.say('Clear of the atmosphere · '+p.sector);sound('ok')}
    }
    else if(!p.landed&&!p.docked){
-     flySpace(p,s,ctrl,dt)
+     if(p.nav.clear&&(Math.abs(ctrl.x||0)+Math.abs(pitch)>.1||steerTo(s,p.nav.clear,dt)<.03))p.nav.clear=null
+     flySpace(p,s,{...ctrl,y:pitch},dt)
+     const held=s.running||p.nav.charging||p.missions.tracking(p,s)||p.missions.working
+     if(closeRange(p.nav,s,dt,held)){
+       openLand();meetAir(p);sound('entry')
+       s.say('Atmospheric interface · Hold a shallow descent',4)
+     }
+     if(spool(p.nav,dt,!blocked('jump')))travel('jump')
      if(ctrl.aim&&s.enemy)s.locked=true
    }
  }

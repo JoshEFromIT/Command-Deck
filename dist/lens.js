@@ -13,11 +13,13 @@ const occlusion=`varying vec2 st;uniform sampler2D source;uniform vec2 texel,pro
     // Depth is sampled per texel, so the position has to use that texel's own centre.
     at=(floor(at/texel)+.5)*texel;float z=viewZ(at);return vec3((at*2.-1.)/project*-z,z);}
   void main(){
-    vec3 p=place(st);
+    // A half-size pixel centre falls between four texels; step off the boundary so that
+    // neighbouring taps never collapse onto the same one.
+    vec2 at=st+texel*.25;vec3 p=place(at);
     if(-p.z>range.y*.2){gl_FragColor=vec4(1.,-p.z,0.,1.);return;}
     // The nearer neighbour on each axis avoids bending normals across an edge.
-    vec3 l=p-place(st-vec2(texel.x,0.)),r=place(st+vec2(texel.x,0.))-p;
-    vec3 b=p-place(st-vec2(0.,texel.y)),t=place(st+vec2(0.,texel.y))-p;
+    vec3 l=p-place(at-vec2(texel.x,0.)),r=place(at+vec2(texel.x,0.))-p;
+    vec3 b=p-place(at-vec2(0.,texel.y)),t=place(at+vec2(0.,texel.y))-p;
     vec3 n=normalize(cross(abs(l.z)<abs(r.z)?l:r,abs(b.z)<abs(t.z)?b:t));
     float reach=min(.16,radius*project.y*.5/-p.z);
     // Sixteen rotations in a 4x4 tile, which the 4x4 blur then averages out exactly.
@@ -25,7 +27,7 @@ const occlusion=`varying vec2 st;uniform sampler2D source;uniform vec2 texel,pro
     float sum=0.;
     for(int i=0;i<14;i++){
       float k=(float(i)+.5)/14.,a=turn+float(i)*2.39996;
-      vec3 v=place(st+vec2(cos(a)*project.x/project.y,sin(a))*reach*sqrt(k)*k)-p;
+      vec3 v=place(at+vec2(cos(a)*project.x/project.y,sin(a))*reach*sqrt(k)*k)-p;
       float d=dot(v,v);
       sum+=max(0.,dot(v,n)+p.z*.0012)/(d+radius*radius*.004)*pow(max(0.,1.-d/(radius*radius)),2.);
     }
@@ -41,7 +43,9 @@ const soften=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;
     gl_FragColor=vec4(vec3(sum/total),1.);
   }`
 const downsample=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;uniform float first;
-  vec3 at(float x,float y){return min(texture2D(source,st+texel*vec2(x,y)).rgb,vec3(48.));}
+  vec3 at(float x,float y){vec3 c=texture2D(source,st+texel*vec2(x,y)).rgb;
+    // One undefined pixel would otherwise spread over the whole chain.
+    return c.r+c.g+c.b>=0.?min(c,vec3(48.)):vec3(0.);}
   // Weighting by luminance on the first pass stops single bright pixels from flickering.
   vec4 weigh(vec3 c,float w){float k=w/mix(1.,1.+dot(c,vec3(.2126,.7152,.0722)),first);return vec4(c*k,k);}
   void main(){

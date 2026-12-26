@@ -19,7 +19,7 @@
 </header>
 <div id="gauges"></div>
 <canvas id="map" width="270" height="270" hidden></canvas>
-<div id="instruments" hidden><small></small><b></b><span></span><progress value="0" max="1"></progress></div>
+<div id="instruments" hidden><small></small><b></b><span></span><progress value="0" max="1"></progress><label id="heat" hidden>HULL TEMP<i></i></label></div>
 <button id="use" data-act="interact" hidden></button>
 <div id="voyage" hidden></div>
 <button id="leg" data-act="next-leg" hidden><small></small><strong></strong><span></span><i></i></button>
@@ -29,15 +29,17 @@
 <div><label>SHD</label><i id="eShield"></i></div><div><label>HULL</label><i id="eHull"></i></div>
 <small id="ammo"></small></div>
 <div id="target" hidden></div>
+<div id="beacon" hidden><i></i><b></b><span></span></div>
 <div id="event" role="status"></div>
 <div id="stick"><i></i></div>
 <div id="throttle" aria-label="Propulsion">
+  <button id="hyper" data-act="jump" aria-label="Hyperdrive"><i></i><b>HYPER</b><small>J</small></button>
   <div class="nameplate">THRUST</div><output id="power" for="gate">0%</output>
   <div id="gate" role="slider" tabindex="0" aria-label="Thrust setting" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="thrustHelp">
    <div id="travel"><div id="rail"></div><div id="detents"></div><div id="handle"><i></i></div></div>
   </div>
   <span class="sr" id="thrustHelp">Drag the lever or select a notch. Use arrow keys to change thrust by ten percent.</span>
-  <button id="idle" data-act="idle">IDLE</button>
+  <div class="pair"><button id="idle" data-act="idle">IDLE</button><button id="burn" data-act="burn" aria-label="Hold for burn">BURN</button></div>
 </div>
 <div id="rack"><nav aria-label="Ship controls" id="bar"></nav><div id="flight"></div></div>
 </main>

@@ -113,7 +113,7 @@ function atmosphere(hull){
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ix);mesh(group1,geo,mat)
  return (s,p)=>{
-   const v=p.airborne?Math.exp(-(((p.air.h-197)/54)**2)):0
+   const v=p.airborne?Math.min(1.25,p.air.heat*1.45):0
    group1.visible=v>.006
    u.heat.value=v;u.time.value=s.t
  }
@@ -127,7 +127,7 @@ export function filmicFX(scene,ship,space){
  const sunColor=space.world.children[0].material.uniforms.sun.value.clone()
  const orbitPlanet=space.world.children[0],backdropColor=space.sky.children[0].material.color.clone()
  let pack=''
- return {update(s,p,dt,wave,density){
+ return {update(s,p,dt,wave,density,nav){
    exhaust(s,p,wave);heat(s,p)
    const a=p.air,h=a.h
    const high=p.airborne?smooth5((orbitHeight-h)/114):p.landed?1:0
@@ -141,10 +141,13 @@ export function filmicFX(scene,ship,space){
    const down=smooth5((orbitHeight-h)/132)
    dir.set(.025,-.26-down*.73,-1+down*.73).normalize()
    q.setFromUnitVectors(start,dir)
+   // Range in space and height in the air drive one distance, so the limb never jumps.
+   const far=690+560*smooth5(nav?.range??1)
    const rotation=new T.Quaternion().slerp(q,high)
-   real.copy(start).applyQuaternion(rotation).applyQuaternion(orient).multiplyScalar(1250-725*high)
+   real.copy(start).applyQuaternion(rotation).applyQuaternion(orient).multiplyScalar(far-(far-525)*high)
    const illum=V(.43,.85,.55).applyQuaternion(orient)
-   orbitPlanet.material.uniforms.sun.value.copy(sunColor).lerp(illum,high).normalize()
+   // Daylight turns with the star, so the lit side stays lit however the ship is pointed.
+   orbitPlanet.material.uniforms.sun.value.copy(sunColor).applyQuaternion(space.sky.quaternion).addScaledVector(start,-.85).normalize().lerp(illum,high).normalize()
    space.world.visible=density<.999
    space.moon.children[0].material.uniforms.fade.value=(1-smooth5(high/.53))*(1-density)
    space.moon.visible=high<.53
@@ -153,11 +156,12 @@ export function filmicFX(scene,ship,space){
    space.world.children[1].material.uniforms.sun.value.copy(orbitPlanet.material.uniforms.sun.value)
    for(let k=0;k<2;k++){
      const o=space.world.children[k]
-     o.material.depthWrite=false;o.renderOrder=-12+k
+     // In open space the globe hides the stars behind it. While it fades it must not.
+     o.material.depthWrite=k===0&&density<.001;o.renderOrder=-12+k
      o.material.uniforms.fade.value=1-density
    }
    shift.intensity=p.graphics==='Performance'?0:56*wave+7*s.speedNow/100
-   light.intensity=p.airborne?63*Math.exp(-(((h-188)/44)**2)):0
+   light.intensity=p.airborne?70*Math.min(1.3,p.air.heat):0
    const hide=1-smooth5((wave-.54)/.41)
    for(const obj of space.world.children)obj.material.uniforms.fade.value*=hide
    space.sky.visible=space.sky.visible&&hide>.003

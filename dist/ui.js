@@ -58,7 +58,7 @@ export function hud(s,p){
  const protectedSpace=p.landed||p.docked||p.airborne
  const canFly=p.trip&&['land','launch','return','cruise'].includes(p.trip.type)&&p.air.h<=322&&p.air.h>=28
  const place=p.out?'Exterior':p.ground?'Landing pad':p.walk?places[a]:'Bridge'
- const barKey=[p.out,p.walk,p.ground,p.landed,atLift,p.deck,p.map,!!p.stand,!!p.lift,p.docked,p.airborne,!!p.route,!!canFly,p.brisk,p.air.entry,s.drill,p.pad,p.trip?.type].join()
+ const barKey=[p.out,p.walk,p.ground,p.landed,atLift,p.deck,p.map,!!p.stand,!!p.lift,p.docked,p.airborne,!!p.route,!!canFly,p.brisk,p.air.entry,p.planet,s.drill,p.pad,p.trip?.type].join()
  if(last!==barKey){
    document.body.classList.toggle('travel',!!p.trip)
    document.body.classList.toggle('surface',protectedSpace)
@@ -84,7 +84,7 @@ export function hud(s,p){
     p.docked?btn('service','Service','systems')+btn('dock','Undock','dock'):
     p.landed?btn('ground','Explore','walk')+btn('land','Launch','land'):
     p.airborne?btn('cruise',p.air.entry?'Level':'Glide','nav')+btn('climb','Orbit','jump')+btn('land','Land','land'):
-    btn('nav','Flight','nav','A')+btn('jump','Jump','jump','RS')
+    btn('nav','Flight','nav','A')+btn('cruise','Fly to '+p.planet,'land')
    $('#throttle').hidden=p.walk||p.landed||p.docked
    $('#voyage').hidden=!p.trip
    $('#voyage').innerHTML=p.trip?btn('view',p.out?'Bridge':'Exterior','view','View')+(canFly?btn('manual','Take control','nav','X'):'')+btn('skip','Finish','jump','A'):''
@@ -127,6 +127,9 @@ export function hud(s,p){
  if(info.length){
    text('#instruments small',info[0]);text('#instruments b',info[1]);text('#instruments span',info[2])
    meter.querySelector('progress').value=p.trip?.fraction??(p.air.h/354)
+   const heat=$('#heat')
+   heat.hidden=!(p.airborne&&p.air.heat>.12)
+   heat.style.setProperty('--v',Math.min(100,p.air.heat*70)+'%');heat.classList.toggle('over',p.air.heat>1)
  }
 
 
@@ -146,6 +149,11 @@ export function hud(s,p){
  }
  text('#power',Math.round(s.speedNow)+'%')
  $('#power').classList.toggle('reduced',s.speed-s.speedNow>=1)
+ $('#gate').style.setProperty('--actual',Math.min(100,s.speedNow).toFixed(1)+'%')
+ const hyper=$('#hyper'),ready=!p.trip&&!p.airborne&&!s.running
+ hyper.style.setProperty('--charge',(p.nav.spool*100).toFixed(1)+'%');hyper.classList.toggle('live',p.nav.charging);hyper.disabled=!ready
+ text('#hyper b',p.nav.charging?'HOLD FOR JUMP':'HYPER');text('#hyper small',p.nav.charging?((1-p.nav.spool)*2.4).toFixed(1)+' s':p.sector==='Vesper'?'LYRA':'VESPER')
+ $('#burn').classList.toggle('live',!!p.burn);$('#burn').disabled=s.heat>=85
  if(lastHeading!==s.heading){
    lastHeading=s.heading
    text('#course',String(lastHeading).padStart(3,'0')+'°')
@@ -170,10 +178,11 @@ export function hud(s,p){
  else if(s.incoming)contact=systems[s.incoming]+' · Impact in '+s.eta.toFixed(1)+' s'
  else if(s.combat)contact='Raider '+s.wave+'/3 · '+s.enemy+'%'+(s.locked?' · Locked':'')
  else if(s.breach)contact='Hull breach · '+Math.round(s.pressure)+'% pressure'
+ else if(p.airborne&&p.air.heat>1)contact='Hull overheating · '+(p.trip?'Ease off':'Pull up')
  else if(s.thermal>=85)contact='Overheating · Reduce thrust'
  else if(s.critical)contact=Object.values(s.hazards)[0]||(s.hp.air<50?'Life support failing':s.hp.hull<40?'Hull critical':'Low oxygen')
  else if(s.repair)contact='Repairing '+systems[s.repair]+' · '+Math.floor(s.hp[s.repair])+'%'
- text('#contact',contact);$('#contact').classList.toggle('alert',!!s.incoming||s.critical)
+ text('#contact',contact);$('#contact').classList.toggle('alert',!!s.incoming||s.critical||p.airborne&&p.air.heat>1)
  let msg=s.duel&&s.incoming&&s.enemyGun!=='Lance'&&s.evade<1?'Shift thrust by '+s.evadeBy+' to evade':p.trip?p.trip.label:p.lift?'Lift · '+decks[p.lift.to]:s.t<s.until?s.message:
  atLift?'Touch a deck on the wall display':p.walk?(p.out?'Inside to resume walking':''):
  s.combat?'Hold Fire · Tap Torpedo  ·  '+Math.round(s.distance)+' m':s.hp.air<50?'Systems · Repair life support':
@@ -181,7 +190,7 @@ export function hud(s,p){
  if(!msg&&p.pad&&!p.unlocked&&p.sound)msg='Tap the screen once to enable audio'
  if(p.ground&&!p.out)msg=s.t<s.until?s.message:'Surface  /  '+p.planet
  if(p.docked&&!p.walk&&!p.trip&&s.t>=s.until)msg='Berth 07  /  Airlock open'
- if(p.airborne&&!p.trip&&s.t>=s.until)msg=p.air.bound?'Valley edge · Banking back':p.air.trim?'Terrain clearance':p.air.entry?'Descending · Level to hold altitude':p.pad?'Left stick to fly · LB / RB thrust':'Steer to fly · Land returns to Pad 07'
+ if(p.airborne&&!p.trip&&s.t>=s.until)msg=p.air.bound?'Valley edge · Banking back':p.air.trim?'Terrain clearance':p.air.h>150&&p.air.entry?'Entry · Shallow keeps the hull cool · Pull up to skip out':p.air.entry?'Descending · Level to hold altitude':p.pad?'Left stick to fly · LB / RB thrust':'Steer to fly · Land returns to Pad 07'
  if(p.route&&!p.lift)msg=(p.route.lift?'Lift to '+decks[p.route.dest.point[3]]:p.route.dest.name||'Walking')+'  ·  '+distance(p)+' m'
  text('#event',!leg.hidden&&s.t>=s.until&&!p.airborne?'':msg)
  if(p.menu==='systems')drawConsole(s,p)
@@ -294,20 +303,22 @@ export function drawMenu(s,p,keep=false){
    break
  case 'help':
    title='Controls'
-   html=para('Drag to look or orbit. Use the left stick or W A S D to steer and walk. Slide the throttle or tap a notch. Idle cuts thrust. Hold Fire for beams and guided missiles. Tap Torpedo to launch a heavy round. Four rounds per voyage. Dock at Haven to rearm. With no target you can test fire into space.')+
+   html=para('Drag to look or orbit. Use the left stick or W A S D to steer and walk. Slide the throttle or tap a notch. Hold Burn or Shift for a short surge. Idle cuts thrust. Hold Fire for beams and guided missiles. Tap Torpedo to launch a heavy round. Four rounds per voyage. Dock at Haven to rearm. With no target you can test fire into space.')+
    para('Walk from the chair to the doors behind you. Follow the corridor to the lift and touch its display. Deck 02 has quarters, lounge, medical and hydroponics. Deck 03 has cooling, heat purge and drive repair.')+
    para('Gold squares on the map are stations. Approach one and use its action. Return to the bridge chair to pilot. A hot drive loses thrust above 85 °C. Boosted cooling slows shield recharge.')+
    para('Xbox · Left stick steers, right stick looks. View changes camera. B stands, A interacts or cycles decks in the lift. LB / RB change thrust. X locks, RT fires, click the left stick for torpedoes. Y opens systems.')+
    para('D-pad · Left toggles the map, right opens combat, up boosts shields and down toggles auto fire. Menu opens flight control and settings.')+
    para('Keyboard · N missions, V camera, B walk, E interact, 1–6 inside lift, Q / R throttle, X lock, Space fire, Z torpedo, Y systems, T drill, M map, H flight, O dock, C cruise, J jump, G land or launch. Escape pauses.')+
-   para('Flight · Use Flight to dock or descend into the atmosphere. In the valley, push forward to descend and pull back to climb. Glide enables guidance.')+
+   para('Entry · Follow the planet marker, line it up and thrust to fly into the air. A shallow glide keeps the hull cool. Diving at speed drains the shields. Pull up with thrust on to climb back to space.')+
+   para('Hyperspace · Push the lever past 100% into the Hyper gate, press J or tap Hyper. The drive spools for 2.4 s. Do it again to stand down.')+
+   para('Pitch · Push forward to dive and pull back to climb. Change it under Flight pitch in settings.')+
    para('Damage · Select a section in Systems. Repair uses a spare. Walk to the panel, isolate the fault, then fit a spare for a stronger repair. Flashing dots on the map mark damage.')+
    para('Decks 04–06 house science, the shuttle hangar and tactical. Tap the floor to walk or steer with the stick. Walk through the Deck 01 airlock to board Haven.')+row('pause','Back to settings','','primary')
    break
  default:
    title='Command paused · v6'
    html=row('close','Resume','','primary')+(!p.trip&&!p.lift&&!p.walk?row('nav','Flight control',p.landed?'Launch':p.docked?'Undock':'Fly, land or dock'):'')+row('missions','Relief routes','Missions')+row('crew','Duty officers','8')+
-   row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+
+   row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
    col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('restart','New voyage','Start over')
  }
  text('#caption',title);text('#category','MERIDIAN  /  '+(menu==='systems'?'DAMAGE CONTROL':'COMMAND'))
