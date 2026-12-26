@@ -1,3 +1,4 @@
+import {sections,strikes} from './structure.js'
 import {dispatch} from './missions.js'
 import {roster} from './crew.js'
 import {advice,top,crushDepth} from './aero.js'
@@ -59,7 +60,7 @@ export function hud(s,p){
  const protectedSpace=p.landed||p.docked||p.airborne
  const canFly=p.trip&&['land','launch','return','cruise'].includes(p.trip.type)&&p.air.h<=820&&p.air.h>=20
  const place=p.out?'Exterior':p.ground?'Landing pad':p.walk?places[a]:'Bridge'
- const barKey=[p.out,p.walk,p.ground,p.landed,atLift,p.deck,p.map,!!p.stand,!!p.lift,p.docked,p.airborne,!!p.route,!!canFly,p.brisk,p.air.gearDown,p.air.shieldUp,p.air.sub>.25,p.planet,s.drill,p.pad,p.trip?.type].join()
+ const barKey=[p.out,p.walk,p.ground,p.landed,atLift,p.deck,p.map,!!p.stand,!!p.lift,p.docked,p.airborne,!!p.route,!!canFly,p.brisk,p.air.gearDown,p.air.shieldUp,p.air.sub>.25,p.planet,s.drill,p.pad,p.trip?.type,p.aim,p.force].join()
  if(last!==barKey){
    document.body.classList.toggle('travel',!!p.trip)
    document.body.classList.toggle('surface',protectedSpace)
@@ -81,7 +82,9 @@ export function hud(s,p){
      controls+=btn('deck',p.map?'Hide map':'Map','deck','D◀')+sys+btn('brisk',p.brisk?'Walk':'Jog','walk')
    }
    $('#bar').innerHTML=controls;$('#bar').hidden=!!p.lift||!!p.stand
-   $('#flight').innerHTML=p.walk||atHelm||s.combat?'':
+   document.body.classList.toggle('aiming',!!p.aim&&p.out)
+   $('#flight').innerHTML=p.aim&&p.out?btn('trial-force',strikes[p.force][0]+' hit','torpedo','','active')+btn('trial','End trial','drill'):
+    p.walk||atHelm||s.combat?'':
     p.docked?btn('service','Service','systems')+btn('dock','Undock','dock'):
     p.landed?btn('ground','Explore','walk'):
     p.airborne?btn('gear',p.air.gearDown?'Gear up':'Gear down','land','X',p.air.gearDown?'active':'')+btn('heatshield',p.air.shieldUp?'Stow shield':'Heat shield','shield','D▲',p.air.shieldUp?'active':'')+(p.air.sub>.25?'':btn('land','Autoland','nav')):
@@ -224,8 +227,19 @@ export function drawMenu(s,p,keep=false){
    html=(p.walk?para('Return to the bridge chair for the Kestrel duel.'):row('attack-duel','Engage Kestrel','1 vs 1','danger')+
    para('Hold Fire for beams and guided missiles. Launch a heavy torpedo after the shield drops for maximum damage. Change thrust by 40 points to evade a missile or 50 to evade a torpedo.'))+
    row('attack-ambush','Run ambush drill','3 raiders','primary')+h('Simulate a system hit')+
-   Object.keys(systems).map(k=>row('attack-'+k,systems[k],{air:'Oxygen loss',guns:'Firing delay',drive:'Thrust loss',field:'Lower capacity',hull:'Hull breach'}[k])).join('')
+   Object.keys(systems).map(k=>row('attack-'+k,systems[k],{air:'Oxygen loss',guns:'Firing delay',drive:'Thrust loss',field:'Lower capacity',hull:'Hull breach'}[k])).join('')+
+   h('Structural damage')+row('trial','Damage trial',s.frame.wounds.length?s.frame.wounds.length+' wounds':'Choose where to hit','danger')
    break
+ case 'trial':{
+   const f=s.frame,state=k=>f.shed[k]?'Torn away':f.wounds.some(w=>w.section===k&&w.deep&&!w.sealed)?'Venting · '+Math.round(f.hp[k])+'%':f.wounds.some(w=>w.section===k&&w.sealed==='field')?'Field holding · '+Math.round(f.hp[k])+'%':Math.round(f.hp[k])+'%'
+   title='Damage trial'
+   html=para(p.live?'Interlocks are off. Every strike is real: compartments vent, people aboard can be lost and an engine can be torn away.':'Strike your own hull to test how the ship and crew cope. Shields are bypassed and the results are real until you refit.')+
+   row('trial-arm',p.live?'Interlocks released':'Release interlocks',p.live?'Tap to make safe':'Required',p.live?'danger':'primary')+
+   (p.live?row('trial-force','Strength',strikes[p.force][0])+row('trial-aim','Aim by hand','Tap the hull from outside','primary')+h('Strike a section')+
+     Object.entries(sections).map(([k,v])=>row('trial-hit-'+k,v.name,state(k),f.shed[k]?'spent':'')).join(''):'')+
+   (f.wounds.length||Object.keys(f.shed).length?h('Afterwards')+(f.missing?para(f.missing+(f.missing===1?' person has':' people have')+' been lost through the hull.'):'')+row('trial-refit','Refit the ship','Hull, systems and crew restored'):'')
+   break
+ }
  case 'systems':
    title='Systems control'
    html=consoleView(s,p,row,col)
@@ -327,7 +341,7 @@ export function drawMenu(s,p,keep=false){
    row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
    col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('restart','New voyage','Start over')
  }
- text('#caption',title);text('#category','MERIDIAN  /  '+(menu==='systems'?'DAMAGE CONTROL':'COMMAND'))
+ text('#caption',title);text('#category','MERIDIAN  /  '+(menu==='systems'||menu==='trial'?'DAMAGE CONTROL':'COMMAND'))
  text('#hint',hint)
  $('article').classList.toggle('wide',menu==='systems')
  $('#close').hidden=menu==='failed'

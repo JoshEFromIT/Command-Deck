@@ -1,9 +1,7 @@
 import {T,V,PI,tau,group,box,pipe,cyl,halo,lit,paint,finish,mesh,sign,panel,ring,oval,ice,silver,ink,rim,trim,gold,red,bake,rng} from './art.js'
 import {sites,systems,clamp} from './ship.js'
 
-// The impact sites follow the segmented armor and starboard engine housing.
-import {hardpoints} from './hullform.js'
-import {decalGeometry} from './skin.js'
+// Faults inside the ship. Damage to the hull itself is drawn by wounds.js.
 function scarMap(rand){
  return paint(512,512,(c,w,h)=>{
    let f=c.createRadialGradient(256,256,10,256,256,245)
@@ -86,18 +84,6 @@ export function damageArt(inside,hull){
    bake(repair)
    const floor=panel(root,ash,0,.059,.91,2.19,1.78,-PI/2)
    const flare=halo(burn,0,.094,.22,2.9,2.9,0xff9236)
-   // Scorching wraps the plating; the debris stands along the surface normal.
-   const {s:surface,u,v,p:at,n:normal}=hardpoints.plates[k]
-   const outer=group(hull,...at)
-   mesh(outer,decalGeometry(surface,{u,v,w:k==='drive'?2.1:2.7,h:k==='drive'?.95:1.7,nu:18,nv:10,gap:.05},at),ash)
-   const flecks=group(outer)
-   flecks.quaternion.setFromUnitVectors(V(0,1,0),V(...normal))
-   const vent=halo(outer,...normal.map(q=>q*.12),1.7,1.7,0xff772e)
-   for(let j=0;j<12;j++){
-     const t=j*tau/12
-     box(flecks,j%4?rim:trim,Math.sin(t)*.36,.083+rand()*.09,Math.cos(t)*.35,.068+rand()*.16,.08,.23,rand(),t,.37)
-   }
-   bake(flecks)
    const gas=[]
    for(let j=0;j<7;j++){
      const sprite=new T.Sprite(new T.SpriteMaterial({map:smoke,depthWrite:false,transparent:true,color:k==='air'?0xe4fdff:0x3d3938,opacity:.33}))
@@ -107,7 +93,7 @@ export function damageArt(inside,hull){
    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(traces,3))
    const sparks=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xffd28c,blending:T.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false}))
    sparks.frustumCulled=false;burn.add(sparks)
-   nodes.push({k,repair,root,x,z,d,lamp,burn,floor,outer,flare,vent,gas,sparks,traces})
+   nodes.push({k,repair,root,x,z,d,lamp,burn,floor,flare,gas,sparks,traces})
  }
  const fl=group(inside.levels[0])
  const fractures=paint(768,512,(c,w,h)=>{
@@ -132,15 +118,12 @@ export function damageArt(inside,hull){
      const key=o.k,loss=1-s.hp[key]/100,isolated=s.isolated[key]
      const hot=key in s.scars&&loss>.004,working=s.repair===key
      o.lamp.material=working?gold:loss>.01?red:ice
-     o.burn.visible=o.floor.visible=o.outer.visible=hot
+     o.burn.visible=o.floor.visible=hot
      if(!hot)continue
      o.repair.visible=!!isolated
      const elapsed=now-s.scars[key]
      const danger=isolated?0:clamp(loss*1.28,0,1)*(working?.33:1)
      const flash=.62+.26*Math.sin(now*21)+.12*Math.sin(now*53)
-     o.vent.material.color.set(key==='air'||key==='drive'?0xbadfdd:0xff772e)
-     o.vent.material.opacity=flash*danger*Math.exp(-elapsed*.039)+s.hit*.54
-     o.outer.scale.setScalar(.38+.78*Math.sqrt(loss))
      if(p.out||p.ground||p.deck!==o.d)continue
      const dx=o.x-p.x,dz=o.z-p.z,dist=Math.hypot(dx,dz)
      const value=danger*clamp(1-dist/16,0,1)

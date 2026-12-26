@@ -160,8 +160,14 @@ function habitat({text,rect,bar,dial},s,p){
    const y=94+i*60;text(name,276,y,25,dim);text(v,740,y,28,c,'right',{weight:600});rect(276,y+28,464,1.5,faint)
  })
 }
+const liftRows=Math.ceil(decks.length/2),liftStep=300/liftRows
+// The deck a touch on the lift panel lands on, or -1.
+export function floorAt(uv){
+ const x=uv.x*768,y=(1-uv.y)*384-72,row=Math.floor(y/liftStep),i=row+(x>384?liftRows:0)
+ return y>=0&&row<liftRows&&y%liftStep<liftStep-10&&i<decks.length?i:-1
+}
 function elevator({text,title,rect,frame,dot},s,p){
- const rows=Math.ceil(decks.length/2),h=300/rows
+ const rows=liftRows,h=liftStep
  decks.forEach((label,i)=>{
    const on=p.lift?p.lift.to===i:p.deck===i,x=i<rows?22:391,y=72+i%rows*h
    frame(x,y,355,h-10,{cut:14,fill:on?'rgba(74,160,255,.34)':'rgba(8,34,62,.4)'})

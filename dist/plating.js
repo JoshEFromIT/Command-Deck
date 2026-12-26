@@ -20,6 +20,12 @@ vec4 plates(vec2 at,vec2 size,float width){
   float seam=(1.-smoothstep(width,width+px,min(d.x,d.y)))*clamp(width*3./px,0.,1.);
   return vec4(seam,plateHash(id*2.+.5),id);
 }
+// One tile of the weave: a stepped edge, turned a quarter in half of the tiles.
+float woven(vec2 p){
+  vec2 id=floor(p),f=fract(p);if(plateHash(id+3.)<.5)f=f.yx;
+  float stair=(floor(f.x*4.)+.5)/4.,side=step(stair*.7+.15,f.y);
+  return mod(id.x+id.y,2.)<.5?side:1.-side;
+}
 float drift(vec2 p){
   vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(plateHash(i),plateHash(i+vec2(1.,0.)),f.x),mix(plateHash(i+vec2(0.,1.)),plateHash(i+1.),f.x),f.y);
@@ -29,12 +35,14 @@ float drift(vec2 p){
 const floods=[[0,1.2,-12.2,3.1],[6.6,1.3,-8.6,2.6],[5.6,1.3,-1.6,2.4],[0,2.3,-4,2.6],[7.42,3.9,6.2,2.7],[0,-2.9,-2.6,3.2]]
 const poolUniform={value:floods.map(p=>new T.Vector4(...p))}
 
-export function plated({color,metalness=.12,roughness=.36,clearcoat=.55,contrast=.1,scale=1,tint=0x9fc4dd}){
+// `weave` interlocks plates that share a colour but not a polish, so the pattern appears and
+// goes as light slides over the hull. `grid` scores the primary hull into sectors.
+export function plated({color=0xffffff,metalness=.12,roughness=.36,clearcoat=.55,contrast=.1,scale=1,tint=0x9fc4dd,weave=0,grid=false}){
   const lamps={value:.5}
-  const m=new T.MeshPhysicalMaterial({color,metalness,roughness,clearcoat,clearcoatRoughness:.22})
+  const m=new T.MeshPhysicalMaterial({color,metalness,roughness,clearcoat,clearcoatRoughness:.42,specularIntensity:.55})
   m.userData.lamps=lamps
   m.defines={...m.defines,POOLS:floods.length}
-  m.customProgramCacheKey=()=>'plated'+[scale,contrast,tint]
+  m.customProgramCacheKey=()=>'plated'+[scale,contrast,tint,weave,grid]
   m.onBeforeCompile=shader=>{
     shader.uniforms.pools=poolUniform;shader.uniforms.lamps=lamps
     shader.uniforms.sheen0={value:new T.Color(tint)}
@@ -50,10 +58,17 @@ export function plated({color,metalness=.12,roughness=.36,clearcoat=.55,contrast
         // Most plates match; some are a tone lighter or darker, like replaced sections.
         float patchy=smoothstep(.62,.66,fine.y)*.55-smoothstep(.3,.26,fine.y)*.35;
         float tone=(big.y-.5)*.7+patchy*(.35+.65*smoothstep(.35,.7,drift(vPlate*.33+4.)));
-        diffuseColor.rgb*=1.+tone*${c}+(wear-.5)*.16;
-        diffuseColor.rgb*=1.-.42*big.x-.13*fine.x;`)
+        diffuseColor.rgb*=1.+tone*${c}+(wear-.5)*.09;
+        diffuseColor.rgb*=1.-.42*big.x-.13*fine.x;
+        float cloth=(woven(vPlate/(.62*${s}))*.6+woven(vPlate/(.21*${s})+5.)*.4-.5)*${weave.toFixed(3)}*clamp(1.4-fwidth(vPlate.x)*5.,0.,1.);
+        diffuseColor.rgb*=1.+cloth*.5;
+        ${grid?`// Sector lines, scored in rings and spokes round the hull's own centre.
+        vec2 disc=vec2(vHull.x,(vHull.z+6.05)/.83);float reach=length(disc),bearing=atan(disc.x,-disc.y);
+        float ringLine=abs(fract(reach/1.16+.31)-.5)*1.16,spoke=abs(fract(bearing/.2618+.5)-.5)*.2618*reach,near=min(ringLine,spoke),soft=fwidth(reach)+.002;
+        float score=(1.-smoothstep(.011,.011+soft,near))*clamp(.02/soft,0.,1.);diffuseColor.rgb*=1.-.5*score;
+        diffuseColor.rgb+=.045*(1.-smoothstep(.011+soft,.02+soft*2.,near))*(1.-score);`:''}`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor-tone*.26+(wear-.5)*.24+big.x*.25,.08,1.);`)
+        roughnessFactor=clamp(roughnessFactor-cloth*.3-tone*.1+(wear-.5)*.1+big.x*.25,.22,1.);`)
       // Each plate sits a fraction of a degree off true, so reflections break across seams.
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         normal=normalize(normal+(vec3(big.y,plateHash(big.zw+9.),plateHash(big.zw+4.))-.5)*.017);
@@ -69,6 +84,38 @@ export function plated({color,metalness=.12,roughness=.36,clearcoat=.55,contrast
         totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.93,.82)*pool*lamps;`)
   }
   return m
+}
+
+const disc=`varying vec2 at;varying vec3 n,e;void main(){at=position.xy;vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;e=-p.xyz;gl_Position=projectionMatrix*p;}`
+// Intake dome: charged gas swept round behind glass by turning blades.
+export function intake(){
+  const uniforms={power:{value:.5},flow:{value:0}}
+  return new T.ShaderMaterial({uniforms,vertexShader:disc,fragmentShader:`varying vec2 at;varying vec3 n,e;uniform float power,flow;
+    float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*4537.5);}
+    float v(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+    void main(){
+      float r=length(at),a=atan(at.y,at.x),face=clamp(dot(normalize(n),normalize(e)),0.,1.);
+      float blades=pow(.5+.5*cos(a*9.+flow+r*2.6),3.),gas=v(vec2(a*2.6-flow*.5,r*4.5-flow*.35))*.6+v(vec2(a*6.+flow*.8,r*9.))*.4;
+      vec3 c=mix(vec3(.2,.022,.006),vec3(1.25,.3,.05),gas*gas*1.5)*(.35+.9*power);
+      c*=.45+.75*blades;c+=vec3(1.5,.75,.28)*exp(-r*r*7.)*(.3+power*.9);
+      float rim=pow(1.-face,3.);c=c*(.35+.65*face)+vec3(.32,.38,.44)*rim*.5;
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }`})
+}
+// Forward dish: an emitter at the centre of a slotted bowl.
+export function dish(){
+  const uniforms={power:{value:.5},flow:{value:0}}
+  return new T.ShaderMaterial({uniforms,vertexShader:disc,fragmentShader:`varying vec2 at;varying vec3 n,e;uniform float power,flow;
+    void main(){
+      float r=length(at),a=atan(at.y,at.x),px=fwidth(r)*1.5;
+      float slots=smoothstep(.2,.2+px*9.,abs(fract(a*24./6.2832)-.5)*2.*(.35+r)),rings=smoothstep(.0,px,abs(fract(r*7.)-.5)*.143-.012);
+      vec3 metal=vec3(.2,.115,.06)*(.5+.6*slots)*rings;
+      float pulse=.88+.12*sin(flow*2.-r*14.),glow=exp(-r*r*5.2);
+      vec3 c=metal*(.35+1.5*glow)+vec3(.16,.5,1.)*glow*pulse*(.55+1.1*power)+vec3(.7,.9,1.)*exp(-r*r*70.)*(1.+power);
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }`})
 }
 
 // Luminous drive channel: fixed vanes with a charge front running aft along the blade.

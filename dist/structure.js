@@ -1,0 +1,105 @@
+// The ship as a structure: eight sections, the holes torn in them, and what follows from each.
+// Pure state and arithmetic. The renderer draws `wounds`, the ship reads `leak` and `thrust`,
+// and `events` carries one-off moments (a breach opening, a pod tearing free) to sound and sight.
+import {hardpoints,lifted,frame,ring,ringAt,truss,drum,strut,pod,mirrored} from './hullform.js'
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
+
+// zone: the ship system a hit here also harms. crew: people normally in the compartment.
+export const sections={
+ bow:{name:'Bow ring',zone:'guns',crew:3},
+ port:{name:'Port ring',zone:'hull',crew:5},
+ starboard:{name:'Starboard ring',zone:'air',crew:5},
+ bridge:{name:'Bridge module',zone:'field',crew:4},
+ engineering:{name:'Engineering hull',zone:'drive',crew:4},
+ spine:{name:'Engine struts',zone:'hull',crew:0},
+ portPod:{name:'Port engine',zone:'drive',crew:0,sheds:-1},
+ starboardPod:{name:'Starboard engine',zone:'drive',crew:0,sheds:1}
+}
+// What a trial strike can be. Force is on the scale that `hit` takes.
+export const strikes=[['Light',24],['Heavy',58],['Devastating',95]]
+export const capacity=10                 // wounds shown at once
+const fieldDelay=4.6,bulkheadDelay=11    // seconds before an opening is closed off
+
+// Which section a point on the hull belongs to, in the ship's own frame (bow is -z).
+export function sectionAt([x,y,z]){
+ const side=Math.abs(x)
+ if(side>5.9&&y>1.1&&z>.7)return x<0?'portPod':'starboardPod'
+ const across=(z+6.05)/.83,radius=Math.hypot(x,across)
+ if(radius<9.8&&(side>2.45||z<-11.6))return Math.abs(Math.atan2(x,-across))<.72?'bow':x<0?'port':'starboard'
+ if(side>2.5)return 'spine'
+ return y>.15&&z<3.6?'bridge':'engineering'
+}
+// The skin that belongs to each section, as a surface and the ranges of u and v that are safe
+// to aim at: the inverse of sectionAt.
+const arc=(a,b)=>[ringAt(a,0)[0],ringAt(b,0)[0]]
+const targets={
+ bow:[ring,arc(-.55,.55),[.09,.23]],port:[ring,arc(-2,-1),[.14,.36]],starboard:[ring,arc(1,2),[.14,.36]],
+ bridge:[truss,[.3,.62],[.14,.36]],engineering:[drum,[.3,.72],[.52,.98]],spine:[strut,[.42,.62],[.16,.32]],
+ portPod:[mirrored(pod),[.3,.72],[.1,.4]],starboardPod:[pod,[.3,.72],[.1,.4]]
+}
+// A point and outward normal on a section, from two numbers between 0 and 1.
+export function spotOn(section,a,b){
+ const [s,u,v]=targets[section],at=[u[0]+(u[1]-u[0])*a,v[0]+(v[1]-v[0])*b]
+ return {p:lifted(s,...at),n:frame(s,...at).n}
+}
+// Curvature across the ship's length, so torn plates can follow the hull they came from.
+export const bend={bow:.015,port:.015,starboard:.015,bridge:.3,engineering:.24,spine:.2,portPod:.4,starboardPod:.4}
+
+export class Structure{
+ constructor(){this.sequence=0;this.restore()}
+ restore(){
+   this.hp=Object.fromEntries(Object.keys(sections).map(k=>[k,100]))
+   this.wounds=[];this.events=[];this.shed={};this.missing=0;this.t=0
+   this.aboard=Object.fromEntries(Object.entries(sections).map(([k,v])=>[k,v.crew]))
+ }
+ emit(kind,wound,more){this.events.push({id:++this.sequence,t:this.t,kind,wound,section:wound?.section,...more});if(this.events.length>24)this.events.shift()}
+ // `force` runs from 0 (a graze) to 100 (a heavy torpedo).
+ hit({p,n,force,section=sectionAt(p)}){
+   if(this.shed[section])return null
+   const {sheds}=sections[section]
+   this.hp[section]=clamp(this.hp[section]-force*(sheds?.62:.5),0,100)
+   const r=clamp(.16+force*.0115,.2,1.25),through=force>=38||this.hp[section]<45&&force>14
+   // A second hit in the same place opens the first hole wider.
+   let w=this.wounds.find(o=>Math.hypot(...o.p.map((v,i)=>v-p[i]))<(o.r+r)*.62)
+   if(w){w.r=Math.min(1.7,Math.hypot(w.r,r*.8));w.heat=1;w.sealed='';w.open=0;if(through&&!w.deep){w.deep=true;this.emit('breach',w)}}
+   else{
+     w={id:++this.sequence,section,p:[...p],n:[...n],r,deep:through,heat:1,open:0,sealed:'',born:this.t}
+     this.wounds.push(w);if(this.wounds.length>capacity)this.wounds.splice(this.wounds.indexOf([...this.wounds].sort((a,b)=>a.deep-b.deep||a.r-b.r)[0]),1)
+     this.emit(through?'breach':'scorch',w)
+   }
+   if(sheds&&this.hp[section]<=0)this.tear(section,w)
+   return w
+ }
+ // Combat and flying report a system, not a place. Each one has a home on the hull.
+ strike(zone,force){
+   const {s,u,v}=hardpoints.plates[zone]||hardpoints.plates.hull,k=this.sequence*2.399,reach=Math.min(.03,.006*(1+this.sequence%4))
+   const a=u+Math.cos(k)*reach,b=v+Math.sin(k)*reach
+   return this.hit({p:lifted(s,a,b),n:frame(s,a,b).n,force})
+ }
+ tear(section,wound){this.shed[section]=this.t+.001;this.wounds=this.wounds.filter(w=>w.section!==section);this.emit('torn',null,{section,side:sections[section].sheds,p:wound?.p})}
+ // `power` is whether the containment emitters have anything to work with.
+ update(dt,power=true){
+   this.t+=dt
+   for(const w of this.wounds){
+     w.heat=Math.max(0,w.heat-dt*.075)
+     if(!w.deep||w.sealed)continue
+     const before=w.open;w.open+=dt
+     // Whoever was in the compartment has moments. Fewer are lost each second as it empties.
+     if(this.aboard[w.section]>0&&Math.floor(before/1.3)!==Math.floor(w.open/1.3)&&w.r>.5&&w.open<4.2){this.aboard[w.section]--;this.missing++;this.emit('lost',w)}
+     if(w.open>(power?fieldDelay:bulkheadDelay)){w.sealed=power?'field':'bulkhead';this.emit('sealed',w)}
+   }
+   // A field holds only while it has power.
+   if(!power)for(const w of this.wounds)if(w.sealed==='field'){w.sealed='';w.open=0;this.emit('breach',w)}
+ }
+ get venting(){return this.wounds.filter(w=>w.deep&&!w.sealed)}
+ get leak(){return this.venting.reduce((sum,w)=>sum+w.r*w.r*3.2,0)}
+ // Share of the engines still attached.
+ get thrust(){return 1-.5*(!!this.shed.portPod+!!this.shed.starboardPod)}
+ // Pressure doors shut round the damage in the sections that belong to a system.
+ close(zone){for(const w of this.wounds)if(w.deep&&!w.sealed&&sections[w.section].zone===zone){w.sealed='bulkhead';this.emit('sealed',w)}}
+ // Plates are welded over the holes in the sections a repair team has worked on.
+ patch(zone){
+   for(const w of this.wounds)if(sections[w.section].zone===zone){w.deep=false;w.sealed='plate';w.r*=.82;w.heat=0}
+   for(const k in sections)if(sections[k].zone===zone&&!this.shed[k])this.hp[k]=Math.max(this.hp[k],72)
+ }
+}

@@ -1,3 +1,4 @@
+import {Structure,sections} from './structure.js'
 export const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(n,b))
 export const systems={air:'Life support',drive:'Engines',guns:'Weapons',field:'Shield grid',hull:'Hull'}
 export const places=['Bridge','Habitation corridor','Captain’s quarters','Crew lounge','Medical bay','Hydroponics','Engineering','Command corridor','Engineering corridor','Lift','Surface','Boarding bridge','Haven atrium','Airlock','Stellar cartography','Shuttle hangar','Tactical operations','Science corridor','Hangar corridor','Tactical corridor']
@@ -32,7 +33,7 @@ export class Ship {
     this.message='';this.until=0;this.restored()
   }
   restored(){
-    this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
+    this.frame=new Structure();this.impacts=[];this.hazards={};this.records=[];this.blackout=0;this.tubes=4;this.reload=0;this.kick=0
     this.purged=-100;this.history=[];this.nextSample=this.t;this.heat=32;this.cooling=false;this.flushes=2;this.spares=2
     this.filters=2;this.farm=0;this.coffee=3;this.cup=false;this.caffeine=0;this.shade=false
     this.hp={air:100,drive:100,field:100,guns:100,hull:100}
@@ -54,11 +55,11 @@ export class Ship {
   get duel(){return this.drill==='duel'}
   get combat(){return this.duel||this.drill==='ambush'}
   get derate(){return clamp((this.heat-85)*.019,0,.4)}
-  get speedNow(){return this.speed*this.hp.drive/100*(1-this.derate)*(this.thermal>=85?.56:1)}
+  get speedNow(){return this.speed*this.frame.thrust*this.hp.drive/100*(1-this.derate)*(this.thermal>=85?.56:1)}
   get heading(){return (Math.round(this.bearing*180/Math.PI)%360+360)%360}
   get pitch(){return Math.round(-this.angle*180/Math.PI)}
   get breach(){return this.leak>0}
-  get leak(){return this.isolated.hull?0:Math.max(0,67-this.hp.hull)*.18}
+  get leak(){return (this.isolated.hull?0:Math.max(0,67-this.hp.hull)*.18)+this.frame.leak}
   get criticalFault(){return Object.keys(systems).filter(k=>this.hp[k]<limit[k]||k==='hull'&&this.leak>0).sort((a,b)=>this.hp[a]-this.hp[b])[0]}
 
   get critical(){return Object.keys(this.hazards).length>0||this.hp.air<50&&!this.isolated.air||this.hp.hull<40||this.o2<60||this.pressure<75||this.thermal>=85}
@@ -93,13 +94,15 @@ export class Ship {
     this.impacts.push({id:++this.sequence,t:this.t,who,kind,zone,absorbed})
     if(this.impacts.length>24)this.impacts.shift()
   }
-  strike(key,penetration){
+  // `force` is what reaches the plating once the shields have had their share.
+  strike(key,penetration,force=penetration*1.15){
     this.impact('ship',this.enemyGun,key,!penetration)
     this.records.unshift({time:this.t,zone:key,kind:!penetration?'Shields':this.enemyGun,damage:Math.round(penetration)})
     if(this.records.length>4)this.records.pop()
     this.lastImpact=this.t
     this.energy=penetration?clamp(.29+penetration/79+(key==='hull'?.31:.11),.28,1):.25
     if(!penetration)return
+    this.frame.strike(key,clamp(force,12,96))
     this.scars[key]=this.t
     if(this.hp.hull<67)this.scars.hull=this.t
     this.isolated[key]=false
@@ -110,9 +113,21 @@ export class Ship {
     if(this.hp.hull<67)this.hazards.hull='Breach'
     if(this.hazards[key]||this.breach)this.sound('rupture')
   }
+  // Damage dealt at a chosen point on the hull. Shields are ignored: this is a trial of the
+  // structure, and its consequences for the ship and her crew are the real ones.
+  wreck(point,normal,force){
+    const w=this.frame.hit({p:point,n:normal,force}),torn=!w&&this.frame.events.at(-1)?.kind==='torn'
+    const last=this.frame.events.at(-1),section=last?.section;if(!section)return null
+    const {zone,name}=sections[section]
+    this.hp.hull=clamp(this.hp.hull-force*.16,6);if(zone!=='hull')this.hp[zone]=clamp(this.hp[zone]-force*.34,4)
+    this.scars[zone]=this.t;this.hit=1;this.lastHit=zone;this.lastImpact=this.t;this.blocked=false;this.energy=clamp(force/90,.25,1)
+    this.blackout=Math.max(this.blackout,force/110);this.sound('hit');if(w?.deep||torn)this.sound('rupture')
+    if(this.hp.hull<67)this.hazards.hull='Breach'
+    this.say(this.frame.shed[section]?name+' torn away':w?.deep?name+' breached':name+' scorched',2.2);return w
+  }
   // Structural damage from flying, not from weapons.
   jolt(amount,cause='impact'){
-    this.hp.hull=clamp(this.hp.hull-amount,4);this.lastImpact=this.t;this.energy=clamp(amount/40,.25,1);this.hit=1
+    this.hp.hull=clamp(this.hp.hull-amount,4);this.lastImpact=this.t;this.energy=clamp(amount/40,.25,1);this.hit=1;this.frame.strike(cause==='ground'?'hull':'field',clamp(amount*1.3,8,80))
     if(this.hp.hull<67){this.scars.hull=this.t;this.isolated.hull=false;this.hazards.hull='Breach';this.sound('rupture')}
   }
   get evadeBy(){return this.enemyGun==='Torpedo'?50:40}
@@ -171,7 +186,7 @@ export class Ship {
     if(this.hp[id]>=limit[id]+5){this.say(systems[id]+' · Within tolerance');this.sound('ok');return}
     if(this.repair===id){this.say(systems[id]+' · Repair in progress');return}
     if(!this.isolated[id]){
-      this.isolated[id]=true
+      this.isolated[id]=true;this.frame.close(id)
       this.sound('couple')
       this.say(id==='hull'?'Hull sealed · Fit a patch':id==='air'?'Air bypass active · Replace filters':'Power isolated · Fit spare module',3)
     }else this.assign(id,true)
@@ -195,6 +210,7 @@ export class Ship {
       this.hp[k]=Math.max(this.hp[k],Math.min(97,this.hp[k]+18))
       if(this.hp[k]>=67){delete this.scars[k];delete this.isolated[k]}
     }
+    this.frame.restore()
     this.say('Haven · Supply pack installed · '+this.berth+' remaining')
     this.sound('couple');return true
   }
@@ -229,7 +245,7 @@ export class Ship {
     this.hp.hull=clamp(this.hp.hull-bypass*.65-(key==='hull'?(single?40:19):4)*absorption)
     if(key!=='hull')this.hp[key]=clamp(this.hp[key]-(single?85:46+Math.min(28,bypass))*absorption)
     this.shield=Math.min(this.shield,this.hp.field)
-    this.blocked=false;this.strike(key,amount);this.hit=1;this.lastHit=key;this.sound('hit')
+    this.blocked=false;this.strike(key,amount,key==='hull'?amount+20:18+bypass);this.hit=1;this.lastHit=key;this.sound('hit')
     this.say(systems[key]+' hit · '+Math.round(this.hp[key])+'% integrity')
     if(single)this.stop(false)
   }
@@ -266,6 +282,7 @@ export class Ship {
       return
     }
     this.t+=dt
+    this.frame.update(dt,this.hp.field>12&&this.blackout<.9)
     if(this.t>=this.nextSample){
       this.history.push([this.speedNow,this.heat,this.shield])
       if(this.history.length>120)this.history.shift()
@@ -297,6 +314,7 @@ export class Ship {
       if(job.left<=.00001){
         this.hp[k]=Math.round(this.hp[k]*100)/100
         this.job=null;this.repair=null;this.patch=''
+        this.frame.patch(k)
         if(this.hp[k]>=(k==='hull'?67:50)){delete this.scars[k];delete this.isolated[k]}
         this.say(systems[k]+' · '+Math.round(this.hp[k])+'% · '+this.parts+' spares left',3)
         this.sound('ok')

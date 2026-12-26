@@ -208,3 +208,28 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  coat(paint,1,2);assert.equal(seen,1);assert.equal(wear(next('Midnight')),'Pearl');assert.equal(seen,2);assert.equal(wear('unknown'),'Midnight');assert.equal(seen,1)
  console.log('Hologram and ship finish settings passed')
 }
+
+{
+ // The hull as a structure: where hits land, what they open, and what closes them.
+ const {Structure,sections,sectionAt,capacity}=await import('./dist/structure.js')
+ const {ring,ringAt,pod,mirrored,truss,drum,strut,hardpoints}=await import('./dist/hullform.js')
+ for(const [s,u,v,name] of [[ring,...ringAt(.1,.2),'bow'],[ring,...ringAt(1.7,.2),'starboard'],[ring,...ringAt(-1.7,.3),'port'],[pod,.5,.25,'starboardPod'],[mirrored(pod),.5,.1,'portPod'],[truss,.6,.25,'bridge'],[drum,.5,.75,'engineering'],[strut,.5,.2,'spine']])assert.equal(sectionAt(s.point(u,v)),name)
+ const {spotOn}=await import('./dist/structure.js')
+ for(const k in sections)for(const a of [0,.5,1])for(const b of [0,.5,1])assert.equal(sectionAt(spotOn(k,a,b).p),k,'every aimed strike lands in its section')
+ const up=[0,1,0],near=hardpoints.plates.hull.p
+ let f=new Structure()
+ f.hit({p:near,n:up,force:15});assert(!f.wounds[0].deep&&!f.leak,'a graze only scorches')
+ f.hit({p:near,n:up,force:80});assert.equal(f.wounds.length,1,'hits in one place share a hole');assert(f.leak>0)
+ for(let i=0;i<60*6;i++)f.update(1/60);assert.equal(f.wounds[0].sealed,'field');assert.equal(f.leak,0);assert(f.missing>0&&f.missing<sections.port.crew)
+ f.update(1/60,false);assert(f.leak>0,'losing power drops the field');for(let i=0;i<60*12;i++)f.update(1/60,false);assert.equal(f.wounds[0].sealed,'bulkhead')
+ f.patch('hull');assert(!f.wounds[0].deep&&f.hp.port>=72)
+ f=new Structure();for(let i=0;i<3;i++)f.hit({p:hardpoints.plates.drive.p,n:up,force:90})
+ assert(f.shed.starboardPod&&f.thrust===.5,'an engine can be torn away');assert.equal(f.hit({p:hardpoints.plates.drive.p,n:up,force:90}),null)
+ for(let i=0;i<40;i++)f.hit({p:ring.point(...ringAt(i*.7,.2+.02*(i%9))),n:up,force:40});assert(f.wounds.length<=capacity)
+ const {Ship}=await import('./dist/ship.js'),v=new Ship();v.speed=80;const before=v.speedNow
+ v.wreck(hardpoints.plates.drive.p,up,95);v.wreck(hardpoints.plates.drive.p,up,95);assert(v.speedNow<before*.5&&v.hp.drive<100)
+ v.wreck(near,up,95);const air=v.pressure;for(let i=0;i<120;i++)v.update(1/60);assert(v.pressure<air,'an open breach vents the cabin')
+ const {floorAt}=await import('./dist/displays.js').catch(()=>({}))
+ if(floorAt){assert.equal(floorAt({x:.2,y:1-100/384}),0);assert.equal(floorAt({x:.8,y:1-320/384}),5)}
+ console.log('Hull sections, breaches, containment, crew loss and engine separation passed')
+}

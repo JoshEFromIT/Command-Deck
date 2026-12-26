@@ -24,7 +24,8 @@ import {Ship,clamp,room,entries,sites,systems,decks,places,limit} from './ship.j
 import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
 import {interior} from './interior.js'
-import {displays} from './displays.js'
+import {spotOn,strikes} from './structure.js'
+import {displays,floorAt} from './displays.js'
 import {shipAudio} from './sound.js'
 import {controls} from './controls.js'
 import {hud,drawMenu,moveChoice,choice,highlight} from './ui.js'
@@ -34,7 +35,7 @@ const p={map:true,page:'flight',stand:null,officer:0,ambience:true,alarms:true,o
   instant:false,brisk:false,dim:false,scan:-100,coffee:-100,filter:-100,seat:null,route:null,out:true,walk:false,ground:false,deck:0,levelY:0,x:0,z:26.45,look:0,tilt:0,
   orbit:Math.atan2(home.x,home.z),elev:Math.asin(home.y),sector:'Vesper',planet:'Caldera',landed:false,trip:null,lift:null,
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
-p.motion=motionState(p)
+p.motion=motionState(p);p.force=1;p.live=p.aim=false
 let checkpoint
 try{checkpoint=window.localStorage}catch{}
 p.missions=new Missions(checkpoint)
@@ -84,7 +85,7 @@ resize();addEventListener('resize',resize)
 try{p.livery=wear(checkpoint?.getItem('meridian.livery'))}catch{p.livery=wear()}
 const narrow=matchMedia('(max-width:710px) and (min-height:481px)'),tucked=folding(document.body,checkpoint,()=>narrow.matches)
 narrow.addEventListener('change',()=>tucked.refresh())
-function flip(show){if(p.out!==show)p.zoom=p.motion.zoom=1;p.out=show;idle=0}
+function flip(show){if(p.out!==show)p.zoom=p.motion.zoom=1;p.out=show;p.aim=false;idle=0}
 function leaveChair(){
  if(p.walk||p.airborne||p.trip)return
  stopPath();flip(false);p.walk=true
@@ -199,6 +200,31 @@ function startAttack(kind){
  s.drillStart(kind);s.bearing=s.angle=0
  if(p.out||!p.walk){p.orbit=.035;p.elev=.25;p.page='tactical';p.look=0;p.tilt=0}
 }
+// The damage trial: the player strikes the hull by section from a menu, or by hand from outside.
+function trial(k){
+ if(k==='trial'){
+   p.aim=false
+   if(p.docked||p.landed||p.trip){s.say('Return to open flight for a damage trial');return}
+   menu('trial');return
+ }
+ if(k==='trial-force'){p.force=(p.force+1)%strikes.length;if(p.menu)drawMenu(s,p,true);return}
+ if(k==='trial-arm'){p.live=!p.live;drawMenu(s,p,true);return}
+ if(k==='trial-refit'){const kills=s.kills;s.restored();s.kills=kills;p.live=false;s.say('Refit complete · All sections sound',3);drawMenu(s,p,true);return}
+ if(!p.live)return
+ if(k==='trial-aim'){menu('');stopPath();flip(true);p.aim=true;s.say('Tap the hull to strike it',4);return}
+ const section=k.slice(10);if(s.frame.shed[section])return
+ const {p:point,n}=spotOn(section,Math.random(),Math.random());s.wreck(point,n,strikes[p.force][1]);drawMenu(s,p,true)
+}
+// Where a tap lands on the hull, in the ship's own frame.
+function strikeHull(x,y){
+ ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam);ray.far=Infinity
+ const plates=[];ship.hull.traverseVisible(o=>{if(o.isMesh&&!o.isInstancedMesh&&o.material.userData.hull)plates.push(o)})
+ const at=ray.intersectObjects(plates,false)[0]
+ if(!at)return
+ const point=ship.hull.worldToLocal(at.point.clone()),n=at.face.normal.clone()
+ if(n.dot(ship.hull.worldToLocal(cam.position.clone()).sub(point))<0)n.negate()
+ s.wreck(point.toArray(),n.toArray(),strikes[p.force][1])
+}
 function act(k){
  if(!k)return
  if(!['fire','up','down','plus','minus'].includes(k))sound('tick')
@@ -265,6 +291,7 @@ function act(k){
      s.kills=0;s.restored();p.landed=false;p.docked=false;p.airborne=false;p.air=skyState();p.trip=null;p.lift=null;altitude=0;p.nav=navState();chart();s.bearing=s.angle=s.speed=0
      helm();flip(true);p.orbit=Math.atan2(home.x,home.z);p.elev=Math.asin(home.y);p.motion=motionState(p);menu('');return
    }
+   if(k.startsWith('trial')){trial(k);return}
    if(k.startsWith('attack-')){menu('');if(p.walk&&k==='attack-duel'){s.say('Return to the helm for the duel');return}startAttack(k.slice(7));return}
    if(k.startsWith('room-')){menu('');goRoom(+k.slice(5),p.ground);return}
    if(k.startsWith('lift-')){
@@ -313,6 +340,7 @@ p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
    if(p.near||p.seat)use();else if(!p.ground)s.say('Move closer to a console or seat')
    return
  }
+ if(k.startsWith('trial')){trial(k);return}
  if(k==='drill'){
    if(p.airborne||p.docked||p.landed){s.say('Return to orbit for attack drills');return}
    if(s.running)s.stop()
@@ -467,13 +495,13 @@ function use(o=p.near){
 }
 const ray=new T.Raycaster()
 function pointAt(x,y){
+ if(p.aim&&p.out&&!p.menu&&!p.trip){strikeHull(x,y);return}
  if(p.ground||p.out||p.lift||p.menu||p.trip||p.stand)return
  ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam)
  if(inLift()){
    const tap=ray.intersectObjects(inside.buttons.filter(b=>b.userData.action==='lift'),false)[0]
    if(tap&&tap.distance<5.5){
-     const y=(1-tap.uv.y)*384-66
-     if(y>=0&&y<306&&y%102<92)changeDeck(Math.floor(y/102)+(tap.uv.x>.5?3:0))
+     const to=floorAt(tap.uv);if(to>=0)changeDeck(to)
      return
    }
  }
@@ -567,7 +595,7 @@ function lighting(exterior){
  if(exterior){
    sun.target.position.set(0,ship.hull.position.y,0)
    sun.position.copy(sun.target.position).add(V(-14,25,-29))
-   renderer.toneMappingExposure=.91;sun.intensity=2.75;bounce.intensity=1.15;ambient.intensity=p.landed?1.15:.1
+   renderer.toneMappingExposure=.91;sun.intensity=p.landed?2.75:1.9;bounce.intensity=1.15;ambient.intensity=p.landed?1.15:.17
    ambient.color.set(0xdce6ee);ambient.groundColor.set(0x667482)
    shine.position.set(-3,ship.hull.position.y+2,-10)
    // In orbit the visible star rims the hull; the key light stands off the bow.
@@ -673,7 +701,7 @@ function draw(dt){
  // The hull stretches along its axis as the field forms and recovers as it collapses.
  const snap=jumping?Math.exp(-(((phase-.1)/.05)**2))+.6*Math.exp(-(((phase-.88)/.045)**2)):0
  ship.hull.scale.set(1-.12*snap,1-.12*snap,1+1.5*snap+.05*p.nav.spool**4)
- ship.update(s)
+ ship.update(s,dt,renderer.domElement.height)
  haven.update(s,p)
  inside.root.visible=!outside
  if(!outside)station.update(s,p)
@@ -733,7 +761,7 @@ function draw(dt){
    ambient.color.set(0xcfe2f5);ambient.groundColor.set(0x77715f)
    // Sunlight fades and turns blue-green with depth.
    if(diving){const light=Math.exp(-Math.max(0,sea-eye)/38);sun.intensity=.25+1.9*light;ambient.intensity=.32+.7*light;sun.color.set(0x9fe3e0);ambient.color.set(0x6fc3cf);ambient.groundColor.set(0x12333c)}
- }else sun.color.set(0xfff2d8)
+ }else sun.color.set(ext&&!p.landed?0xf0f4ff:0xfff2d8)
  // Stars begin to draw out while the drive spools.
  warp.update(phase,Math.max(wave,.2*p.nav.spool**3),!ext,p.graphics)
  fx.fx.visible=!planet&&!berth&&(!p.walk||ext||p.deck===0&&p.z<31)
