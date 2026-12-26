@@ -96,23 +96,7 @@ function plasma(hull){
  }
 }
 function atmosphere(hull){
- const group1=group(hull)
  const u={heat:{value:0},time:{value:0}}
- const mat=new T.ShaderMaterial({...glow,uniforms:u,vertexShader:vertex,
- fragmentShader:`varying vec2 st;uniform float heat;uniform float time;
- void main(){float x=st.x;float z=st.y;
- float n=sin(x*142.+z*11.+time*4.)*.17+sin(x*43.+z*8.-time*9.)*.14+.68;
- float e=pow(clamp(n-z+.28,0.,1.),2.)*sin(x*3.14159);
- gl_FragColor=vec4(mix(vec3(.99,.22,.04),vec3(.99,.79,.51),e*e),heat*e*.57);${screenColor}}`})
- const pos=[],uv=[],ix=[]
- for(let j=0;j<=9;j++)for(let i=0;i<=80;i++){
-   const angle=(i/80-.5)*PI*1.02,u=j/9,r=4.19+u*3.38
-   pos.push(Math.sin(angle)*r,.36+u*2.16,-2.87-Math.cos(angle)*11.42+u*11.14)
-   uv.push(i/80,u)
-   let a=j*81+i;if(i&&j)ix.push(a-82,a-81,a,a-82,a,a-1)
- }
- const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
- geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ix);mesh(group1,geo,mat)
  // Heat shield: a hexagonal field ahead of the bow that glows hotter as it takes the load.
  const shell={out:{value:0},heat:u.heat,time:u.time}
  const front=mesh(hull,new T.SphereGeometry(1,48,24,0,tau,0,PI*.42),new T.ShaderMaterial({...glow,uniforms:shell,
@@ -128,7 +112,6 @@ function atmosphere(hull){
  return (s,p)=>{
    shell.out.value=p.airborne?p.air.shield*(p.air.guard>0||p.trip?1:.1):0;front.visible=shell.out.value>.01
    const v=p.airborne?Math.min(1.25,p.air.heat*1.45):0
-   group1.visible=v>.006
    u.heat.value=v;u.time.value=s.t
  }
 }
@@ -137,7 +120,6 @@ export function filmicFX(scene,ship,space){
  const arc=space.arc,axis=V(),dir=V(),q=new T.Quaternion(),base=V(),up=V(0,1,0)
  const shift=new T.PointLight(0x62c9ff,0,41)
  shift.position.set(0,6,7);ship.hull.add(shift)
- const light=new T.PointLight(0xff813b,0,28);light.position.set(0,4,-11);ship.hull.add(light)
  const orbitPlanet=space.world.children[0]
  let pack=''
  return {update(s,p,dt,wave,density,nav){
@@ -173,7 +155,6 @@ export function filmicFX(scene,ship,space){
    }
    if(space.world.children[2]){space.world.children[2].material.uniforms.sun.value.copy(orbitPlanet.material.uniforms.sun.value)}
    shift.intensity=p.graphics==='Performance'?0:56*wave+7*s.speedNow/100
-   light.intensity=p.airborne?70*Math.min(1.3,p.air.heat):0
    const hide=1-smooth5((wave-.54)/.41)
    for(const obj of space.world.children)obj.material.uniforms.fade.value*=hide
    space.sky.visible=space.sky.visible&&hide>.003

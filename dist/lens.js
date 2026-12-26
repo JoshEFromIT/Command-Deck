@@ -2,6 +2,7 @@
 // anamorphic streak and a vignette before tone mapping. On hardware that is too slow
 // or has no float targets, `render` draws straight to the canvas instead.
 import {T} from './art.js'
+import {airPasses} from './air.js'
 
 const vertexShader=`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`
 const LEVELS=6
@@ -110,8 +111,8 @@ export function lens(renderer){
   const smear=pass(streakPass,{texel:new T.Vector2()})
   const crease=pass(occlusion,{texel:new T.Vector2(),project:new T.Vector2(),range:new T.Vector2(),radius:.6}),settle=pass(soften,{texel:new T.Vector2()})
   const print=pass(develop,{bloom:null,streak:null,shade:null,strength:.5,strain:0,seed:0,aspect:1},{toneMapped:true})
-  const size=new T.Vector2(),target=(w,h,options)=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false,...options})
-  let film,chain=[],streak,shade=[]
+  const air=airPasses(pass),size=new T.Vector2(),target=(w,h,options)=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false,...options})
+  let film,chain=[],streak,shade=[],lit,mist=[],grain=0
   function allocate(w,h){
     release()
     film=target(w,h,{samples:4,depthBuffer:true,depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)})
@@ -119,33 +120,56 @@ export function lens(renderer){
     for(let i=0;i<LEVELS;i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);chain.push(target(w,h))}
     streak=target(chain[2].width,chain[2].height)
   }
-  function release(){film?.depthTexture?.dispose();film?.dispose();shade.forEach(t=>t.dispose());shade=[];streak?.dispose();chain.forEach(t=>t.dispose());film=streak=null;chain=[]}
+  // The air needs a second full frame, and two small ones for the clouds.
+  function vent(){lit?.dispose();mist.forEach(t=>t.dispose());lit=null;mist=[]}
+  function release(){vent();film?.depthTexture?.dispose();film?.dispose();shade.forEach(t=>t.dispose());shade=[];streak?.dispose();chain.forEach(t=>t.dispose());film=streak=null;chain=[]}
   function draw(material,source,output){
     screen.material=material;material.uniforms.source.value=source.isTexture?source:source.texture
     const {width,height}=source.isTexture?source.image:source;material.uniforms.texel?.value.set(1/width,1/height)
     renderer.setRenderTarget(output);renderer.render(stage,view)
   }
-  return {supported,enabled:supported,release,
-    render(scene,camera,{strength=.5,strain=0,time=0,contact=.6}={}){
+  // Clouds and haze go over the solid scene; whatever glows or is glass nearby goes over them.
+  function weather(scene,camera,state){
+    const {near=[],scale=3}=state
+    if(!lit||grain!==scale){vent();grain=scale;lit=target(film.width,film.height,{depthBuffer:true});mist=[0,1].map(()=>target(Math.ceil(film.width/scale),Math.ceil(film.height/scale)))}
+    air.set(camera,state)
+    draw(air.march,film.depthTexture,mist[0])
+    air.settle.uniforms.depth.value=film.depthTexture;draw(air.settle,mist[0],mist[1])
+    air.cast.uniforms.depth.value=film.depthTexture;air.cast.uniforms.clouds.value=mist[1].texture;air.cast.uniforms.cell.value.set(1/mist[1].width,1/mist[1].height)
+    draw(air.cast,film,lit)
+    if(!near.length)return
+    const back=scene.background,seen=camera.layers.mask;scene.background=null;camera.layers.mask=2
+    for(const o of near)o.layers.mask=2
+    renderer.render(scene,camera)
+    for(const o of near)o.layers.mask=1
+    camera.layers.mask=seen;scene.background=back
+  }
+  return {supported,enabled:supported,release,prepare:air.pump,tap:air.tap,
+    render(scene,camera,{strength=.5,strain=0,time=0,contact=.6,weather:state=null}={}){
       if(!this.enabled){
         if(film)release()
         renderer.render(scene,camera);return
       }
       renderer.getDrawingBufferSize(size)
       if(film?.width!==size.x||film?.height!==size.y)allocate(size.x,size.y)
+      // What lies in front of the air is held back until the air has been drawn.
+      for(const o of state?.near||[])o.layers.mask=2
       renderer.setRenderTarget(film);renderer.render(scene,camera)
+      for(const o of state?.near||[])o.layers.mask=1
       const auto=renderer.autoClear,shadows=renderer.shadowMap.needsUpdate
       renderer.autoClear=false;renderer.shadowMap.needsUpdate=false
       const m=camera.projectionMatrix.elements
       crease.uniforms.project.value.set(m[0],m[5]);crease.uniforms.range.value.set(camera.near,camera.far);crease.uniforms.radius.value=contact
       draw(crease,film.depthTexture,shade[0]);draw(settle,shade[0],shade[1])
-      chain.forEach((t,i)=>{down.uniforms.first.value=+(i===0);draw(down,i?chain[i-1]:film,t)})
+      if(state)weather(scene,camera,state);else if(lit)vent()
+      const frame=state?lit:film
+      chain.forEach((t,i)=>{down.uniforms.first.value=+(i===0);draw(down,i?chain[i-1]:frame,t)})
       draw(smear,chain[2],streak)
       for(let i=LEVELS-1;i>0;i--){up.uniforms.gain.value=i===LEVELS-1?.9:1;draw(up,chain[i],chain[i-1])}
       Object.assign(print.uniforms.bloom,{value:chain[0].texture});print.uniforms.streak.value=streak.texture;print.uniforms.shade.value=shade[1].texture
       print.uniforms.strength.value=strength;print.uniforms.strain.value=strain
       print.uniforms.seed.value=time%1;print.uniforms.aspect.value=size.x/size.y
-      draw(print,film,null)
+      draw(print,frame,null)
       renderer.autoClear=auto;renderer.shadowMap.needsUpdate=shadows
     }}
 }

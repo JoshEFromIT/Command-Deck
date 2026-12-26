@@ -3,6 +3,7 @@ import {rescuePod} from './rescue.js'
 import {installGlass,updateGlass} from './glass.js'
 import {drawConsole} from './engineering.js'
 import {filmicFX} from './cinema.js'
+import {entryFX} from './entry.js'
 import {lens} from './lens.js'
 import {reflections} from './rigs.js'
 import {probes} from './probe.js'
@@ -32,6 +33,7 @@ import {T,PI,V} from './art.js'
 import {Ship,clamp,room,entries,sites,systems,decks,levels,where,places,limit} from './ship.js'
 import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
+import {heavens,curve,sunward,thickness,deck as cloudDeck} from './air.js'
 import {interior} from './interior.js'
 import {spotOn,strikes,severities} from './structure.js'
 import {battleSpool} from './battle.js'
@@ -85,10 +87,10 @@ installGlass(station)
 station.pilot.panel=$('deckpanel');station.pilot.guide=()=>{const g=landingSite();return {...bearings(p.air,g),name:g.name}}
 const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),city=cityView(scene),map=deckMap($('map'))
 const rescue=rescuePod(scene,inside)
-const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space)
+const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space),blaze=entryFX(scene,ship.hull)
 let vapor
 const fog=new T.FogExp2(0xf5d6c1,.0055)
-let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0
+let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0,blown=0;const daystar=new T.Color(),white=new T.Color(1,1,1)
 // Turns the sky, the world and the ground into those of the current system.
 function chart(){p.nav.dir=space.chart(p.sector);p.planet=planetOf(p.sector);p.sky=weatherState()}
 chart()
@@ -104,6 +106,13 @@ function arrive(from){
 function openLand(){
  if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull)}
  land.setBiome(stars[p.sector].ground)
+}
+// Quiet frames go toward the next world, so that arriving there costs nothing: first the cloud,
+// a slice at a time, then the land itself and its shaders once the planet is near.
+function foresee(dt){
+ if(dt>.034||p.trip||s.battle||s.running||!camera.supported&&land)return
+ if(p.graphics!=='Performance'&&!camera.prepare(1))return
+ if(!land&&s.t>4&&(p.nav.range<.7||s.t>25)&&!stars[p.sector].giant){openLand();land.land.visible=false;renderer.compile(land.land,cam,scene)}
 }
 function resize(){
  renderer.setPixelRatio(quality*Math.min(devicePixelRatio,1.68,Math.sqrt((p.graphics==='High detail'?2900000:1850000)/(innerWidth*innerHeight))))
@@ -805,7 +814,9 @@ function lighting(exterior){
  scene.environment=!exterior?rigs.cabin:p.landed||p.airborne&&p.air.h<430?rigs.day:rigs.space
  if(exterior){
    sun.target.position.set(0,ship.hull.position.y,0)
-   sun.position.copy(sun.target.position).add(V(-14,25,-29))
+   // In the air the light comes from the sun you can see, whichever way the ship is turned.
+   if((p.landed||p.airborne)&&p.air.h<620)sun.position.copy(sunward).applyAxisAngle(V(0,1,0),-p.air.yaw).multiplyScalar(41).lerp(V(-14,25,-29),smooth5((p.air.h-440)/180)).add(sun.target.position)
+   else sun.position.copy(sun.target.position).add(V(-14,25,-29))
    renderer.toneMappingExposure=.91;sun.intensity=p.landed?2.75:2.5;bounce.intensity=1.15;ambient.intensity=p.landed?1.15:.62
    // The planet below is a second, softer sky: it keeps the shaded side of the hull readable.
    ambient.color.set(p.landed?0xdce6ee:0xc4d2e4);ambient.groundColor.set(p.landed?0x667482:0x86a2c6)
@@ -899,6 +910,15 @@ function stagger(dt){
    cam.position.y+=(p.levelY+.36-cam.position.y)*k;cam.rotation.z+=fall.side*k*calm*(.82+.05*Math.sin(t*1.9));cam.rotation.x+=k*calm*.2+(u<1?.12*Math.sin(u*PI):0);if(v===1)p.fall=null
  }
 }
+// Glass, glows and spray near the ship: drawn after the air, so cloud behind them stays behind.
+let glassy=[],counted=-9
+function foreground(){
+ if(s.t-counted>.4||s.t<counted){
+   counted=s.t;glassy=[]
+   for(const root of [ship.hull,inside.root,fx.fx,land.near,...blaze.roots])root.traverse(o=>{if((o.isMesh||o.isSprite||o.isPoints||o.isLine)&&(Array.isArray(o.material)?o.material[0]:o.material).transparent)glassy.push(o)})
+ }
+ return glassy
+}
 function draw(dt){
  const outside=p.out||p.ground,ext=p.out
  const phase=p.trip?p.trip.t/p.trip.duration:0
@@ -906,7 +926,8 @@ function draw(dt){
  const m=p.motion,wave=viewDynamics(p,s,dt)
  const recoil=s.hit*s.energy
  // Thickness of the cloud the ship is passing through.
- const cloud=p.airborne?Math.exp(-(((p.air.h-215)/24)**2))+.6*Math.exp(-(((p.air.h-325)/24)**2)):0
+ camera.enabled=camera.supported&&p.graphics!=='Performance'&&quality>.7
+ const skyward={wind:s.t*.8,cover:stars[p.sector].ground?.cover??.56},cloud=!p.airborne?0:camera.enabled?thickness(camera.tap,p.air.x,p.air.h,p.air.z,skyward):Math.exp(-(((p.air.h-215)/24)**2))+.6*Math.exp(-(((p.air.h-325)/24)**2))
  const rumble=(p.airborne?(cloud*.8+Math.min(1.4,p.air.heat)*1.4+p.air.stall*1.3+Math.min(3,p.air.g)*.22)*.0025:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)+(outside?0:Math.min(1,scars.pull.force*.5)*.0035)
  const jitter=recoil*.043*Math.sin(s.t*50)+rumble*Math.sin(s.t*32)
  const lurch=recoil*Math.sin(s.t*36)
@@ -919,27 +940,33 @@ function draw(dt){
  p.rise+=((walking&&!p.ground&&!p.lift?terrace(p.x,p.z,p.deck):0)-p.rise)*(1-Math.exp(-dt*11))
  const density=planet?smooth5((640-air.h)/170):0
  if(land){
-   land.land.visible=planet&&air.h<640;land.fade(smooth5((560-air.h)/150),s.t,fog)
+   land.land.visible=planet&&air.h<640
+   land.forest.update(air.x,air.z,air.h,p.graphics==='Performance'?.25:quality>.7?1:.5)
+   const gap=air.h-Math.max(sea,ground(air.x,air.z)),work=p.airborne&&air.sub<=0?clamp(1-(gap-1)/17,0,1)*clamp(air.hover?1:1.4-Math.abs(air.v)/22,0,1):0
+   blown+=(work-blown)*(1-Math.exp(-dt*3));land.blow(air.x,air.z,blown,renderer.domElement.height)
    land.under.visible=air.h<.65&&air.h>-.5&&Math.hypot(air.x,air.z)<16
    land.spray.u.age.value+=dt;land.spray.w.time.value=s.t;land.spray.w.from.value.set(air.x,air.h,air.z)
    land.land.rotation.y=-air.yaw
    const c=Math.cos(air.yaw),a=Math.sin(air.yaw)
    land.land.position.set(-air.x*c+air.z*a,outside?0:deckY-6-air.h,-air.x*a-air.z*c+(outside?0:26))
    const u=land.sky.material.uniforms
-   u.air.value=smooth((600-air.h)/420)
-   u.fade.value=density
+   heavens.airness.value=smooth((620-air.h)/460);heavens.dip.value=2*Math.sqrt(Math.max(0,air.h+3)*curve)
+   u.fade.value=density;u.ice.value=camera.enabled?0:1
    land.moon.material.opacity=.58*density
-   vapor.update(p,s,dt)
+   vapor.update(p,s,dt,!camera.enabled)
  }
  // Haze: thin and blue up high, pale at the horizon, thick inside cloud, and teal under water.
  const eye=planet?cam.position.y-(outside?0:deckY-6-air.h):9
  const diving=planet&&eye<sea&&ground(air.x,air.z)<sea
  const tint=stars[p.sector].ground?.haze||stars.Vesper.ground.haze
- fog.density=(.00085+.013*cloud)*density
+ // With the full pipeline the air is drawn over the finished picture; otherwise this stands in.
+ const aerial=planet&&!diving&&camera.enabled&&density>.002
+ fog.density=aerial?0:(.00085+.013*cloud)*density
  fog.color.set(tint[0]).lerp(new T.Color(tint[1]),smooth((air.h-60)/240)).lerp(new T.Color(tint[2]),smooth((air.h-330)/240))
+ heavens.hazeTint.value.copy(new T.Color(tint[0]).lerp(new T.Color(tint[1]),smooth((air.h-60)/420)*.7).convertLinearToSRGB())
  if(diving){const deep=clamp((sea-eye)/95,0,1);fog.color.set(0x14606f).lerp(new T.Color(0x03141f),deep**.6);fog.density=.0105+.004*deep}
- if(land){land.sky.visible=!diving;land.spray.snow.visible=diving}
- scene.fog=planet&&density>.001?fog:null
+ if(land){land.fade(smooth5((600-air.h)/110),s.t,fog,-air.yaw);land.sky.visible=!diving;land.spray.snow.visible=diving}
+ scene.fog=fog;if(!planet)fog.density=0
  scene.background=planet?fog.color:deepSpace
  // Ashore, or in a transit car, everything outside turns to the ground you stand on.
  const car=p.lift?.car?p.lift.pose:null,view=car?seen(car,seatInCar):p.walk&&!outside&&ashore(p.deck)?seen(districts[p.deck-ASHORE].site,[0,deckY,10]):null
@@ -957,7 +984,7 @@ function draw(dt){
  ship.update(s,dt,renderer.domElement.height)
  s.port=harbour(p)?'Concord':'Haven';s.home=p.harbour
  haven.update(s,p)
- const wide=city.near>0||city.shown,scale=wide?(ext?2.2:6.5):1;space.sky.scale.setScalar(scale);cam.near=city.near>.02&&ext?.35:view?.09:.035;cam.far=3400*scale
+ const wide=city.near>0||city.shown,scale=wide?(ext?2.2:6.5):1;space.sky.scale.setScalar(scale);cam.near=planet?(ext?.5:.05):city.near>.02&&ext?.35:view?.09:.035;cam.far=planet?9400:3400*scale
  inside.root.visible=!outside&&!car;carriages.update(s,p.lift)
  if(!outside)station.update(s,p)
  scars.update(s,p);drama.update(s,p,dt);exposure(dt)
@@ -1006,7 +1033,7 @@ function draw(dt){
    cam.rotation.set(p.tilt+(p.walk?0:m.pitch*.79-.018)-(p.airborne?.062:0),p.look,jitter-s.heel.z*.42-(p.walk?0:m.bank*.57)+(walking?.005*Math.sin(.5*p.stride)*p.bob:0),'YXZ')
    stagger(dt)
  }
- cam.updateProjectionMatrix();cam.updateMatrixWorld()
+ cam.updateProjectionMatrix();cam.updateMatrixWorld();blaze.update(s,p,dt,cam.position)
  city.update(s,p,cam,{tall:renderer.domElement.height,away:planet,ashore:view,inHall:!car&&!outside&&p.deck===ASHORE});if(view)city.berthed(ship.hull)
  p.near=facilities.select(p,cam,cam.aspect)
  p.person=inside.people.closest(p,cam)
@@ -1029,8 +1056,10 @@ function draw(dt){
  const id=outside||car?null:p.lift?9:room(p.x,p.z,p.deck),dim=id===2&&p.dim
  if(dim)sun.intensity*=.25
  ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:Math.max(.17*p.dark,(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(1-p.strain*(.45+.35*(Math.sin(s.t*13)*Math.sin(s.t*2.9)>.35)))*(1-.86*p.dark)*(dim?.2:s.alert?.62:1)),tint:p.dark>.6?0xff5a44:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
+ // Sunlight takes the colour of the star it comes from.
+ daystar.set(stars[p.sector].sky.hue).lerp(white,.5)
  if(outside&&planet){
-   ambient.intensity=.7+density*.45;sun.intensity=2.5;sun.color.set(0xfff1df)
+   ambient.intensity=.62+density*.4;sun.intensity=2.5+1.3*density;sun.color.set(0xfff4e6).multiply(daystar);renderer.toneMappingExposure=.91+.07*density
    ambient.color.set(0xcfe2f5);ambient.groundColor.set(0x77715f)
    // Sunlight fades and turns blue-green with depth.
    if(diving){const light=Math.exp(-Math.max(0,sea-eye)/38);sun.intensity=.25+1.9*light;ambient.intensity=.32+.7*light;sun.color.set(0x9fe3e0);ambient.color.set(0x6fc3cf);ambient.groundColor.set(0x12333c)}
@@ -1066,8 +1095,9 @@ function draw(dt){
  else if(planet&&air.h<460)scene.environment=probe.sky(ship.hull.position,[ship.hull])
  else if(ext&&p.sail){if(!probe.map||beat++%9===0)probe.sky(ship.hull.position,[ship.hull]);scene.environment=probe.map}
  else probe.off()
- camera.enabled=camera.supported&&p.graphics!=='Performance'&&quality>.7
- camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42})
+ const fine=p.graphics==='High detail'
+ camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42,
+   weather:aerial?{...skyward,star:daystar,land:land.land,clear:outside?0:19,strength:density,near:foreground(),steps:fine?72:48,scale:fine?2:3}:null})
  hud(s,p);updateGlass(s,p,tucked)
 }
 // One step of flight through air or water, and what the ship and crew notice of it.
@@ -1188,7 +1218,7 @@ function frame(ms){
  // Leave GPU time to the live controls while the scene is behind the console.
  if(p.menu==='systems'&&ms-consoleFrame<110)drawConsole(s,p)
  else{consoleFrame=ms;draw(dt)}
- $('load').hidden=true
+ $('load').hidden=true;foresee(dt)
  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)

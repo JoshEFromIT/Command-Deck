@@ -181,18 +181,17 @@ export function atmosphericFX(scene,land,hull){
      root.add(o);clouds.push(o)
    }
  }
- // Vapor trails and a warm re-entry rim stay attached to the hull.
+ // Vapour trails stay attached to the hull.
  const trails=group(hull)
  for(const [x,y,z] of hardpoints.jets){
    for(let k=0;k<4;k++){
       const g=halo(trails,x,y,z+.1+k*1.92,2.9-k*.25,2.8-k*.23,0x6acaff,.66-k*.13)
    }
-   halo(trails,Math.sign(x)*2.92,.3,-13.4,6,3.3,0xff822d,.49)
  }
- const guide=group(land.land)
+ const guide=group(land.near)
  const beam=mesh(guide,new T.CylinderGeometry(.12,.5,90,16),lit(0x3ef5ff,{transparent:true,opacity:.2,blending:T.AdditiveBlending,depthWrite:false}),0,45,0)
  halo(guide,0,42,0,7,96,0x7ffaff,.3)
- return {update(p,s,dt){
+ return {update(p,s,dt,puffs=true){
    let a=p.air,h=a.h
    root.visible=p.airborne||p.landed
    const veil=smooth((620-h)/160)
@@ -200,12 +199,12 @@ export function atmosphericFX(scene,land,hull){
      const c=o.userData,wrap=(v,at)=>at+((v-at)%span+span*1.5)%span-span/2
      o.position.set(wrap(c.x+s.t*2.2,a.x),c.y,wrap(c.z,a.z))
      const range=Math.hypot(o.position.x-a.x,o.position.z-a.z,h-c.y)
-     o.visible=(p.graphics!=='Performance'||o.id%2===0)&&a.sub<.5
+     o.visible=puffs&&(p.graphics!=='Performance'||o.id%2===0)&&a.sub<.5
      o.material.opacity=veil*c.strong*smooth((range-20)/75)*(1-smooth((range-520)/230))
    }
    trails.visible=p.airborne&&p.out
    guide.visible=p.airborne&&h>12
    beam.material.opacity=.21+.13*Math.sin(s.t*4)
-   for(let [j,v] of trails.children.entries())v.material.opacity=j%5===4?Math.min(1,a.heat)*.75:(.76-.14*(j%5))*(p.trip?1:s.speedNow*.01)
+   for(let [j,v] of trails.children.entries())v.material.opacity=(.76-.14*(j%4))*(p.trip?1:s.speedNow*.01)
  }}
 }

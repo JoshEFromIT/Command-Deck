@@ -443,3 +443,15 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(let r=60;r<1450;r+=20)if(slope(r)>46)assert(pace(r)>slowest(slope(r))*.9&&heating(slope(r),pace(r))*shielded<1,'the glide path stays inside the corridor at '+r)
  console.log('Autopilot, hover, lever, landing score and entry corridor passed')
 }
+{// The ground every pilot flies over: water round the pad and under the quay, a sea to the west,
+ // levelled landing places, and a mesh that agrees with the function it was drawn from.
+ const {relief,elevation,horizon}=await import('./dist/world.js')
+ for(let a=0;a<6.28;a+=.2)assert.ok(relief(Math.cos(a)*28,Math.sin(a)*28)<sea-1,'water around the pad')
+ for(const [x,z] of [[55,0],[70,20],[70,-20],[80,0]])assert.ok(relief(x,z)<sea,'the quay stands in the lagoon')
+ for(const z of [-600,0,600])assert.ok(relief(-900,z)<sea-20,'open sea to the west')
+ for(const k of ['ridge','basin','thetis']){const {x,z,h,r}=places[k];for(let a=0;a<6.28;a+=.5)assert.ok(Math.abs(relief(x+Math.cos(a)*r*.9,z+Math.sin(a)*r*.9)-h)<.5,k+' is level')}
+ let peak=0,worst=0;for(let i=0;i<4000;i++){const x=(i*733%3600)-1800,z=(i*1291%3600)-1800,h=relief(x,z);peak=Math.max(peak,h);if(Math.hypot(x,z)<260)worst=Math.max(worst,Math.abs(elevation(x,z)-h));assert.ok(Number.isFinite(h))}
+ assert.ok(peak>150&&peak<320,'mountains stand above the snow line and below the high cloud');assert.ok(worst<4,'mesh follows the ground near the pad: '+worst.toFixed(1))
+ assert.ok(Number.isFinite(relief(-horizon,horizon)))
+ console.log('Lagoon, coast, landing places and mountains passed')
+}

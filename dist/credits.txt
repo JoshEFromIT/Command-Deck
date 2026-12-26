@@ -93,6 +93,15 @@ Leaves and ground textures from EZ Tree by Daniel Greenheck, MIT license
 https://github.com/dgreenheck/ez-tree
 Bark by Poly Haven, https://polyhaven.com/a/bark_brown_02, CC0
 Parquet from ambientCG, https://ambientcg.com/view?id=WoodFloor041, CC0
+The trees seen from the air were photographed from models grown with EZ Tree, MIT license
+
+LANDSCAPE
+
+Turf, cliff and dry ground from Poly Haven, CC0, resized and blended by the ground shader
+https://polyhaven.com/a/aerial_grass_rock
+https://polyhaven.com/a/rock_05
+https://polyhaven.com/a/sandstone_cracks
+Clouds, haze, sea, terrain shape, the port and entry plasma were written for this project
 
 RENDERER AND TYPEFACES
 

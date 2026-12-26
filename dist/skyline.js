@@ -7,12 +7,12 @@ import {plots,dice} from './concord.js'
 const {sin,cos,PI,hypot}=Math,tau=2*PI
 
 // Outlines, counted anticlockwise seen from above, in a box one unit across.
-const round=(n,x=.5,z=.5)=>Object.assign(Array.from({length:n},(_,i)=>[cos(i/n*tau)*x,sin(i/n*tau)*z]),{smooth:true})
-const slab=(x,z,cut=.06)=>[[x-cut,-z],[x,-z+cut],[x,z-cut],[x-cut,z],[-x+cut,z],[-x,z-cut],[-x,-z+cut],[-x+cut,-z]]
+export const round=(n,x=.5,z=.5)=>Object.assign(Array.from({length:n},(_,i)=>[cos(i/n*tau)*x,sin(i/n*tau)*z]),{smooth:true})
+export const slab=(x,z,cut=.06)=>[[x-cut,-z],[x,-z+cut],[x,z-cut],[x-cut,z],[-x+cut,z],[-x,z-cut],[-x,-z+cut],[-x+cut,-z]]
 const sail=(()=>{const a=[];for(let i=0;i<=8;i++){const t=i/8*2-1;a.push([.2*(1-t*t)+.02,t*.5])}for(let i=8;i>=0;i--){const t=i/8*2-1;a.push([-.2*(1-t*t)-.02,t*.5])}return a})()
 
 // One storey block: an outline drawn up from y0 to y1, scaled and turned on the way, with a roof.
-function block(out,shape,{y0,y1,from=1,to=from,x=0,z=0,turn=0,layers=turn||from!==to?6:1,roof=true,curve=1}){
+export function block(out,shape,{y0,y1,from=1,to=from,x=0,z=0,turn=0,layers=turn||from!==to?6:1,roof=true,curve=1}){
  const n=shape.length,edge=[0];for(let i=0;i<n;i++){const a=shape[i],b=shape[(i+1)%n];edge.push(edge[i]+hypot(a[0]-b[0],a[1]-b[1]))}
  const at=(i,k)=>{const f=k/layers,s=from+(to-from)*f**curve,q=turn*f,[px,pz]=shape[i%n];return [x+(px*cos(q)-pz*sin(q))*s,y0+(y1-y0)*f,z+(px*sin(q)+pz*cos(q))*s]}
  for(let k=0;k<layers;k++)for(let i=0;i<n;i++){
@@ -24,7 +24,7 @@ function block(out,shape,{y0,y1,from=1,to=from,x=0,z=0,turn=0,layers=turn||from!
  }
  if(roof)for(let i=1;i<n-1;i++)for(const j of [0,i+1,i]){const v=at(j,layers);out.p.push(...v);out.n.push(0,1,0);out.u.push(v[0]*.31,-.32+v[2]*.31)}
 }
-const forms=[
+export const forms=[
  // Stepped slab.
  g=>{block(g,slab(.5,.5),{y0:0,y1:.12});block(g,slab(.42,.36),{y0:.12,y1:.72});block(g,slab(.3,.3),{y0:.72,y1:.92});block(g,slab(.12,.16),{y0:.92,y1:1})},
  // Tapered glass tower with a collar.

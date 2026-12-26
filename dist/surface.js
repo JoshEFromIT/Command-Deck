@@ -1,7 +1,10 @@
 // The planet's surface: sky, ground, sea and the places people have built on it.
 // Heights come from world.js, so the mesh and the flight model can never disagree.
-import {paint,panel,T,PI,tau,V,group,rng,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,trim,bake,screenColor} from './art.js'
-import {terrain,elevation,sites,reach} from './world.js'
+import {paint,panel,tile,T,PI,tau,V,group,rng,lit,finish,mesh,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,trim,bake,screenColor} from './art.js'
+import {terrain,elevation,relief,sites,reach,horizon} from './world.js'
+import {bend,curve,heaven,heavens,sunward} from './air.js'
+import {grove,wild,woodland} from './woods.js'
+import {port} from './port.js'
 import {sea,crushDepth} from './aero.js'
 
 const noise=`
@@ -13,69 +16,111 @@ float crag(vec2 p){float a=1.-abs(value2(p)*2.-1.),b=1.-abs(value2(p*2.13+4.3)*2
 // Two drifting cell patterns multiplied together read as light focused by waves.
 float caustic(vec2 p,float t){float a=abs(value2(p+vec2(t*.31,t*.17))-.5),b=abs(value2(p*1.31-vec2(t*.23,t*.29)+5.)-.5);return pow(1.-min(1.,(a+b)*1.9),5.);}`
 
-// Rock, scree, sand and snow are chosen per pixel from slope and height, with fine relief
-// in the normal, so the ground holds up from orbit down to walking height.
+// Rock, turf, sand and snow are chosen per pixel from slope and height. Their grain comes from
+// photographs of real ground, each laid at two sizes picked by distance, so there is always as
+// much detail as the eye can take, from orbit down to walking height.
+const scans={turf:tile('turf-color',true),turfN:tile('turf-nor'),cliff:tile('cliff-color',true),cliffN:tile('cliff-nor'),scree:tile('scree-color',true)}
+const scan=`uniform sampler2D turf,turfN,cliff,cliffN,scree;
+mat2 spin(float o){float a=o*1.13,c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+vec3 laid(sampler2D m,vec2 p,vec2 dx,vec2 dy,float o,float f){
+  mat2 a=spin(o)/(6.5*exp2(o)),b=spin(o+1.)/(6.5*exp2(o+1.));
+  return mix(textureGrad(m,a*p,a*dx,a*dy).rgb,textureGrad(m,b*p,b*dx,b*dy).rgb,f);}
+vec2 dents(sampler2D m,vec2 p,vec2 dx,vec2 dy,float o,float f){
+  mat2 a=spin(o),b=spin(o+1.);float s=1./(6.5*exp2(o)),t=s*.5;
+  vec2 u=textureGrad(m,a*p*s,a*dx*s,a*dy*s).xy,v=textureGrad(m,b*p*t,b*dx*t,b*dy*t).xy;
+  return mix((u*2.-1.)*a,(v*2.-1.)*b,f);}`
 function groundMaterial(shared){
  const m=new T.MeshStandardMaterial({roughness:.94,metalness:0})
  m.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,shared)
+   Object.assign(s.uniforms,shared,wild,Object.fromEntries(Object.entries(scans).map(([k,value])=>[k,{value}])))
    s.vertexShader='varying vec3 vLand;varying vec3 vUp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLand=position;vUp=normal;')
-   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform float cold,time,frost,molten;uniform vec3 soilA,soilB,rockA,rockB;\n${noise}\n`+s.fragmentShader
+   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform mat3 normalMatrix;uniform float cold,time,molten;uniform vec3 soilA,soilB,rockA,rockB;\n${noise}\n${grove}\n${scan}\n`+s.fragmentShader
      .replace('#include <color_fragment>',`#include <color_fragment>
        vec2 g=vLand.xz;float range=length(vViewPosition),near=1.-smoothstep(60.,420.,range),middle=1.-smoothstep(300.,1500.,range);
-       float large=fbm2(g*.013),mid=mix(.5,fbm2(g*.11),middle),small=mix(.5,fbm2(g*1.3),near),cut=crag(g*.034+large*1.4);
-       float flat0=smoothstep(.72,.93,vUp.y+(mid-.5)*.22),y=vLand.y;
-       float strata=value2(vec2(y*.23+large*5.,large*6.));
-       vec3 rock=mix(rockA,rockB,strata*.5+cut*.6);
-       vec3 soil=mix(soilA,soilB,smoothstep(.4,.6,large+(mid-.5)*.5));
-       soil=mix(soil,mix(vec3(.4,.35,.27),soilA*1.9,.5),1.-smoothstep(1.,9.,y+mid*6.));
-       vec3 rime=vec3(.6,.67,.75);
-       vec3 c=mix(rock,soil,flat0);
-       float line=frost+(large-.5)*90.;
-       c=mix(c,rime,smoothstep(line,line+18.,y+(mid-.5)*34.+cut*16.)*smoothstep(.5,.76,vUp.y+(small-.5)*.2+(cut-.4)*.35));
-       c*=(.5+.9*mix(mid,small,.5*near))*(.68+.62*cut);
+       float large=fbm2(g*.013),broad=fbm2(g*.0037+3.),mid=mix(.5,fbm2(g*.11),middle),cut=crag(g*.034+large*1.4),y=vLand.y;
+       float k=log2(max(range,9.)/9.),oct=floor(k),mixed=smoothstep(.1,.9,k-oct);
+       vec3 lx=dFdx(vLand),ly=dFdy(vLand),t=laid(turf,g,lx.xz,ly.xz,oct,mixed);
+       float lum=pow(dot(t,vec3(.3,.6,.1))/.128,1.5),lush=smoothstep(.55,.98,t.g/max(.02,t.r));
+       float flat0=smoothstep(.66,.87,vUp.y+(lum-1.)*.13+(mid-.5)*.16);
+       vec2 bump=dents(turfN,g,lx.xz,ly.xz,oct,mixed)*1.25;vec3 relief0=vec3(bump.x,0.,bump.y);
+       // Turf: dry where it is high or stony, green where water gathers.
+       float wetness=smoothstep(.34,.66,large*.55+broad*.5+(lush-.5)*.3-clamp((y-40.)/420.,-.05,.3));
+       vec3 soil=mix(soilA,soilB,wetness)*mix(.62,1.3,clamp(lum*.72,0.,1.))*mix(vec3(1.),t/vec3(.171,.123,.05),.22)*(.78+.5*broad);
+       vec3 sand=laid(scree,g,lx.xz,ly.xz,oct,mixed)/vec3(.64,.36,.176);sand=mix(vec3(dot(sand,vec3(.33))),sand,.3);
+       soil=mix(soil,mix(vec3(.4,.34,.25),soilA*1.9,.5)*sand,1.-smoothstep(.6,6.5,y+(mid-.5)*7.+(lum-1.)*2.));
+       // Scrub and stones scattered over the open ground, which is what gives it a size.
+       {vec2 q=g*.62,i=floor(q);float dots=0.,rocks=0.;for(int k=0;k<4;k++){vec2 o=i+vec2(float(k%2),float(k/2))-.0;float h=hash2(o+31.),d=length(q-o-vec2(h,hash2(o+57.))*.8);dots=max(dots,step(.45,h)*smoothstep(.1+.24*h,.03+.13*h,d));rocks=max(rocks,step(h,.1)*smoothstep(.2,.12,d));}
+       float show=(1.-smoothstep(140.,420.,range))*smoothstep(2.,7.,y);soil=mix(soil,soilB*vec3(.5,.62,.42)*(.7+.5*lum),dots*show*.8*smoothstep(.3,.6,large));soil=mix(soil,rockB*1.25,rocks*show*.8);}
+       // Under trees the ground is dark with needles; from far off the crowns are all there is to see.
+       float wood=grove(g,y)*smoothstep(.7,.82,vUp.y),crown=value2(g*.42)*.5+value2(g*.9+4.)*.5,away=smoothstep(300.,420.,range);
+       vec3 canopy=mix(vec3(.05,.1,.03),vec3(.024,.052,.016),pine)*(.55+.9*crown*middle+.45*(1.-middle))*(.75+.5*large);
+       soil=mix(soil,mix(soil*vec3(.42,.4,.36),canopy,away*.9),wood*.86);
+       vec3 c=soil;
+       if(flat0<.995){
+         // Cliffs take the scan from the side, in bands where the strata show.
+         float side=smoothstep(.4,.6,abs(vUp.x)/(abs(vUp.x)+abs(vUp.z)+1e-4));vec2 p=mix(vLand.xy,vLand.zy,step(.5,side)),px=mix(lx.xy,lx.zy,step(.5,side)),py=mix(ly.xy,ly.zy,step(.5,side));
+         vec3 r=laid(cliff,p,px,py,oct,mixed);float rl=dot(r,vec3(.3,.6,.1))/.169,strata=value2(vec2(y*.19+large*5.,large*6.));
+         vec3 rock=mix(rockA,rockB,clamp(strata*.45+cut*.55+(rl-1.)*.25,0.,1.))*mix(.45,1.5,clamp(rl*.6,0.,1.))*mix(vec3(1.),r/vec3(.227,.153,.095),.4)*(.66+.6*cut);
+         vec2 q=dents(cliffN,p,px,py,oct,mixed)*1.7;relief0=mix(vec3(step(.5,side)<.5?q.x:0.,q.y,step(.5,side)<.5?0.:q.x),relief0,flat0);
+         c=mix(rock,soil,flat0);}
+       vec3 rime=vec3(.66,.72,.79)*(.86+.2*lum*.8);
+       float line=frost+(large-.5)*90.,snow=smoothstep(line,line+16.,y+(mid-.5)*30.+(lum-1.)*14.+cut*12.)*smoothstep(.5,.74,vUp.y+(lum-1.)*.12+(cut-.4)*.3);
+       c=mix(c,rime,snow);relief0*=1.-.6*snow;
        // Below the surface: silt, and sunlight focused by the waves overhead.
-       float deep=clamp((${sea.toFixed(2)}-y)/90.,0.,1.),wet=smoothstep(${(sea+1.4).toFixed(2)},${(sea-.6).toFixed(2)},y);
-       c=mix(c,mix(vec3(.4,.41,.36),vec3(.16,.2,.22),deep)*(.7+.6*small),wet*.86);
+       float deep=clamp((${sea.toFixed(2)}-y)/90.,0.,1.),wet=smoothstep(${(sea+1.4).toFixed(2)},${(sea-.6).toFixed(2)},y),damp=smoothstep(${(sea+3.4).toFixed(2)},${(sea+.3).toFixed(2)},y+(mid-.5)*2.);
+       c*=1.-.45*damp;
+       c=mix(c,mix(vec3(.4,.41,.36),vec3(.16,.2,.22),deep)*(.5+.5*lum),wet*.86);
        c+=wet*vec3(.32,.5,.5)*(1.-molten)*caustic(g*.32,time)*exp(-deep*3.2)*near;
        diffuseColor.rgb=c;
        // Young lava in the low ground, brightest in its cracks.
        float vein=pow(1.-abs(fbm2(g*.021+large)*2.-1.),20.)+.5*pow(1.-abs(value2(g*.19+mid*2.)*2.-1.),9.)*smoothstep(.52,.72,large);lava=molten*vein*smoothstep(52.,2.,y)*(.75+.25*sin(time*.7+large*30.));`)
+     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.42,damp*(1.-wet)*.8);roughnessFactor=mix(roughnessFactor,.7,snow);')
      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=mix(vec3(1.,.12,.02),vec3(1.,.55,.16),clamp(lava,0.,1.))*lava*2.4;')
      .replace('void main() {','float lava=0.;\nvoid main() {')
      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-       {float e=.35,h0=fbm2(g*.42),hx=fbm2((g+vec2(e,0.))*.42),hz=fbm2((g+vec2(0.,e))*.42);
-        vec3 slope=vec3(h0-hx,0.,h0-hz)*2.6*(1.-smoothstep(140.,900.,range))*mix(1.6,.7,flat0);
-        float w=3.6,c0=crag(g*.034+large*1.4),cx=crag((g+vec2(w,0.))*.034+large*1.4),cz=crag((g+vec2(0.,w))*.034+large*1.4);
-        slope+=vec3(c0-cx,0.,c0-cz)*3.4*(1.-smoothstep(900.,2000.,range))*mix(1.,.45,flat0);
-        normal=normalize(normal+(viewMatrix*vec4(slope,0.)).xyz);}`)
+       {float w=3.6,c0=cut,cx=crag((g+vec2(w,0.))*.034+large*1.4),cz=crag((g+vec2(0.,w))*.034+large*1.4);
+        vec3 slope=relief0+vec3(c0-cx,0.,c0-cz)*3.2*(1.-smoothstep(1100.,2600.,range))*mix(1.,.3,flat0);
+        normal=normalize(normal+normalMatrix*slope);}`)
  }
  return m
+}
+// Grid lines out to the horizon, packed toward the middle.
+const outward=(n,near,power)=>Array.from({length:n+1},(_,i)=>{const u=i/n*2-1;return horizon*(near*u+(1-near)*Math.sign(u)*Math.abs(u)**power)})
+// Coarse land beyond the modelled square. It tucks under the edge of the fine mesh.
+function skirt(parent,material){
+ const line=outward(150,.12,2.6),n=line.length,pos=[],index=[],inner=reach-40
+ for(const z of line)for(const x of line)pos.push(x,relief(x,z)-(Math.max(Math.abs(x),Math.abs(z))<reach?9:0),z)
+ for(let j=0;j<n-1;j++)for(let i=0;i<n-1;i++){if([line[i],line[i+1],line[j],line[j+1]].every(v=>Math.abs(v)<inner))continue;const a=j*n+i;index.push(a,a+n,a+1,a+1,a+n,a+n+1)}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(index);g.computeVertexNormals()
+ const m=mesh(parent,g,material);m.castShadow=m.receiveShadow=false;m.frustumCulled=false
 }
 function groundMesh(parent,shared){
  const {n,line,heights}=terrain(),pos=new Float32Array(n*n*3),index=new Uint32Array((n-1)*(n-1)*6)
  for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++){pos[k++]=line[i];pos[k++]=heights[j*n+i];pos[k++]=line[j]}
  for(let j=0,k=0;j<n-1;j++)for(let i=0;i<n-1;i++){const a=j*n+i;index.set([a,a+n,a+1,a+1,a+n,a+n+1],k);k+=6}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(index,1));g.computeVertexNormals()
- const m=mesh(parent,g,groundMaterial(shared));m.castShadow=false;m.receiveShadow=true;return m
+ const m=mesh(parent,g,groundMaterial(shared));m.castShadow=false;m.receiveShadow=true;skirt(parent,m.material);return m
 }
 // The sea carries the depth below it at each vertex, for colour, clarity and surf.
 function seaMesh(parent,shared){
- const N=150,pos=[],depth=[],index=[],at=i=>{const u=i/N*2-1;return reach*1.0*(.25*u+.75*u*u*u)}
- for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){const x=at(i),z=at(j);pos.push(x,0,z);depth.push(sea-elevation(x,z))}
+ const N=190,pos=[],depth=[],index=[],line=outward(N,.07,3.4),near=v=>Math.abs(v)<reach
+ for(const z of line)for(const x of line){pos.push(x,0,z);depth.push(sea-(near(x)&&near(z)?elevation(x,z):relief(x,z)))}
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const a=j*(N+1)+i;index.push(a,a+N+1,a+1,a+1,a+N+1,a+N+2)}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('depth',new T.Float32BufferAttribute(depth,1));g.setIndex(index)
  const m=mesh(parent,g,new T.ShaderMaterial({uniforms:shared,transparent:true,side:T.DoubleSide,
    vertexShader:`attribute float depth;varying vec3 world;varying vec2 at;varying float under;
-   void main(){at=position.xz;under=depth;vec4 p=modelMatrix*vec4(position,1.);world=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
-   fragmentShader:`varying vec3 world;varying vec2 at;varying float under;uniform float time,fade,hazeDensity,cold,molten;uniform vec3 haze,high,shoal,abyss;${noise}
+   void main(){at=position.xz;under=depth;vec4 p=modelMatrix*vec4(position,1.);p.y-=dot(p.xz,p.xz)*${curve.toExponential(4)};world=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
+   fragmentShader:`varying vec3 world;varying vec2 at;varying float under;uniform float time,fade,hazeDensity,cold,molten,turn;uniform vec3 haze,shoal,abyss,wash;${noise}${heaven}
    // Long swell everywhere, chop only where it is large enough on screen to resolve.
    float swell(vec2 p,float t,float f){return .34*value2(p*.031+vec2(t*.05,t*.03))+mix(.12,.32,f)*value2(p*.09+vec2(t*.12,t*.05))+f*(.2*value2(p*.31-vec2(t*.19,-t*.11))+.1*value2(p*.9+vec2(-t*.35,t*.4))+.045*value2(p*2.7+t*.6));}
    void main(){
     vec3 toEye=cameraPosition-world;float range=length(toEye);vec3 view=toEye/range;
     float fine=1.-smoothstep(40.,620.,range),e=.3+range*.006,h=swell(at,time,fine);
-    vec3 n=normalize(vec3((h-swell(at+vec2(e,0.),time,fine))/e*(.7+.9*fine),1.,(h-swell(at+vec2(0.,e),time,fine))/e*(.7+.9*fine)));
-    vec3 sun=normalize(vec3(.67,.42,.48));
+    // Thrusters blow a dish in the water and drive ripples out of it.
+    float q=length(at-wash.xy),blown=wash.z*smoothstep(34.,5.,q),beat=q*2.4-time*15.;h+=blown*sin(beat)*.16;
+    vec3 n=normalize(vec3((h-swell(at+vec2(e,0.),time,fine))/e*(.7+.9*fine),1.,(h-swell(at+vec2(0.,e),time,fine))/e*(.7+.9*fine)));if(blown>0.)n=normalize(n+vec3((at-wash.xy)/max(q,.5)*cos(beat)*blown*.5,0.).xzy);
+    // The waves are worked out in the frame of the land, which turns under the ship.
+    float ct=cos(turn),st=sin(turn);view.xz=vec2(view.x*ct-view.z*st,view.x*st+view.z*ct);vec3 sun=sunward;
     if(!gl_FrontFacing){
       // From below: a bright window overhead, dark mirror toward the horizon.
       float window=smoothstep(.52,.86,abs(view.y)+(h-.5)*.32);
@@ -84,14 +129,14 @@ function seaMesh(parent,shared){
     }
     float fresnel=.03+.97*pow(1.-max(0.,dot(n,view)),5.);
     vec3 r=reflect(-view,n);r.y=abs(r.y);
-    vec3 sky=mix(mix(vec3(.68,.8,.9),haze,.4),high*1.35,pow(r.y,.55));
+    vec3 sky=heaven(r);
     float body=1.-exp(-max(0.,under)*.055);
     vec3 water=mix(shoal,abyss,body)*(.86+.3*h);
     vec3 c=mix(water,mix(sky,haze,.35*molten),fresnel);c+=molten*vec3(1.,.2,.04)*(.12+.5*pow(value2(at*.05+time*.05),4.))*(1.-fresnel);
     c+=vec3(1.,.93,.8)*(pow(max(0.,dot(r,sun)),420.)*3.+pow(max(0.,dot(r,sun)),46.)*.16);
     float surf=1.-smoothstep(.2,3.4,under+(value2(at*.35+time*.2)-.5)*2.6);
     float caps=smoothstep(.69,.82,h)*fine*smoothstep(12.,40.,under)*.5;
-    float foam=clamp(surf*(.35+.65*value2(at*1.9-time*.4))+caps,0.,1.);
+    float foam=clamp(surf*(.35+.65*value2(at*1.9-time*.4))+caps+blown*smoothstep(.42,.8,value2(at*.9-(at-wash.xy)/max(q,1.)*time*7.)*.6+value2(at*2.7-(at-wash.xy)/max(q,1.)*time*9.)*.4),0.,1.);
     c=mix(c,vec3(.86,.92,.95),foam);
     float clear=clamp(.38+body*.9+fresnel+foam,0.,1.)*smoothstep(-.25,.15,under);
     gl_FragColor=vec4(mix(c,haze,1.-exp(-pow(range*hazeDensity,2.))),fade*clear);${screenColor}
@@ -140,6 +185,18 @@ function spray(parent){
     a=(1.-smoothstep(.9,2.2+up,t))*step(-1.,p.y);vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=(150.+420.*up*(.5+t))*(.4+power)/-v.z;}`,
    fragmentShader:`varying float a;uniform vec3 tint;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(tint,a*.42*smoothstep(.5,.05,d));${screenColor}}`}))
  drops.frustumCulled=false;parent.add(drops)
+ // Ground wash: dust, spray or vapour rolling out from under the thrusters.
+ const W=420,jet=new Float32Array(W*4);for(let i=0;i<W*4;i++)jet[i]=rand()
+ const jg=new T.BufferGeometry();jg.setAttribute('position',new T.BufferAttribute(new Float32Array(W*3),3));jg.setAttribute('jet',new T.BufferAttribute(jet,4))
+ const v={at:{value:V()},time:{value:0},power:{value:0},hue:{value:new T.Color(0xffffff)},tall:{value:720}}
+ const wash=new T.Points(jg,new T.ShaderMaterial({uniforms:v,transparent:true,depthWrite:false,
+   vertexShader:`attribute vec4 jet;uniform vec3 at;uniform float time,power,tall;varying float a;varying vec2 roll;
+   void main(){float beat=jet.y*9.+time*(.42+.5*jet.z),t=fract(beat),turn=(jet.x+floor(beat)*.618)*6.28318,r=3.5+30.*pow(t,.62)*(.55+.45*jet.z)*(.5+.5*power),puff=(1.6+7.5*t)*(.6+.8*jet.w);
+    vec3 p=at+vec3(cos(turn)*r,.2+puff*.22+t*t*3.6*jet.w,sin(turn)*r*1.25);vec4 q=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;gl_PointSize=min(420.,puff*projectionMatrix[1][1]*tall*.5/max(1.,-q.z));
+    a=power*smoothstep(0.,.1,t)*pow(1.-t,1.6)*(.5+.5*jet.w);roll=vec2(turn+time*.4,jet.w*40.);}`,
+   fragmentShader:`varying float a;varying vec2 roll;uniform vec3 hue;${noise}void main(){vec2 d=gl_PointCoord-.5;float c=cos(roll.x),s=sin(roll.x),n=fbm2(mat2(c,s,-s,c)*d*5.+roll.y),k=smoothstep(.5,.08,length(d)+(n-.5)*.34);
+    gl_FragColor=vec4(hue*(.72+.5*n-.3*d.y),a*k*.34);${screenColor}}`}))
+ wash.frustumCulled=false;wash.visible=false;parent.add(wash)
  const M=700,motes=new Float32Array(M*3);for(let i=0;i<M*3;i++)motes[i]=rand()
  const mg=new T.BufferGeometry();mg.setAttribute('position',new T.BufferAttribute(motes,3))
  const w={from:{value:V()},time:{value:0}}
@@ -149,32 +206,28 @@ function spray(parent){
     vec4 v=viewMatrix*vec4(q+vec3(0.,4.,0.),1.);a=smoothstep(45.,12.,length(q));gl_Position=projectionMatrix*v;gl_PointSize=(18.+34.*position.z)/-v.z*4.;}`,
    fragmentShader:`varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(.62,.86,.9,a*.5*smoothstep(.5,.1,d));${screenColor}}`}))
  snow.frustumCulled=false;parent.add(snow);snow.visible=false
- return {drops,snow,u,w,burst(power,dust=false){u.age.value=0;u.power.value=power;u.tint.value.set(dust?0xb7a58c:0xeaf6fb)}}
+ return {drops,snow,wash,v,u,w,burst(power,dust=false){u.age.value=0;u.power.value=power;u.tint.value.set(dust?0xb7a58c:0xeaf6fb)}}
 }
 
 export function landscape(parent){
- const land=group(parent),seed=rng(4703)
- const shared={time:{value:0},fade:{value:0},cold:{value:0},soilA:{value:V(.21,.165,.115)},soilB:{value:V(.085,.115,.062)},rockA:{value:V(.055,.057,.064)},rockB:{value:V(.19,.165,.145)},frost:{value:142},shoal:{value:V(.12,.42,.46)},abyss:{value:V(.008,.055,.105)},molten:{value:0},high:{value:V(.055,.19,.46)},haze:{value:new T.Color(0xc4d6e4).convertLinearToSRGB()},hazeDensity:{value:.0012}}
+ const land=group(parent)
+ const shared={...heavens,turn:{value:0},time:{value:0},fade:{value:0},cold:{value:0},soilA:{value:V(.21,.165,.115)},soilB:{value:V(.085,.115,.062)},rockA:{value:V(.055,.057,.064)},rockB:{value:V(.19,.165,.145)},frost:{value:142},shoal:{value:V(.12,.42,.46)},abyss:{value:V(.008,.055,.105)},molten:{value:0},haze:{value:new T.Color(0xc4d6e4).convertLinearToSRGB()},hazeDensity:{value:.0012},wash:{value:V(0,0,0)}}
  const sky=mesh(land,new T.SphereGeometry(2350,44,32),new T.ShaderMaterial({
-   side:T.BackSide,depthWrite:false,transparent:true,uniforms:{air:{value:1},fade:{value:1},high:shared.high,haze:shared.haze},
+   side:T.BackSide,depthWrite:false,transparent:true,uniforms:{...heavens,fade:{value:1},ice:{value:0}},
    vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   fragmentShader:`varying vec3 dir;uniform float air,fade;uniform vec3 haze,high;${noise}void main(){
-   vec3 d=normalize(dir),sun=normalize(vec3(.67,.42,.48));float y=max(0.,d.y),s=max(dot(d,sun),0.);
-   // Blue deepens with height above the horizon and thins to black with altitude.
-   vec3 zenith=mix(vec3(.004,.01,.035),high,air);
-   float veil=exp(-y*mix(9.,3.4,air));
-   vec3 c=mix(zenith,haze,veil);
-   c=mix(c,vec3(1.,.84,.66),veil*pow(s,5.)*.5*air);
-   // High ice cloud, stretched by the wind.
-   vec2 q=d.xz/(y+.12);float wisp=smoothstep(.52,.86,fbm2(q*vec2(.7,2.1)+3.))*smoothstep(.03,.3,y);
-   c=mix(c,vec3(.93,.96,1.),wisp*.42*air);
+   fragmentShader:`varying vec3 dir;uniform float fade,ice;${noise}${heaven}void main(){
+   vec3 d=normalize(dir);float y=max(0.,d.y),s=max(dot(d,sunward),0.);
+   vec3 c=heaven(d);
+   // High ice cloud, stretched by the wind, for machines that cannot draw the real ones.
+   if(ice>0.){vec2 q=d.xz/(y+.12);float wisp=smoothstep(.52,.86,fbm2(q*vec2(.7,2.1)+3.))*smoothstep(.03,.3,y);c=mix(c,vec3(.93,.96,1.),wisp*.42*airness*ice);}
    c+=vec3(1.,.9,.72)*(pow(s,60.)*.32+pow(s,2600.)*9.);
    gl_FragColor=vec4(c,fade);${screenColor}}`
  }))
  sky.renderOrder=-4
  const moon=oval(land,lit(0xd5efff,{transparent:true,opacity:.56,fog:false}),165,255,430,68,68,68)
  groundMesh(land,shared);const water=seaMesh(land,shared)
- platform(land);habitat(land);const fx=spray(land)
+ const forest=woodland(land);forest.make(noise,shared.frost)
+ platform(land);habitat(land);const near=group(land),fx=spray(near)
  const pad=group(land)
  const shade=lit(0x0c1828,{map:paint(256,256,a=>{
   const g=a.createRadialGradient(128,128,0,128,128,128)
@@ -185,67 +238,34 @@ export function landscape(parent){
  for(let s of [-1,1])for(let z of [-5,5])panel(under,shade,s*4,.036,z,4.6,3.6,-PI/2)
  const occlusion=shade.clone();occlusion.opacity=.61
  panel(under,occlusion,0,.042,-2,24,28,-PI/2)
- const windows=paint(768,1024,(a,w,h)=>{
-   a.fillStyle='#d2dee6';a.fillRect(0,0,w,h)
-   for(let i=0;i<32;i++){
-      a.fillStyle='#394959';a.fillRect(0,i*32,w,17)
-      for(let j=0;j<20;j++){
-        a.fillStyle=seed()<.27?'#fff3c3':'#789aae';a.fillRect(j*39,i*32+3,24,10)
-      }
-      a.fillStyle='#899498';a.fillRect(0,i*32+17,w,3)
-   }
-   for(let j=0;j<6;j++){a.fillStyle='#e9ebea';a.fillRect(j*128,0,14,h)}
- })
- const highRise=finish(0xffffff,.29,.48,{map:windows,bumpMap:windows,bumpScale:.03})
- cyl(pad,rim,0,-2.04,0,21,19,4,80)
- const surfaceMap=paint(1024,1024,(a,w,h)=>{
-   a.fillStyle='#a1aab2';a.fillRect(0,0,w,h)
-   for(let j=0;j<32;j++)for(let k=0;k<32;k++){
-     a.fillStyle=seed()>.5?'#e6efff33':'#22335518';a.fillRect(j*32+1,k*32+1,31,31)
-     a.strokeStyle='#25364688';a.lineWidth=.7;a.strokeRect(j*32,k*32,32,32)
-   }
-   a.fillStyle='#eee6be';a.textAlign='center';a.font='bold 42px Arial';a.fillText('L  Z    /    0  7',512,831)
- })
- cyl(pad,finish(0xd7e1f1,.3,.68,{map:surfaceMap,bumpMap:surfaceMap,bumpScale:.011}),0,-.13,0,20.86,20.86,.26,96)
- for(let i=0;i<80;i++){
-   let a=i*tau/80,x=Math.sin(a),z=Math.cos(a)
-   box(pad,i%4?ivory:gold,x*18,.015,z*18,.45,.018,1.6,0,a)
-   if(i%4===0){
-     cyl(pad,ink,x*20,.56,z*20,.11,.18,1.17,12);cyl(pad,ice,x*20,1.21,z*20,.102,.102,.28,12)
-   }
-   if(i%5===0)box(pad,rim,x*9.9,.006,z*9.9,.046,.01,19.75,0,a)
- }
- for(let i of [4,11,16,19])ring(pad,i===16?gold:ink,0,.014,0,i,.057,PI/2,tau,126)
- for(let j=0;j<14;j++){
-   let x=50+seed()*16,z=4+seed()*24,h=5+seed()*23
-   cyl(pad,highRise,x,h/2-11,z,1.35,1.91,h+16,24)
-   cyl(pad,rim,x,-7.55,z,2.35,3.5,14.5,12)
-   ring(pad,gold,x,-.28,z,2.33,.12)
-   cyl(pad,silver,x,h-2,z,.13,.24,2.05,10)
-   cyl(pad,white,x,h-.98,z,.15,.15,.12,10)
-   for(let k=0;k<4;k++)ring(pad,ink,x,h-4-k,z,1.37,.248)
-   cyl(pad,white,x,h-3,z,1.52,1.51,.12)
- }
- bake(pad)
+ port(pad);bake(pad)
 
  // The valley is faded in behind the limb while the ship is still above the cloud.
- const ground=group(land),fixed=new Set([sky,moon,ground,fx.drops,fx.snow])
+ const ground=group(land),fixed=new Set([sky,moon,ground,near,forest.mesh])
  for(const child of [...land.children])if(!fixed.has(child))ground.add(child)
  const copies=new Map()
  ground.traverse(o=>{
    if(!o.material||o===water)return
-   if(!copies.has(o.material)){const c=o.material.clone();c.onBeforeCompile=o.material.onBeforeCompile;copies.set(o.material,c)}
+   if(!copies.has(o.material)){const c=o.material.clone();Object.assign(c,{onBeforeCompile:o.material.onBeforeCompile,customProgramCacheKey:o.material.customProgramCacheKey});copies.set(o.material,c.isShaderMaterial?c:bend(c))}
    o.material=copies.get(o.material)
    if(!o.material.transparent){o.material.transparent=true;o.renderOrder=-2}
  })
- return {land,sky,under,moon,elevation,spray:fx,fade(value,time,fog){
+ return {land,near,forest,sky,
+ // What the thrusters do to whatever is under the ship.
+ blow(x,z,power,tall){
+   const h=Math.hypot(x,z)<21?0:elevation(x,z),wet=h<sea,dry=h>.5||!wet,{wash,v}=fx,on=power>.015
+   shared.wash.value.set(x,z,wet?power:0);wash.visible=on;if(!on)return
+   v.at.value.set(x,Math.max(h,sea),z);v.power.value=power*(h===0?.42:1);v.time.value=shared.time.value;v.tall.value=tall
+   v.hue.value.set(!dry||h===0?0xe8f2f8:shared.molten.value?0x6f625a:shared.cold.value?0xf2f8ff:0xc9b492)
+ },under,moon,elevation,spray:fx,fade(value,time,fog,turn=0){
    for(const [base,m] of copies)m.opacity=value*base.opacity
    ground.visible=value>.002
-   shared.time.value=time;shared.fade.value=value
+   shared.time.value=time;shared.fade.value=value;shared.turn.value=turn
    // These shaders mix in display space, so hand them the haze as it looks on screen.
    if(fog){shared.haze.value.copy(fog.color).convertLinearToSRGB();shared.hazeDensity.value=fog.density}
- },setBiome({cold,zenith,soil,rock,frost,sea,moon:[x,y,size,tint],glow=0}){
-   shared.cold.value=cold;shared.frost.value=frost;shared.high.value.set(...zenith);shared.molten.value=glow
+ },setBiome({cold,zenith,soil,rock,frost,sea,moon:[x,y,size,tint],glow=0,woods=[0,0,0]}){
+   ;[wild.thick.value,wild.pine.value,wild.autumn.value]=woods
+   shared.cold.value=cold;shared.frost.value=frost;heavens.zenith.value.set(...zenith);shared.molten.value=glow
    shared.soilA.value.set(...soil[0]);shared.soilB.value.set(...soil[1]);shared.rockA.value.set(...rock[0]);shared.rockB.value.set(...rock[1]);shared.shoal.value.set(...sea[0]);shared.abyss.value.set(...sea[1])
    moon.position.x=x;moon.position.y=y;moon.scale.setScalar(size);moon.material.color.set(tint)
  }}

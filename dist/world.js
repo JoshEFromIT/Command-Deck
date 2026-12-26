@@ -3,6 +3,7 @@
 import {sea} from './aero.js'
 export const reach=1900                 // half the width of the modelled surface
 export const cells=300                  // grid cells across; they are finest around the pad
+export const horizon=8200               // half the width of the coarse land and sea beyond it
 const smooth=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)}
 const mix=(a,b,t)=>a+(b-a)*t
 
@@ -16,29 +17,45 @@ export const sites={
 }
 const levelled=[sites.ridge,sites.basin,sites.thetis]
 
+// Gradient noise: scattered slopes, joined smoothly. With each value (0 to 1) comes its slope,
+// which the erosion needs.
 function lattice(seed){
- const values=new Float32Array(65536);let s=seed>>>0
- for(let i=0;i<values.length;i++){s=Math.imul(s^s>>>15,1|s);s^=s+Math.imul(s^s>>>7,61|s);values[i]=((s^s>>>14)>>>0)/4294967296;s=s+0x6D2B79F5>>>0}
+ const gx=new Float32Array(65536),gz=new Float32Array(65536);let s=seed>>>0
+ for(let i=0;i<gx.length;i++){s=Math.imul(s^s>>>15,1|s);s^=s+Math.imul(s^s>>>7,61|s);const a=((s^s>>>14)>>>0)/4294967296*Math.PI*2;gx[i]=Math.cos(a)*.75;gz[i]=Math.sin(a)*.75;s=s+0x6D2B79F5>>>0}
+ const out=[0,0,0]
  return (x,y)=>{
-   const i=Math.floor(x),j=Math.floor(y);let u=x-i,v=y-j;u=u*u*u*(10+u*(-15+6*u));v=v*v*v*(10+v*(-15+6*v))
-   const at=(a,b)=>values[(b&255)*256+(a&255)]
-   return mix(mix(at(i,j),at(i+1,j),u),mix(at(i,j+1),at(i+1,j+1),u),v)
+   const i=Math.floor(x),j=Math.floor(y),f=x-i,g=y-j,u=f*f*f*(10+f*(-15+6*f)),v=g*g*g*(10+g*(-15+6*g)),du=30*f*f*(f*(f-2)+1),dv=30*g*g*(g*(g-2)+1)
+   const n=(j&255)*256,m=(j+1&255)*256,l=i&255,r=i+1&255,A=n+l,B=n+r,C=m+l,D=m+r
+   const a=gx[A]*f+gz[A]*g,b=gx[B]*(f-1)+gz[B]*g-a,c=gx[C]*f+gz[C]*(g-1)-a,d=-a-b-c+gx[D]*(f-1)+gz[D]*(g-1)
+   out[0]=.5+a+b*u+c*v+d*u*v
+   out[1]=gx[A]+u*(gx[B]-gx[A])+v*(gx[C]-gx[A])+u*v*(gx[A]-gx[B]-gx[C]+gx[D])+du*(b+d*v)
+   out[2]=gz[A]+u*(gz[B]-gz[A])+v*(gz[C]-gz[A])+u*v*(gz[A]-gz[B]-gz[C]+gz[D])+dv*(c+d*u)
+   return out
  }
 }
 const noise=lattice(4703)
-function rolling(x,z,scale,octaves){let h=0,a=.5,f=1/scale;for(let i=0;i<octaves;i++){h+=a*noise(x*f+i*17.3,z*f-i*9.1);a*=.5;f*=2.03}return h}
-// Ridged noise weighted by the octave above it: sharp crests, smooth valley floors.
-function ridged(x,z,scale,octaves){let h=0,a=.5,f=1/scale,w=1;for(let i=0;i<octaves;i++){let n=1-Math.abs(noise(x*f+i*31.7,z*f+i*11.9)*2-1);n*=n*w;w=Math.min(1,n*1.9);h+=a*n;a*=.5;f*=2.11}return h}
-
+// Every octave is turned against the one before, so nothing lines up with the grid.
+function rolling(x,z,scale,octaves){let h=0,a=.5,p=x/scale,q=z/scale;for(let i=0;i<octaves;i++){h+=a*noise(p,q)[0];a*=.5;[p,q]=[1.62*p-1.22*q+17.3,1.22*p+1.62*q-9.1]}return h}
+// Mountains as water leaves them: fine detail is held back wherever the ground is already steep,
+// which gives sharp crests, smooth flanks and valleys filled with what came off them.
+function eroded(x,z,scale,octaves){
+ let h=0,a=1,p=x/scale,q=z/scale,u=0,v=0
+ for(let i=0;i<octaves;i++){const n=noise(p,q);u+=n[1];v+=n[2];h+=a*n[0]/(1+u*u+v*v);a*=.5;[p,q]=[1.6*p-1.2*q,1.2*p+1.6*q]}
+ return h
+}
 export function relief(x,z){
  const r=Math.hypot(x,z)
- // The coast runs roughly north to south, west of the pad.
- const coast=x+265+260*(rolling(x+900,z-300,520,4)-.47)
+ // The coast runs roughly north to south, west of the pad. Far out it wanders into gulfs and
+ // capes, which only show from high up.
+ const coast=x+265+330*(rolling(x+900,z-300,610,5)-.47)*smooth(120,420,r)+smooth(1500,3400,r)*9800*(rolling(x-5200,z+2600,3700,4)-.44)
  const inland=smooth(-40,330,coast),shelf=smooth(20,-560,coast)
- const hills=ridged(x,z,560,7)*250*inland*smooth(60,520,r)+(rolling(x,z,130,4)-.45)*26*inland*smooth(40,200,r)
- let h=mix(-11-118*shelf+ridged(x-400,z+90,240,5)*46*shelf-6*rolling(x,z,60,3),5+hills,smooth(-26,46,coast))
- // The pad stands in a shallow lagoon.
- h=mix(-8,h,smooth(46,150,r))
+ const range=smooth(.34,.56,rolling(x+3100,z+700,1500,3)),bend=90*(rolling(x-40,z+610,420,2)-.4)
+ const peaks=Math.max(0,eroded(x+bend+610,z-bend-240,430,9)-.3)
+ const hills=peaks*(78+192*range)*inland*smooth(70,560,r)+(rolling(x,z,150,4)-.42)*30*inland*smooth(50,220,r)
+ let h=mix(-11-118*shelf+(eroded(x-400,z+90,210,6)-.4)*60*shelf-6*rolling(x,z,60,3),5+hills,smooth(-26,46,coast))
+ // The pad stands in a shallow lagoon with coves and spits round it.
+ const shore=r+(rolling(x+77,z-31,92,4)-.47)*190*smooth(34,95,r)
+ h=mix(-8,h,smooth(50,150,shore))
  for(const s of levelled){const d=Math.hypot(x-s.x,z-s.z);if(d<s.r*3.4)h=mix(s.h,h,smooth(s.r,s.r*3.4,d))}
  return h
 }

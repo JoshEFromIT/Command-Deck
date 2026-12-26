@@ -12,9 +12,11 @@ const vec4s=()=>Array.from({length:capacity},()=>new T.Vector4())
 const shared={spot:{value:vec4s()},face:{value:vec4s()},state:{value:vec4s()},wounds:{value:0},clock:{value:0},
 // gone: how freshly each ring quarter broke away, 0 while it is whole. only: the piece to keep.
  gone:{value:[0,0,0]},only:{value:0}}
+// The way the ship is moving through air, and how hot her plating has become.
+export const wind={into:{value:new T.Vector3(0,0,-1)},seared:{value:0}}
 const quarters=['bow','port','starboard']
 const pars=`
-uniform vec4 spot[${capacity}],face[${capacity}],state[${capacity}];uniform int wounds,only;uniform float clock,gone[3];
+uniform vec4 spot[${capacity}],face[${capacity}],state[${capacity}];uniform int wounds,only;uniform float clock,gone[3],seared;uniform vec3 into;
 float grit3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float shred(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(mix(grit3(i),grit3(i+vec3(1,0,0)),f.x),mix(grit3(i+vec3(0,1,0)),grit3(i+vec3(1,1,0)),f.x),f.y),
@@ -37,7 +39,7 @@ export function woundable(material){
  material.customProgramCacheKey=()=>'wound'+(key?.()??'')
  material.onBeforeCompile=(shader,renderer)=>{
    before?.(shader,renderer)
-   Object.assign(shader.uniforms,shared)
+   Object.assign(shader.uniforms,shared,wind)
    shader.vertexShader='varying vec3 vWound;\n'+shader.vertexShader.replace(/void main\(\)\s*\{/,m=>m+'vWound=position;\n#ifdef USE_INSTANCING\nvWound=(instanceMatrix*vec4(position,1.)).xyz;\n#endif\n')
    shader.fragmentShader='varying vec3 vWound;\n'+pars+shader.fragmentShader.replace(/void main\(\)\s*\{/,m=>m+`
     float charred=0.,ember=0.;
@@ -63,7 +65,7 @@ export function woundable(material){
     .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=mix(1.,.09,charred);')
     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.95,charred);')
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(normal+(vec3(shred(vWound*3.1),shred(vWound*3.1+9.),shred(vWound*3.1+5.))-.5)*1.1*charred);')
-    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(3.4,.75,.12)*ember;')
+    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(3.4,.75,.12)*ember;\nif(seared>.01){vec3 out0=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz);float t=seared*(pow(max(dot(out0,into),0.),1.6)+.12*max(0.,1.+dot(out0,into)))*(.55+.8*shred(vWound*.9)*shred(vWound*3.7)*2.);totalEmissiveRadiance+=mix(vec3(.5,.02,.0),mix(vec3(2.1,.36,.03),vec3(3.4,1.9,.7),smoothstep(.7,1.4,t)),smoothstep(.12,.75,t))*smoothstep(.03,.5,t);}')
  }
  return material
 }
