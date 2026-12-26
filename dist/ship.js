@@ -24,6 +24,7 @@ export const sites={
   guns:[16,6.4,12.35,6.4,14.45,0,5]
 }
 export const limit={air:91,drive:86,guns:88,field:90,hull:84}
+export const weldTime=6
 export const stores={parts:8,reserve:2,cells:120,missiles:24,tubes:4,berth:2,pod:1}
 const cycle=['field','drive','air','guns','hull']
 export class Ship {
@@ -40,7 +41,7 @@ export class Ship {
     this.hp={air:100,drive:100,field:100,guns:100,hull:100}
     this.o2=100;this.shield=100;this.repair=null;this.reserve=1;this.failed=''
     this.hit=0;this.beam=0;this.cool=0;this.warning=0;this.explosion=0;this.flash=0;this.lastHit=''
-    this.job=null;this.shotMissile=false;this.salvo=0
+    this.job=null;this.weld=null;this.shotMissile=false;this.salvo=0
     Object.assign(this,stores)
     this.isolated={};this.scars={};this.patch='';this.thermal=0;this.pressure=100;this.lastImpact=-20;this.energy=0;this.flare=0
     this.stop(false)
@@ -220,6 +221,15 @@ export class Ship {
       this.say(id==='hull'?'Hull sealed · Fit a patch':id==='air'?'Air bypass active · Replace filters':'Power isolated · Fit spare module',3)
     }else this.assign(id,true)
   }
+  // Work done at the hole itself: drop the shutter in the wall, then weld plate across it.
+  mend(w){
+    if(this.weld){this.say(this.weld.w===w?'Welding in progress':'Welder in use elsewhere');return false}
+    if(w.sealed==='gone'){this.say('Section lost · Nothing left to mend');return false}
+    if(w.deep&&w.sealed!=='bulkhead'){w.sealed='bulkhead';this.frame.emit('sealed',w);this.sound('couple');this.say('Shutter down · Weld a plate over it',3);return true}
+    if(!w.deep)return false
+    if(this.parts<1){this.say('No spares');return false}
+    this.parts--;this.weld={w,left:weldTime};this.sound('welder');this.say('Welding plate · 1 spare used');return true
+  }
   supply(){
     if(!this.reserve){this.say(this.berth?'Air cylinders empty · Resupply at Haven':'All oxygen reserves spent');return false}
     const amount=Math.min(28,this.pressure-this.o2)
@@ -352,6 +362,10 @@ export class Ship {
     if(this.assist&&!this.job&&this.parts>0){
       const key=['air','hull','drive','guns','field'].find(k=>this.hp[k]<55)
       if(key)this.assign(key)
+    }
+    if(this.weld&&(this.weld.left-=dt)<=0){
+      const {w}=this.weld;this.weld=null;this.frame.plate(w)
+      this.sound('ok');this.say('Hull plate holding · '+this.parts+' spares left',3)
     }
     if(this.job){
       const job=this.job,k=job.id,gain=Math.min(job.left,dt*job.rate)

@@ -264,7 +264,7 @@ export function shipAudio(p){
      slide(o.g.gain,p.ambience?[.048,.029,.014,.005][i]*(.7+rate*1.4+(p.deck===2&&!p.out?.74:0))*(p.landed?.47:1):0,.24)
    }
    slide(windowAir.lowpass.frequency,380+(p.airborne?900:0)+rate*1200+(emergency?1750:0),.3)
-   slide(windowAir.ga.gain,p.ambience?.033+(p.airborne?.12:0)+rate*.036+(p.ground?.123:0)+(p.deck===4&&p.openBay&&inside?.07:0)+severity*.113:0,.3)
+   slide(windowAir.ga.gain,p.ambience?.033+(p.airborne?.12:0)+rate*.036+(p.ground?.123:0)+(p.deck===4&&p.openBay&&inside?.07:0)+severity*.113+(p.gale||0)*.3:0,.3)
  }
  return {sound,create,unlock,update,volume,pause(on){muted=on;volume()}}
 }

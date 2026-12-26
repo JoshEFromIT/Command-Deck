@@ -120,7 +120,23 @@ class Actor{
    b.L_Thigh.rotateZ(k*(.5+.45*Math.sin(w*.8)));b.R_Thigh.rotateZ(k*(.2-.5*Math.sin(w*.9)))
    b.L_Calf.rotateZ(-k*(.6+.3*Math.cos(w)));b.R_Calf.rotateZ(-k*(.7+.3*Math.sin(w)))
  }
+ // Taken by the air: across the room, through the hole and away from the ship.
+ swept(dt){
+   const h=this.hole,at=this.g.position,dx=h.x-at.x,dy=h.y-.9-at.y,dz=h.z-at.z,out=[-Math.sin(h.yaw),-Math.cos(h.yaw)],v=this.v,gone=this.through
+   this.adrift+=dt
+   if(!gone){
+     // Heels drag at first; then the feet leave the deck.
+     const far=Math.hypot(dx,dy,dz)||1,pull=Math.min(26,4+30/far)*Math.min(1,this.adrift*1.4)
+     v.x+=dx/far*pull*dt;v.y+=(this.adrift>.35?dy/far*pull*1.3:0)*dt;v.z+=dz/far*pull*dt
+     if(far<.75)this.through=true
+   }else{v.x+=out[0]*dt*5;v.z+=out[1]*dt*5}
+   at.addScaledVector(v,dt);if(at.y<0)at.y=0
+   this.spin+=dt*(gone?1.2:Math.min(1,this.adrift)*2.4)
+   this.g.rotation.set(this.spin*.8,this.yaw0+this.spin*.35,this.spin*.5)
+   if(this.adrift>9)this.lost=true
+ }
  update(dt,s,p,deck){
+   if(this.adrift&&!this.lost)this.swept(dt)
    const at=this.g.position,dx=p.x-at.x,dz=p.z-at.z,prox=Math.hypot(dx,dz)
    if(this.lost){this.g.visible=false;return}
    this.g.visible=prox>.42||this.adrift>0
@@ -146,7 +162,29 @@ class Actor{
 export function populate(levels){
  const random=rng(135),all=posts.map(post=>new Actor(levels[post[0]],post,random))
  const walkers=all.filter(a=>a.path)
- return {all,walkers,figures:all.map(a=>a.g),closest(p,camera){
+ const figures=all.map(a=>a.g)
+ return {all,walkers,figures,
+ // `n` people go out through a hole. Those in the compartment are taken first; if the captain
+ // is there to see it and the room was empty, someone who was working by the wall is.
+ sweep(hole,n,seen){
+   const near=all.filter(a=>a.d===hole.deck&&!a.lost&&!a.adrift&&room(a.g.position.x,a.g.position.z,a.d)===hole.room).sort((a,b)=>a.g.position.distanceTo(hole)-b.g.position.distanceTo(hole))
+   for(let i=0;i<n;i++){
+     let a=near[i]
+     if(!seen){if(a)a.lost=true;continue}
+     if(!a||a.g.position.distanceTo(V(hole.x,0,hole.z))>7.5){
+       const side=random()<.5?-1:1,far=2.2+random()*1.5,along=side*(1.2+random()*1.3)
+       a=new Actor(levels[hole.deck],[hole.deck,hole.x+Math.sin(hole.yaw)*far+Math.cos(hole.yaw)*along,hole.z+Math.cos(hole.yaw)*far-Math.sin(hole.yaw)*along,Math.floor(random()*8),{yaw:hole.yaw+PI}],random);a.extra=true;all.push(a);figures.push(a.g)
+     }
+     Object.assign(a,{hole,adrift:.001+i*.001,through:false,spin:0,yaw0:a.g.rotation.y,v:V()})
+   }
+ },
+ // Back to a full crew, once the ship has been to port.
+ muster(){
+   for(let i=all.length-1;i>=0;i--){const a=all[i];if(!a.lost&&!a.adrift)continue
+     if(a.extra){a.g.removeFromParent();all.splice(i,1);figures.splice(i,1)}
+     else{a.lost=false;a.adrift=0;a.i=0;a.g.position.set(a.home[0],0,a.home[1]);a.g.rotation.set(0,a.home[2],0)}}
+ },
+ closest(p,camera){
    if(!p.walk||p.ground||p.out||p.route||p.seat||p.lift)return null
    let best=null,score=99
    for(const a of all){

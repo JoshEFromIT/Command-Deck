@@ -1,3 +1,4 @@
+import {openings,torn} from './rooms.js'
 import {T,V,group,box,oval,cyl,ring,pipe,halo,sign,mesh,panel,lit,finish,paint,rim,ink,white,ice,gold,trim,silver,ivory,PI,bake,screenColor} from './art.js'
 import {clamp,room,sites,systems} from './ship.js'
 const local=[
@@ -46,11 +47,12 @@ const local=[
  [16,0,1.6,21.41,'tactical','Tactical console',5.1],
  [16,-5.32,1.75,23.93,'boost','Shield power',3.42],
  [16,5.32,1.75,23.93,'arm','Auto fire',3.42],
- ...Object.entries(sites).map(([k,[id,x,z]])=>[id,x,1.5,z,'fault-'+k,systems[k],3.83])
+ ...Object.entries(sites).map(([k,[id,x,z]])=>[id,x,1.5,z,'fault-'+k,systems[k],3.83]),
+ ...Object.values(openings).flat().map(at=>[at.room,at.x,at.y,at.z,'hull','Hull breach',5.4,at])
 ]
 export function amenities(inside,station){
  const l=inside.levels
- const markers=local.map(([id,x,y,z,action,name,radius])=>({id,x,y,z,action,name,radius}))
+ const markers=local.map(([id,x,y,z,action,name,radius,at])=>({id,x,y,z,action,name,radius,at}))
  const spa=group(l[1])
  const counter=group(l[1],6,1.25,10)
  box(counter,rim,0,.59,-.25,1.14,1.05,.5)
@@ -105,17 +107,18 @@ export function amenities(inside,station){
    let best=null,bestScore=1e4
    for(let o of markers){
      o.active=false
-     if(o.id!==a)continue
+     if(o.id!==a||o.at&&!(o.wound?.deep&&o.wound.sealed!=='gone'))continue
      const d=Math.hypot(p.x-o.x,p.z-o.z)
      if(d>o.radius)continue
      const v=V(o.x,o.y+p.levelY,o.z).project(cam)
      o.u=(v.x+1)/2;o.v=(1-v.y)/2;o.active=v.z>0&&v.z<1&&Math.abs(v.x)<1&&Math.abs(v.y)<1
-     let score=d+(o.action.startsWith('fault-')?-2:0)+(o.active?Math.hypot(v.x*aspect,v.y)*1.54:5)
+     let score=d+(o.at?-3:o.action.startsWith('fault-')?-2:0)+(o.active?Math.hypot(v.x*aspect,v.y)*1.54:5)
      if(score<bestScore){best=o;bestScore=score}
    }
    return best
  }
  return {markers,select,update(s,p){
+   const worst=torn(s.frame);for(const o of markers)if(o.at)o.wound=worst.get(o.at)
    const scan=s.t-p.scan
    for(let o of bars){o.visible=scan>=0&&scan<4;o.userData.z??=o.position.z;o.position.z=o.userData.z;if(o.visible)o.position.z=o.userData.z+Math.sin(scan*PI*.79)*1.64}
    let fill=clamp((s.t-p.coffee)/2.4,0,1)

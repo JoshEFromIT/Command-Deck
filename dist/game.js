@@ -7,7 +7,7 @@ import {lens} from './lens.js'
 import {reflections} from './rigs.js'
 import {probes} from './probe.js'
 import {fixtures} from './fixtures.js'
-import {volume} from './rooms.js'
+import {volume,opening,facing} from './rooms.js'
 import {damageArt} from './faults.js'
 import {trouble,following,reachable,vantage,alarm} from './trouble.js'
 import {plan,endpoint,route,approachAngle,floorMap} from './passage.js'
@@ -62,7 +62,7 @@ const space=universe(scene),planetDirection=space.world.position.clone().normali
 installGlass(station)
 const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),map=floorMap($('map'))
 const rescue=rescuePod(scene,inside)
-const scars=damageArt(inside,ship.hull),cinema=filmicFX(scene,ship,space)
+const scars=damageArt(inside),cinema=filmicFX(scene,ship,space)
 let vapor
 const fog=new T.FogExp2(0xf5d6c1,.0055)
 let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0
@@ -428,8 +428,9 @@ function toDamage(list=trouble(s),stay=9){
  list=reachable(list,p)
  const o=following(list,lastWatched);if(!o){s.say('No damage to visit');return}
  if(p.walk&&!p.out){
+   // To the hole itself when the hull is open, otherwise to the panel of the system.
    const [,,,ax,az,angle,deck]=sites[o.zone]
-   lastWatched=o.key;beginWalk({point:[ax,az,angle,deck],name:systems[o.zone]});if(p.route)s.say('Walking to '+o.name+' · '+o.label,2);return
+   lastWatched=o.key;beginWalk({point:o.p?facing(opening(o)):[ax,az,angle,deck],name:o.p?o.name:systems[o.zone]});if(p.route)s.say('Walking to '+o.name+' · '+o.label,2);return
  }
  if(!o.p){lastWatched=o.key;menu('systems');p.channel=o.zone;drawConsole(s,p);return}
  if(p.landed||p.docked||p.airborne){lastWatched=o.key;menu('structure');return}
@@ -504,6 +505,7 @@ function use(o=p.near){
  let {action,x,z}=o
  if(action.startsWith('fault-')){s.localService(action.slice(6));return}
  switch(action){
+   case 'hull':s.mend(o.wound);break
    case 'officer':p.officer=o.officer;menu('officer');break
    case 'survey':p.survey=s.t;p.report=p.planet;sound('scan');s.say('Scanning '+p.planet+' · Surface and atmosphere',5);break
    case 'bay':
@@ -598,6 +600,9 @@ function walk(dt,x,y){
  let step=ticks?dt/ticks:0
  for(let i=0;i<ticks;i++){
    let dx=0,dz=0
+   // Escaping air pulls the captain across the deck. Leaning away from it holds it off.
+   const wind=p.ground?null:scars.pull
+   if(wind?.force>.05){if(can(p.x+wind.x*step,p.z))p.x+=wind.x*step;if(can(p.x,p.z+wind.z*step))p.z+=wind.z*step}
    if(p.route){
      const [tx,tz]=p.route.pts[0]
      let a=tx-p.x,b=tz-p.z,len=Math.hypot(a,b)
@@ -714,7 +719,7 @@ function draw(dt){
  const recoil=s.hit*s.energy
  // Thickness of the cloud the ship is passing through.
  const cloud=p.airborne?Math.exp(-(((p.air.h-215)/24)**2))+.6*Math.exp(-(((p.air.h-325)/24)**2)):0
- const rumble=(p.airborne?(cloud*.8+Math.min(1.4,p.air.heat)*1.4+p.air.stall*1.3+Math.min(3,p.air.g)*.22)*.0025:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)
+ const rumble=(p.airborne?(cloud*.8+Math.min(1.4,p.air.heat)*1.4+p.air.stall*1.3+Math.min(3,p.air.g)*.22)*.0025:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)+(outside?0:Math.min(1,scars.pull.force*.5)*.0035)
  const jitter=recoil*.043*Math.sin(s.t*50)+rumble*Math.sin(s.t*32)
  const lurch=recoil*Math.sin(s.t*36)
  const air=p.air,planet=p.airborne||p.landed
@@ -806,21 +811,22 @@ function draw(dt){
  cam.updateProjectionMatrix();cam.updateMatrixWorld()
  p.near=facilities.select(p,cam,cam.aspect)
  p.person=inside.people.closest(p,cam)
- if(p.person&&p.near?.action!=='helm'&&(!p.near||!p.near.active||Math.abs(p.person.u-.5)<.082)&&!p.near?.action?.startsWith('fault-'))p.near=p.person
+ if(p.person&&p.near?.action!=='helm'&&(!p.near||!p.near.active||Math.abs(p.person.u-.5)<.082)&&!/^(fault-|hull)/.test(p.near?.action||''))p.near=p.person
  map(s,p,inside)
  lighting(outside)
  if(!outside){
    const flicker=1-Math.min(.67,recoil*(.53+.47*Math.sin(s.t*31)))
    ambient.intensity*=flicker;sun.intensity*=flicker
-   if(p.faultSound.level>.03){
-     const source=sites[p.faultSound.key]
-     shine.position.set(source[1],p.levelY+1.89,source[2]+Math.cos(source[5])*.91)
-     shine.intensity+=p.faultSound.level*(38+28*Math.cos(s.t*18))
+   // Fire, arcs and the containment field light the room they are in.
+   shine.color.set(0xff4830)
+   if(p.faultSound.level>.03&&p.faultSound.at){
+     shine.position.set(...p.faultSound.at);shine.color.set(p.faultSound.hue)
+     shine.intensity+=p.faultSound.level*(p.faultSound.hue===0xff8a3a?34+14*Math.sin(s.t*18)+8*Math.sin(s.t*41):20)
    }
  }
  const id=outside?null:p.lift?9:room(p.x,p.z,p.deck),dim=id===2&&p.dim
  if(dim)sun.intensity*=.25
- ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(dim?.2:s.alert?.62:1),tint:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
+ ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(1-p.strain*(.45+.35*(Math.sin(s.t*13)*Math.sin(s.t*2.9)>.35)))*(dim?.2:s.alert?.62:1),tint:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
  if(outside&&planet){
    ambient.intensity=.7+density*.45;sun.intensity=2.5;sun.color.set(0xfff1df)
    ambient.color.set(0xcfe2f5);ambient.groundColor.set(0x77715f)

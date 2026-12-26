@@ -25,3 +25,30 @@ export function lamps(id){
  for(let i=0;i<n;i++)for(const side of narrow?[0]:[-1,1])out.push([mid+side*reach,3.5,c+(d-c)*(i+.5)/n])
  return out
 }
+
+// Where each section of the hull can be seen from inside: a spot on an outer wall, the way it
+// faces into the room, and the width of glazing to shutter there. Fore of the saucer's middle comes first.
+const q=Math.PI/2
+export const openings={
+ bow:[{deck:3,room:14,x:-6,y:2.15,z:12,yaw:0,glazed:8},{deck:3,room:14,x:6,y:2.15,z:12,yaw:0,glazed:8}],
+ port:[{deck:1,room:2,x:-15,y:2.1,z:17,yaw:q,glazed:12},{deck:1,room:4,x:-15,y:2.1,z:31,yaw:q,glazed:8}],
+ starboard:[{deck:1,room:3,x:15,y:2.1,z:15,yaw:-q,glazed:8},{deck:1,room:5,x:15,y:2.1,z:31,yaw:-q,glazed:8}],
+ bridge:[{deck:0,room:0,x:-9,y:2.35,z:28.38,yaw:q},{deck:0,room:0,x:9,y:2.35,z:28.38,yaw:-q}],
+ engineering:[{deck:4,room:15,x:-10,y:2.2,z:25.9,yaw:q},{deck:4,room:15,x:10,y:2.2,z:25.9,yaw:-q}]
+}
+// The opening a wound shows up at. Struts and engines have nobody inside.
+export function opening(w){
+ const list=openings[w.section];if(!list)return null
+ const [x,,z]=w.p;return list[+(w.section==='port'||w.section==='starboard'?z>-6:x>0)]
+}
+// The worst wound at each opening decides what is seen, heard and mended there.
+export function torn(frame){
+ const worst=new Map(),open=w=>w.deep&&!w.sealed
+ for(const w of frame.wounds){
+   const at=opening(w);if(!at||!w.deep&&w.sealed!=='plate'&&w.sealed!=='gone')continue
+   const old=worst.get(at);if(!old||open(w)&&!open(old)||w.r>old.r&&open(w)===open(old))worst.set(at,w)
+ }
+ return worst
+}
+// Somewhere to stand and look at it.
+export const facing=({x,z,yaw,deck},far=3.3)=>[x+Math.sin(yaw)*far,z+Math.cos(yaw)*far,yaw,deck]

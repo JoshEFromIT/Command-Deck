@@ -35,7 +35,7 @@ const {harbor}=await import('./dist/harbor.js')
 const {rescuePod}=await import('./dist/rescue.js')
 const scene=new T.Scene(),s=new Ship(),panels=displays(),inside=interior(scene,panels.screens)
 const hull=cruiser(scene),fx=weaponry(scene,hull.hull),sky=universe(scene),cinema=filmicFX(scene,hull,sky),warp=warpEffect(scene)
-const station=harbor(scene,hull.hull),faults=damageArt(inside,hull.hull),facilities=amenities(inside,panels),rescue=rescuePod(scene,inside)
+const station=harbor(scene,hull.hull),faults=damageArt(inside),facilities=amenities(inside,panels),rescue=rescuePod(scene,inside)
 await Promise.all(loads)
 assert.equal(loads.length,30)
 let p={deck:0,x:0,z:41.5,look:0,levelY:0,docked:false,air:skyState(),nav:navState(),sector:'Vesper',planet:'Caldera',missions:new Missions(),walk:true,scan:-99,filter:-99,coffee:-99,bay:-99,survey:-99}
@@ -49,6 +49,27 @@ for(let d=0;d<decks.length;d++){
  for(let z=41;z>=27.6;z-=.17){p.z=z;inside.update(s,p,.05);assert(inside.canMove(0,z,d,false,true),'passage on deck '+d+' at '+z)}
  panels.update(s,p);facilities.update(s,p);faults.update(s,p)
  assert(inside.levels[d].visible)
+}
+// Damage seen from inside: every opening can be reached on foot, cuts the walls it is in,
+// drags people toward it, and gives the walls back when the ship is whole again.
+{
+ const {openings,facing}=await import('./dist/rooms.js'),{room}=await import('./dist/ship.js'),{spotOn}=await import('./dist/structure.js')
+ const v=new Ship(),q={...p,out:false,look:0},walls=()=>{const list=[];inside.root.traverse(o=>{if(o.isMesh)list.push([o,o.material])});return list}
+ const before=walls(),crew=inside.people.all.length
+ for(const [k,list] of Object.entries(openings))for(const at of list){
+   const spot=facing(at);assert(inside.canMove(spot[0],spot[1],at.deck),k+' stand');assert.equal(room(spot[0],spot[1],at.deck),at.room,k+' room')
+   assert(route({x:0,z:41.5,deck:at.deck},inside,{point:spot}),'route to '+k)
+ }
+ const at=openings.starboard[1],[x,z]=facing(at);Object.assign(q,{deck:1,levelY:-6,x,z})
+ v.frame.hit({...spotOn('starboard',.95,.5),force:85})
+ for(let i=0;i<40;i++){v.update(.05);faults.update(v,q);facilities.update(v,q);inside.people.update(1,v,.05,q)}
+ assert(before.some(([o,m])=>o.material!==m),'walls are cut');assert(faults.pull.force>.3);assert(faults.pull.x*(at.x-x)+faults.pull.z*(at.z-z)>0,'pulled toward the hole')
+ assert(v.frame.missing>0&&inside.people.all.some(a=>a.adrift>0||a.lost),'someone went with the air')
+ const mark=facilities.markers.find(o=>o.at===at);assert(mark.wound?.deep)
+ v.mend(mark.wound);faults.update(v,q);assert.equal(faults.pull.force,0)
+ v.restored();for(let i=0;i<3;i++){v.update(.05);faults.update(v,q)}
+ for(const [o,m] of before)assert.equal(o.material,m,'walls restored')
+ assert.equal(inside.people.all.length,crew);assert(!inside.people.all.some(a=>a.lost||a.adrift))
 }
 for(const [k,[room,x,z,ax,az,look,d]] of Object.entries(sites)){
  const path=route({x:0,z:41.5,deck:d},inside,{point:[ax,az,look,d]})

@@ -289,3 +289,18 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  const e=alarm(s.frame,0);assert.equal(e.section,'port');assert.equal(alarm(s.frame,e.id),null)
  console.log('Closed saucer, damage tour and camera positions passed')
 }
+
+{
+ // Where a hole in the hull shows inside, and how it is closed by hand.
+ const {openings,opening,torn}=await import('./dist/rooms.js'),{spotOn,sections}=await import('./dist/structure.js'),{Ship,weldTime}=await import('./dist/ship.js'),{reachable,trouble}=await import('./dist/trouble.js')
+ for(const k in sections){const at=opening({section:k,p:spotOn(k,.5,.5).p});assert.equal(!!at,sections[k].crew>0,k+' is seen from inside only if people are there')}
+ assert.notEqual(opening({section:'port',p:[-7,1,-10]}),opening({section:'port',p:[-7,1,-3]}),'fore and aft of the saucer are different rooms')
+ const s=new Ship(),w=s.frame.hit({...spotOn('port',.5,.5),force:70}),parts=s.parts,run=t=>{for(let i=0;i<t*60;i++)s.update(1/60)}
+ s.frame.hit({...spotOn('portPod',.5,.5),force:70})
+ assert.equal([...torn(s.frame).values()][0],w);assert(s.leak>0)
+ assert(reachable(trouble(s),{walk:true,out:false}).every(o=>o.section!=='portPod'))
+ assert(s.mend(w));assert.equal(w.sealed,'bulkhead');assert.equal(s.leak,0)
+ assert(s.mend(w));assert(!s.mend(w),'one weld at a time');run(weldTime/2);assert(w.deep);run(weldTime/2+.1)
+ assert.equal(w.sealed,'plate');assert(!w.deep);assert.equal(s.parts,parts-1);assert(s.frame.hp.port>=60);assert(!s.mend(w))
+ console.log('Openings, bulkhead shutters and hull welding passed')
+}

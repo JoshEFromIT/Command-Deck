@@ -527,7 +527,8 @@ body:not(.pilot) #harm{top:calc(var(--y) + 208px)}
  #battle{top:calc(var(--y) + 50px);width:196px;padding:7px;font-size:12px}#contacts button{padding:4px 6px;font-size:12px}#contacts small{font-size:11px}
  #orders button{min-height:32px;font-size:12px}#harm{width:158px}body:not(.pilot) #harm{top:calc(var(--y) + 160px)}
 }
-@media(max-width:680px){#battle{width:174px}#harm{width:132px}body:not(.pilot) #harm{top:calc(var(--y) + 142px)}.battle #contact{display:none}}
+@media(max-width:680px){#battle{width:174px}#harm{width:132px}body:not(.pilot) #harm{top:calc(var(--y) + 142px)}.battle #contact{display:none}
+ .aboard:not(.pilot) #harm{top:calc(var(--y) + 176px)}}
 @media(max-height:480px) and (min-width:590px){#battle{width:186px;top:calc(var(--y) + 44px)}#contacts button:not(.on):not(.hot){display:none}#threat{margin:4px 1px}#harm{width:128px}}
 /* While the ship is breaking up there is nothing left to operate: clear the view. */
 .perishing #hud>*{opacity:0!important;pointer-events:none!important;transition:opacity 1s}

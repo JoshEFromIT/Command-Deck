@@ -6,7 +6,7 @@ import {roster} from './crew.js'
 import {advice,top,crushDepth} from './aero.js'
 import {distance} from './passage.js'
 import {flightInfo} from './approach.js'
-import {systems,places,decks,room,entries,sites,limit} from './ship.js'
+import {systems,places,decks,room,entries,sites,limit,weldTime} from './ship.js'
 import {consoleView,drawConsole} from './engineering.js'
 const $=s=>document.querySelector(s)
 const paths={
@@ -113,6 +113,7 @@ export function hud(s,p){
    const local=s.estimate(k,true)
    label=s.repair===k?'Repairing · '+Math.round(s.hp[k])+'%':local.points<.01?'Inspect '+systems[k]:s.isolated[k]?local.blocked||'Fit 1 spare → '+Math.round(local.to)+'%':k==='hull'?(s.leak?'Seal breach':'Isolate panel'):k==='air'?'Bypass air pump':'Isolate '+systems[k]
  }
+ if(act==='hull'){const w=p.near.wound;label=s.weld?.w===w?'Welding · '+Math.round(100-100*s.weld.left/weldTime)+'%':w.sealed==='bulkhead'?(s.parts?'Weld hull plate · 1 spare':'No spares'):'Drop bulkhead shutter'}
  if(p.near?.action==='port')label=p.docked?'Board Haven':p.landed?'Sealed':'Dock at Haven'
  if(act==='reactor'&&s.hp.drive<limit.drive)label='Engine diagnostics'
  if(act==='oxygen')label='Air controls'

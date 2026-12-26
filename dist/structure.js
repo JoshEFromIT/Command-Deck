@@ -162,6 +162,7 @@ export class Structure{
  get thrust(){return 1-.5*(!!this.shed.portPod+!!this.shed.starboardPod)}
  // Pressure doors shut round the damage in the sections that belong to a system.
  close(zone){for(const w of this.wounds)if(w.deep&&!w.sealed&&sections[w.section].zone===zone){w.sealed='bulkhead';this.emit('sealed',w)}}
+ plate(w){w.deep=false;w.sealed='plate';w.r*=.82;w.heat=0;if(!this.shed[w.section]){this.hp[w.section]=Math.max(this.hp[w.section],60);delete this.failing[w.section]}}
  // Plates are welded over the holes in the sections a repair team has worked on.
  patch(zone){
    for(const w of this.wounds)if(sections[w.section].zone===zone){w.deep=false;w.sealed='plate';w.r*=.82;w.heat=0}
