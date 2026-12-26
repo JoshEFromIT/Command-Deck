@@ -1,63 +1,85 @@
-# Command-Deck
+# Command Deck
 
-[Play Command Deck](https://command-deck-orbit-72.joshelkins08.chatgpt.site) · **Meridian V6**
+Captain the heavy cruiser **Meridian**: fly her, fight her, land her and walk every deck. The game runs in any browser with WebGL, with a keyboard, a gamepad or touch. There is no build step and nothing to install.
 
-Pilot the Meridian heavy cruiser, explore six connected decks, deliver supplies and bring stranded crews home. The game runs in a WebGL browser with touch, keyboard or gamepad controls. A landscape screen gives the instruments more room.
+[An earlier version is hosted here](https://command-deck-orbit-72.joshelkins08.chatgpt.site). To put this one online, see [Deploy](#deploy).
 
-## First flight
-
-1. Select **Missions → Accept mission** to start **Cold chain**.
-2. Select **Dock at Haven** on the route display. When the docking sequence ends, select **Load vaccine cases** and let the transfer finish.
-3. Follow **Undock → Land on Caldera → Deliver vaccines**. Open Missions to accept **Silent beacon**.
-4. For a rescue, follow the bearing or select **Guide to beacon**. Slow to 8% thrust or less within 55 m, then begin recovery. Stay in range until the transfer finishes.
-
-The campaign has four contracts, nine transfers, ten supply units and ten survivors. Mission acceptance and completed transfers are saved in local storage when available. A reload restores that progress in the same browser. Ship position, damage and unfinished transfers reset.
-
-## Damage and disasters
-
-Combat → Damage level sets how badly a hit can hurt: Standard, Severe or Catastrophic. Combat → Damage trial strikes your own ship once the interlocks are released, and stages six disasters around you on foot: console overload, overhead collapse, fire front, gravity failure, explosive decompression and reactor surge. Hard hits near you in battle set the same sequences off. Refit restores the ship and crew.
-
-Settings → Motion effects → Gentle reduces camera shake and turns off slow motion. It starts on Gentle when your system asks for reduced motion.
-
-To add a disaster, add a row to `dist/sequences.js`: a list of times, verbs and arguments. `dist/stage.js` holds what each verb looks and sounds like.
-
-## Controls
-
-| Action | Keyboard or touch |
-| --- | --- |
-| View the bridge or exterior | V or the view button |
-| Plot a mission or open navigation | N for missions, H for navigation |
-| Steer or walk | W A S D or the left stick. Drag the scene to look around. |
-| Set thrust | Drag the shifter, tap a notch, or press Q and R |
-| Walk around the ship | B or Walk. Turn toward a station and use E or the prompt. Tap the floor to walk there. |
-| Change decks | Enter the lift and use the wall display or keys 1–6 |
-| Resume piloting | Return to the bridge chair on deck 01 and interact |
-| Dock, jump or land | O, J or G |
-| View systems or open combat | Y or T |
-| Fire beams and missiles | Hold Space or Fire |
-| Launch a torpedo | Z or Torpedo. Wait for reload before firing again. |
-
-For a duel, select **Combat → Engage Kestrel** in open space. Break its shields before launching a torpedo at its engines. Shift thrust when the warning appears to dodge incoming missiles or torpedoes. Dock at Haven for repairs and resupply.
-
-## Run locally
-
-Serve the project from the repository root. All required models, textures, audio, fonts and JavaScript are bundled in the dist directory.
+## Run it
 
 ```sh
 python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 ```
 
-Open [the local game](http://127.0.0.1:8080/) in a browser with WebGL enabled. No build or package installation is needed. For an older open session, reload and look for the V6 badge.
+Then open <http://127.0.0.1:8080/>. A landscape screen gives the instruments more room.
+
+## What is in it
+
+- **The ship.** Fourteen decks from the bridge to the reactor, with crew and residents who live and work there. Every deck can be sealed, darkened, evacuated, vented or jettisoned, and the ship and the people aboard feel it.
+- **Seven star systems**, each with its own sky, planet and hazards. The star chart plans the jumps.
+- **Flight from orbit to the ground.** Entry heat, clouds, stall, a hover field, landing gear, water landings and diving. Autoland, course hold and a climb to orbit fly with the same controls you do.
+- **Concord**, a harbour city inside a sphere, with a piloted approach, a berth and six districts to walk.
+- **Twelve missions**: supply, rescue, medevac, survey and evacuation. Progress is kept in the browser.
+- **Battles** that last: three scenarios, plus duels and drills. Damage shows on the hull and inside it, at three levels up to Catastrophic.
+
+Start with **Missions → Accept mission**, or fly straight at the planet.
+
+## Controls
+
+**Pause → Controls** in the game lists everything, with the gamepad buttons.
+
+| To do this | Press |
+| --- | --- |
+| Steer or walk | W A S D |
+| Thrust down, up | Q, R, or the lever |
+| Burn past full thrust | Hold Shift |
+| Bridge or exterior | V |
+| Leave the chair, use something | B, E |
+| Hover, land, climb to orbit | F, U |
+| Gear, heat shield, course hold | G, K, L |
+| Fire, torpedo, lock | Space, Z, X |
+| Hyperspace, dock | J, O |
+| Go to the damage | 0 |
+
+Push to dive and pull to climb. Pause has a switch for that, along with the alarm sound, damage level, ship finish and home port. Motion effects → Gentle reduces camera shake and starts on when your system asks for reduced motion.
+
+## How the code is organised
+
+Everything is plain ES modules in `dist/`. Four ideas hold it together.
+
+1. **Data in tables, behaviour in one place.** Decks (`floors.js`), city districts (`districts.js`), star systems (`stars.js`), disasters (`sequences.js`), sound effects (`sound.js`) and the help page (`manual.js`) are lists. To add a room, a system or a disaster, add a row.
+2. **The simulation knows nothing about the screen.** `ship.js`, `aero.js`, `battle.js`, `habitat.js`, `docking.js`, `hearing.js` and their neighbours are arithmetic on plain objects, so the tests run them at 20, 60 and 120 frames a second without a browser. The renderer only reads them.
+3. **One flight model, several pilots.** `autopilot.js` holds interchangeable programmes that look at the flight and return the same stick input a person would give. `conn.js` stands between the hands and the model, and decides who is flying.
+4. **Work moves to the GPU or to idle frames.** Trees, buildings, dust, clouds and ground detail are placed in shaders or drawn as instances. Rooms and landscapes you have not reached yet are prepared while nothing else is happening.
+
+`game.js` runs the frame loop and turns actions into calls. `lens.js` is the picture pipeline: ambient shadow, weather, bloom, then film response.
+
+`textures.py`, `surfaces.py` and `sounds.py` made the bundled textures and recordings from their sources. You only need them to change those files.
 
 ## Tests
 
-Run both suites from the repository root with Node.js 24.
-
 ```sh
-node tests.mjs
-node scene-tests.mjs
+node tests.mjs          # systems, flight, combat, sound, and that the help page is complete
+node scene-tests.mjs    # models, every deck and walking route, all twelve missions
 ```
 
-The first suite checks ship systems, inputs, combat and flight physics. The second parses all seven GLB models, checks walking routes and scene transforms, and plays through the campaign with checkpoint reloads. Its graphics and audio checks are limited to CPU-side behavior. Verify rendering, touch controls and sound in a browser.
+The third suite opens the game in a real browser, which catches mistakes in the drawing loop that the other two cannot see:
 
-[Third-party credits](dist/credits.txt) are also available under **Pause → Asset credits**.
+```sh
+npm install --no-save playwright && npx playwright install chromium
+node smoke.mjs
+```
+
+They need Node.js 24. Colours, feel and sound still need a person to look and listen.
+
+## Deploy
+
+`.github/workflows/deploy.yml` runs all three suites on every pull request and every push to `main`. When they pass on `main`, it publishes `dist/` to GitHub Pages. To switch that on, once:
+
+1. Open **Settings → Pages** and set **Source** to **GitHub Actions**.
+2. Open **Actions → Test and deploy → Run workflow**.
+
+The game is then at <https://joshefromit.github.io/Command-Deck/>, and every tested push to `main` updates it. Until Pages is on, the publishing step is skipped. `dist/` is a plain static site, so any web host works as well.
+
+## Credits
+
+Every model, texture, recording and typeface, with its author and licence, is in [dist/credits.txt](dist/credits.txt) and in the game under **Pause → Asset credits**.
