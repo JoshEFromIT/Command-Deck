@@ -256,8 +256,8 @@ function deflector(hull){
         float near=exp(-d*d*3.2);
         float grid=cells(vec2(atan(P.x,-P.z)*13.,P.y*15.));
         vec3 c=mix(vec3(1.,.32,.1),vec3(.2,.82,1.),blocked);
-        float a=near*(.3+1.5*grid)+wave*(.35+.8*grid)+rim*.3;
-        gl_FragColor=vec4(c*1.7,min(1.,a*opacity));
+        float a=near*(.18+1.2*grid)+wave*(.2+.6*grid)+rim*.16;
+        gl_FragColor=vec4(c*1.35,min(1.,a*opacity));
         #include <colorspace_fragment>
       }`
   }),0,.6,0,13.2,6.4,18.6)

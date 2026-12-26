@@ -2,24 +2,29 @@
 // gamepad. The tests compare this with the bindings in controls.js, so a new key that nobody
 // wrote down here fails the build instead of leaving the help out of date.
 export const manual=[
+ {name:'Orders and display',rows:[
+  ['Tab','Orders wheel: everything the ship can do, while time slows','D▶'],
+  ['Q  R','Pages of the wheel','LB  RB'],['1–9','Give an order on the wheel'],
+  ['I','Display: quiet, clear or full'],
+  ['Esc','Pause and settings','Menu']],
+  notes:['Quiet shows an instrument only when it matters. Clear leaves the view alone. Full keeps everything up.']},
  {name:'At the helm',rows:[
   ['W A S D','Steer','Left stick'],
   ['Arrows','Look around, or drag the view','Right stick'],
   ['Q  R','Thrust down and up. Or slide the lever','LB  RB'],
-  ['Shift','Hold to burn past full thrust','LT'],
+  ['Shift','Hold to burn past full thrust','LT'],['⌫','Full stop'],
   ['V','Bridge or exterior','View'],
   ['=  −','Move the camera in and out. Pinch or scroll does the same'],
   ['J','Charge the hyperdrive. Again to stand down','RS'],
   ['H','Flight control: every place you can go','A'],
   ['C','Fly to the planet'],['O','Dock or undock'],['N','Missions'],
-  ['Y','Ship systems','Y'],['0','Go to the damage'],['B','Leave the chair','B'],
-  ['I','Hide or show every panel'],['Esc','Pause and settings','Menu']]},
+  ['Y','Ship systems','Y'],['0','Go to the damage'],['B','Leave the chair','B']]},
  {name:'In the air',rows:[
   ['F','Hover, or fly on. Space does the same','D▼'],
   [',  .','Turn her in the hover. Rudder in flight','LT  RT'],
   ['G','Landing gear','X'],['K','Heat shield','D▲'],
   ['L','Hold this height and course','D◀'],
-  ['U','Autoland. On the ground, climb to orbit','D▶']],
+  ['U','Autoland. On the ground, climb to orbit']],
   notes:['The right trigger is the air brake in flight.']},
  {name:'In a fight',rows:[
   ['Space','Hold to fire','RT'],['Z','Heavy torpedo','LS'],
@@ -27,7 +32,7 @@ export const manual=[
   ['P','Shield boost','D▲'],['F','Auto fire','D▼'],
   ['L','Battle: choose what to aim at','LT'],['K','Battle: decoys'],
   ['G','Battle: move shield power around the ship'],['U','Battle: send security to boarders'],
-  ['T','Combat menu','D▶']],
+  ['T','Combat menu']],
   notes:['Change thrust by 40 points to throw off a missile and by 50 for a torpedo.']},
  {name:'On foot',rows:[
   ['W A S D','Walk. Or tap the floor to go there','Left stick'],

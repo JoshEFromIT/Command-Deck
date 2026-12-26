@@ -42,7 +42,7 @@ export function kestrel(parent){
  const shield=oval(g,new T.ShaderMaterial({
    uniforms:{alpha:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
    vertexShader:`varying vec3 N,E;void main(){vec4 p=modelViewMatrix*vec4(position,1.);N=normalMatrix*normal;E=-p.xyz;gl_Position=projectionMatrix*p;}`,
-   fragmentShader:`varying vec3 N,E;uniform float alpha;void main(){float f=1.-max(dot(normalize(N),normalize(E)),0.);gl_FragColor=vec4(.76,.34,.09,alpha*(.044+pow(f,2.)*.92));${screenColor}}`
+   fragmentShader:`varying vec3 N,E;uniform float alpha;void main(){float f=1.-max(dot(normalize(N),normalize(E)),0.);gl_FragColor=vec4(.76,.34,.09,alpha*(.03+pow(f,2.4)*.62));${screenColor}}`
  }),0,0,0,12.64,5.04,9.94)
  return {g,ports,update(s){
    shield.visible=s.enemyBlock&&s.enemyFlare>0;shield.material.uniforms.alpha.value=s.enemyFlare

@@ -68,7 +68,7 @@ function detonation(parent,seed){
        float hot=clamp(1.35-r*1.1-time*1.25+(n-.5)*1.5,0.,1.);
        vec3 fire=mix(vec3(.55,.05,.01),vec3(1.,.36,.06),smoothstep(.08,.42,hot));
        fire=mix(fire,vec3(1.,.86,.55),smoothstep(.5,.95,hot))*(.1+hot*hot*5.2);
-       fire=mix(fire,vec3(.3,.8,1.)*hot*3.2,shield);
+       fire=mix(fire,vec3(.24,.62,.95)*hot*1.15,shield);
        float a=1.-exp(-dens*step1*11.);
        sum+=see*a*(fire*smoothstep(0.,.2,hot)+vec3(.035,.032,.03)*(1.-shield));see*=1.-a*(1.-shield*.7);p+=d*step1;
      }
@@ -85,10 +85,10 @@ function detonation(parent,seed){
  }
  root.visible=false
  return {root,age:0,duration:1,blocked:false,
-   ignite(point,size,blocked,duration,age){
-     this.age=age;this.duration=duration;this.blocked=blocked
+   glow:.8,ignite(point,size,blocked,duration,age){
+     this.glow=blocked?.3:.75;this.age=age;this.duration=duration;this.blocked=blocked
      root.visible=true;root.position.copy(point);root.scale.setScalar(size)
-     flash.material.color.set(blocked?0x82eabc:0xffab5d);u.shield.value=+blocked
+     flash.material.color.set(blocked?0x74bfe6:0xffab5d);u.shield.value=+blocked
    },
    step(dt){
      if(!root.visible)return
@@ -97,7 +97,7 @@ function detonation(parent,seed){
      // Fast at first, then it coasts as it cools.
      u.time.value=t
      core.scale.setScalar(.3+(1-Math.exp(-t*4.2))*1.35)
-     flash.material.opacity=.95*Math.exp(-13*t)
+     flash.material.opacity=this.glow*Math.exp(-13*t)
      chip.visible=!this.blocked
      if(!chip.visible)return
      for(let i=0;i<count;i++){
@@ -124,11 +124,12 @@ export function effects(parent){
      const own=e.who==='ship',heavy=e.kind==='Torpedo',wreck=e.kind==='Breakup'
      const point=e.who==='range'?V(0,4,-90):e.at?V(...e.at):own?platePoint(e.zone):hostile.clone().add(V(0,.39,wreck?0:e.absorbed?9:4.1))
      if(own&&indoors)point.z=-12
-     const size=(wreck?8.7:heavy?5.5:own?2.67:1.68)*(e.scale||1)
-     const duration=wreck?4.2:heavy?2.6:1.9
+     // A shield spreads a hit over its surface, so nothing burns there for long.
+     const size=(wreck?8.7:heavy?5.5:own?2.67:1.68)*(e.scale||1)*(e.absorbed?.6:1)
+     const duration=wreck?4.2:e.absorbed?1.2:heavy?2.6:1.9
      pool[slot++%pool.length].ignite(point,size,e.absorbed,duration,Math.min(age,.13))
      light.position.copy(point);light.position.y+=2
-     light.intensity=size*69;light.color.set(e.absorbed?0xc8ffef:0xff8d39)
+     light.intensity=size*(e.absorbed?14:40)*(indoors?.3:1);light.color.set(e.absorbed?0x9fd8ff:0xff8d39)
      if(wreck){
        for(const k of [-1,1])pool[slot++%pool.length].ignite(point.clone().add(V(5*k,1.17,-3)),3.77,false,1.91,.04)
      }

@@ -3,54 +3,43 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#131a1f"><title>Command Deck · Meridian v6</title>
 <link rel="preload" href="fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=6"></head>
+<link rel="stylesheet" href="style.css?v=7"><link rel="stylesheet" href="hud.css?v=7"></head>
 <body>
 <canvas id="world"></canvas>
 <div id="shade"></div><div id="edge"></div><div id="wash"></div>
 <main id="hud">
-<header>
-  <div class="identity"><svg viewBox="0 0 56 56" id="badge" aria-hidden="true">
-    <circle cx="28" cy="28" r="23.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="29 8" transform="rotate(10 28 28)"/>
-    <path d="M28 5L47 42 28 31 9 42Z" fill="#e6ecee"/><path d="M28 5L28 31 9 42Z" fill="#f0a552"/>
-    <path d="M2 29H15M41 29H54M28 37V52" stroke="#fbac55" stroke-width="2"/>
-  </svg>
-  <div><b>MERIDIAN <em id="version">V6</em></b><small id="where">ESV–07 &nbsp; / &nbsp; HEAVY CRUISER</small></div></div>
-  <div class="tools"><button id="clean" class="fold" data-act="fold" data-fold="all" data-title="all panels"></button><button id="missions" data-act="missions">Missions</button><button id="attack" data-act="drill"></button><button id="sound" aria-label="Sound" data-act="audio"></button><button id="pause" data-act="pause" aria-label="Pause"></button></div>
-</header>
-<div id="gauges"></div>
-<canvas id="map" width="270" height="270" hidden></canvas>
-<div id="instruments" hidden><button class="fold" data-act="fold-readings" data-fold="readings" data-title="readings"></button><small></small><b></b><span></span><progress value="0" max="1"></progress><canvas id="deckpanel" hidden aria-hidden="true"></canvas><label id="heat" hidden><span>HULL TEMP</span><b></b><i></i></label></div>
-<button id="use" data-act="interact" hidden></button>
-<div id="voyage" hidden></div>
-<button id="leg" data-act="next-leg" hidden><small></small><strong></strong><span></span><i></i></button>
-<div id="compass"><div id="tape"></div><b id="course"></b></div>
-<div id="contact" role="status"></div>
-<div id="hostile" hidden><strong>KESTREL</strong><span id="range"></span>
-<div><label>SHD</label><i id="eShield"></i></div><div><label>HULL</label><i id="eHull"></i></div>
-<small id="ammo"></small></div>
-<div id="harm" hidden><button id="plan" data-act="structure" aria-label="Hull damage. Open the structural plan"><canvas width="380" height="250"></canvas></button><button id="core" data-act="core" class="critical" hidden><b>Eject reactor</b><small></small></button><button id="goto" data-act="goto"><b>Go to damage</b><small></small></button></div>
-<section id="battle" aria-label="Battle" hidden>
-  <header><strong id="front"></strong><span id="clock"></span></header>
-  <div id="contacts"></div><p id="threat"></p>
-  <div id="orders"><button id="order-next" data-act="target-next">Next target</button><button id="order-aim" data-act="order-aim"></button><button id="order-decoy" data-act="order-decoy"></button><button id="order-arc" data-act="order-arc"></button><button id="order-security" data-act="order-security"></button></div>
-</section>
-<div id="target" hidden></div>
-<div id="vector" hidden></div>
-<div id="beacon" class="beacon" hidden><i></i><b></b><span></span></div>
-<div id="event" role="status"></div>
-<div id="stick"><i></i></div>
-<div id="throttle" aria-label="Propulsion">
-  <button class="fold" data-act="fold-thrust" data-fold="thrust" data-title="thrust lever"></button>
-  <button id="hyper" data-act="jump" aria-label="Hyperdrive"><i></i><b>HYPER</b><small>J</small></button>
-  <div class="nameplate" id="leverName">THRUST</div><output id="power" for="gate">0%</output>
-  <div id="gate" role="slider" tabindex="0" aria-label="Thrust setting" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="thrustHelp">
-   <div id="travel"><div id="rail"></div><div id="detents"></div><div id="handle"><i></i></div></div>
+<div id="marks"></div>
+<div id="corner">
+  <div id="where"><b id="place"></b><span id="figure"></span></div>
+  <button id="leg" data-act="next-leg" hidden><b id="step"></b><span id="detail"></span></button>
+  <div id="gauges"></div>
+  <canvas id="map" width="270" height="270" hidden></canvas>
+  <div id="panel" hidden><canvas id="deckpanel" aria-hidden="true"></canvas></div>
+  <div id="harm" hidden>
+    <button id="plan" data-act="structure" aria-label="Hull damage. Open the structural plan"><canvas width="380" height="250"></canvas></button>
+    <button id="core" data-act="core" hidden><b id="eject"></b><span id="fuse"></span></button>
+    <button id="goto" data-act="goto" aria-label="Go to the damage" hidden><b id="spot"></b><span id="fault"></span></button>
   </div>
-  <span class="sr" id="thrustHelp">Drag the lever or select a notch. Use arrow keys to change thrust by ten percent.</span>
-  <div class="pair"><button id="idle" data-act="idle">IDLE</button><button id="burn" data-act="burn" aria-label="Hold for burn">BURN</button></div>
 </div>
-<div id="rack"><button class="fold" data-act="fold-rack" data-fold="rack" data-title="controls"></button><nav aria-label="Ship controls" id="bar"></nav><div id="flight"></div></div>
+<div id="compass" hidden><div id="tape"></div><b id="course"></b></div>
+<div id="tools"><button id="view" data-act="view"></button><button id="display" data-act="display"></button><button id="pause" data-act="pause" aria-label="Pause and settings"></button></div>
+<div id="stick" hidden><i></i></div>
+<div id="foot">
+  <div id="event" role="status" hidden><b id="warn"></b><span id="say"></span></div>
+  <button id="use" data-act="interact" hidden><kbd id="cap"></kbd><span id="do"></span></button>
+  <nav id="bar" aria-label="Orders for this moment" hidden></nav>
+</div>
+<div id="throttle" aria-label="Propulsion" hidden>
+  <button id="hyper" data-act="jump" aria-label="Hyperdrive"><i></i><span id="leap"></span></button>
+  <div id="gate" role="slider" tabindex="0" aria-label="Thrust setting" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="thrustHelp">
+   <div id="travel"><div id="rail"></div><div id="detents"></div><div id="handle"></div></div>
+  </div>
+  <output id="power" for="gate">0%</output>
+  <button id="burn" data-act="burn" aria-label="Hold for burn">Burn</button>
+  <span class="sr" id="thrustHelp">Drag the lever or select a notch. Use arrow keys to change thrust by ten percent.</span>
+</div>
 </main>
+<section id="wheel" aria-label="Orders" hidden></section>
 <section id="overlay" hidden><article role="dialog" aria-modal="true" aria-labelledby="caption">
 <div class="heading"><div><small id="category"></small><h1 id="caption"></h1></div><button id="close" data-act="close" aria-label="Close">×</button></div>
 <div id="content"></div>
@@ -58,5 +47,5 @@
 </article></section>
 <div id="load"><span>MERIDIAN</span><small>Starting bridge systems…</small></div>
 <script src="three.min.js"></script>
-<script type="module" src="game.js?v=6"></script>
+<script type="module" src="game.js?v=7"></script>
 </body></html>

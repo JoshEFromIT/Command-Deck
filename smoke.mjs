@@ -24,8 +24,11 @@ try{
  page.on('response',r=>{if(r.status()>399&&!r.url().endsWith('favicon.ico'))faults.push(r.status()+' '+r.url())})
  await page.goto('http://127.0.0.1:'+server.address().port+base)
  await page.waitForFunction(()=>document.getElementById('load').hidden,null,{timeout:120000})
- // Exterior, bridge, on foot, map, back to the chair, help, settings.
- for(const key of ['v','b','m','m','Escape','Escape','v']){await page.keyboard.press(key);await page.waitForTimeout(1500);assert.deepEqual(faults,[],'after pressing '+key)}
- assert.equal(await page.evaluate(()=>document.body.classList.contains('pilot')||document.body.classList.contains('aboard')||!!document.querySelector('#hud')),true)
+ const press=async key=>{await page.keyboard.press(key);await page.waitForTimeout(1300);assert.deepEqual(faults,[],'after pressing '+key)}
+ const body=name=>page.evaluate(name=>document.body.dataset[name],name)
+ // Bridge, every display setting, the orders wheel, on foot, map, back to the chair, settings, exterior.
+ await press('v');for(const now of ['clear','full','quiet']){await press('i');assert.equal(await body('display'),now)}
+ await press('Tab');assert.ok(await page.isVisible('#wheel'),'Tab opens the orders wheel');await press('r');await press('Tab');assert.ok(!await page.isVisible('#wheel'))
+ await press('b');assert.equal(await body('now'),'foot');for(const key of ['m','m','Escape','Escape','v'])await press(key)
  console.log('The game starts, draws and answers in a browser')
 }finally{await browser.close();server.close()}

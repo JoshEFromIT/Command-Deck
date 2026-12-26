@@ -211,3 +211,12 @@ export function advice(a){
  if(a.gear>.5&&a.agl<60&&a.v>14)return ['Gear down · Slow to 10% to hover',false]
  return ['',false]
 }
+// Which part of the flight this is. The instruments follow it.
+export function phaseOf(p){
+ const a=p.air
+ if(p.landed)return 'down'
+ if(!p.airborne)return ''
+ if(a.sub>.25)return 'sea'
+ if(a.hover||a.gear>.5&&a.agl<40)return 'hover'
+ return a.h>470||a.plasma>.45?'entry':'air'
+}

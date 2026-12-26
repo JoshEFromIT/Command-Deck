@@ -10,7 +10,7 @@ Captain the heavy cruiser **Meridian**: fly her, fight her, land her and walk ev
 python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 ```
 
-Then open <http://127.0.0.1:8080/>. A landscape screen gives the instruments more room.
+Then open <http://127.0.0.1:8080/>. A landscape screen gives the view more room.
 
 ## What is in it
 
@@ -29,9 +29,11 @@ Start with **Missions → Accept mission**, or fly straight at the planet.
 
 | To do this | Press |
 | --- | --- |
+| Orders wheel: everything the ship can do | Tab |
+| Display: quiet, clear or full | I |
 | Steer or walk | W A S D |
 | Thrust down, up | Q, R, or the lever |
-| Burn past full thrust | Hold Shift |
+| Burn past full thrust, full stop | Hold Shift, Backspace |
 | Bridge or exterior | V |
 | Leave the chair, use something | B, E |
 | Hover, land, climb to orbit | F, U |
@@ -40,16 +42,19 @@ Start with **Missions → Accept mission**, or fly straight at the planet.
 | Hyperspace, dock | J, O |
 | Go to the damage | 0 |
 
+The quiet display shows an instrument only when it matters. Clear leaves nothing but the view, and full keeps every instrument up.
+
 Push to dive and pull to climb. Pause has a switch for that, along with the alarm sound, damage level, ship finish and home port. Motion effects → Gentle reduces camera shake and starts on when your system asks for reduced motion.
 
 ## How the code is organised
 
-Everything is plain ES modules in `dist/`. Four ideas hold it together.
+Everything is plain ES modules in `dist/`. Five ideas hold it together.
 
 1. **Data in tables, behaviour in one place.** Decks (`floors.js`), city districts (`districts.js`), star systems (`stars.js`), disasters (`sequences.js`), sound effects (`sound.js`) and the help page (`manual.js`) are lists. To add a room, a system or a disaster, add a row.
 2. **The simulation knows nothing about the screen.** `ship.js`, `aero.js`, `battle.js`, `habitat.js`, `docking.js`, `hearing.js` and their neighbours are arithmetic on plain objects, so the tests run them at 20, 60 and 120 frames a second without a browser. The renderer only reads them.
 3. **One flight model, several pilots.** `autopilot.js` holds interchangeable programmes that look at the flight and return the same stick input a person would give. `conn.js` stands between the hands and the model, and decides who is flying.
 4. **Work moves to the GPU or to idle frames.** Trees, buildings, dust, clouds and ground detail are placed in shaders or drawn as instances. Rooms and landscapes you have not reached yet are prepared while nothing else is happening.
+5. **The screen is worked out from the state.** `hud.js` says what belongs on the display, `status.js` what the ship says, and `orders.js` which orders there are and what stands in their way. They are plain functions, so a test can ask what is on the screen in any situation. `screen.js`, `marks.js` and `wheel.js` draw the answer and touch an element only when its value is new. A key, a gamepad button, the bar and the wheel all end in the same table of orders in `game.js`.
 
 `game.js` runs the frame loop and turns actions into calls. `lens.js` is the picture pipeline: ambient shadow, weather, bloom, then film response.
 
@@ -58,7 +63,7 @@ Everything is plain ES modules in `dist/`. Four ideas hold it together.
 ## Tests
 
 ```sh
-node tests.mjs          # systems, flight, combat, sound, and that the help page is complete
+node tests.mjs          # systems, flight, combat, display, orders, sound, and that the help page is complete
 node scene-tests.mjs    # models, every deck and walking route, all twelve missions
 ```
 

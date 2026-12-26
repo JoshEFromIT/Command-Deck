@@ -14,8 +14,8 @@ export function outline(deck,docked=false){
 const calm=new Set(['sofa','drink'])
 export function deckMap(canvas){
  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;let last=-1,plan=null,key=''
- return (s,p,inside)=>{
-   canvas.hidden=!p.map||!!p.stand||!p.walk||p.out||p.ground||p.lift!=null
+ return (s,p,inside,on)=>{
+   canvas.hidden=!on
    if(canvas.hidden||s.t-last<.08&&s.t>=last)return
    last=s.t;const now=p.deck+'/'+!!p.docked;if(now!==key){key=now;plan=outline(p.deck,p.docked)}
    const {list,low,high}=plan,scale=min(w/(high[0]-low[0]+3),h/(high[1]-low[1]+3)),here=room(p.x,p.z,p.deck),city=ashore(p.deck),px=n=>n/scale

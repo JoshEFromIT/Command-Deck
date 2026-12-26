@@ -1,6 +1,10 @@
 import {clamp} from './ship.js'
-export const bindings=['accept','back','lock','systems','minus','plus','aim','fire','view','pause','torpedo','jump','boost','auto','deck','drill']
-export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',Digit7:'floor-6',Digit8:'floor-7',Digit9:'floor-8',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Comma:'yawl',Period:'yawr',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'fold',Digit0:'goto',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther'}
+export const bindings=['accept','back','lock','systems','minus','plus','aim','fire','view','pause','torpedo','jump','boost','auto','deck','orders']
+export const padName=['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS','D▲','D▼','D◀','D▶']
+export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',Digit7:'floor-6',Digit8:'floor-7',Digit9:'floor-8',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Comma:'yawl',Period:'yawr',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'display',Digit0:'goto',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther',Tab:'orders',Backspace:'idle'}
+// What is printed on a key, for the help page and the hints on buttons.
+const caps={Comma:',',Period:'.',Equal:'=',Minus:'−',NumpadAdd:'=',NumpadSubtract:'−',ShiftLeft:'Shift',Escape:'Esc',ArrowUp:'Arrows',ArrowDown:'Arrows',Backspace:'⌫'}
+export const keyName=code=>caps[code]||code.replace(/^(Key|Digit)/,'')
 export function readPad(g,prev,dz){
  const axes=Array.from(g?.axes||[],v=>Math.abs(v)<=dz?0:Math.sign(v)*(Math.abs(v)-dz)/(1-dz))
  const held=Array.from(g?.buttons||[],b=>b.pressed||b.value>.35)
@@ -49,7 +53,7 @@ export function controls(ui){
    down[action]=true;ui.action(action)
  }
  addEventListener('keydown',e=>{
-   if(e.metaKey||e.ctrlKey||e.altKey)return
+   if(e.metaKey||e.ctrlKey||e.altKey||e.code==='Tab'&&ui.reading())return     // Tab moves the focus in a menu
    const act=keys[e.code]||e.code
    if(keys[e.code]||e.code.startsWith('Arrow'))e.preventDefault()
    if(e.repeat)return
@@ -59,7 +63,7 @@ export function controls(ui){
  addEventListener('blur',()=>{reset();ui.pause()})
  document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();ui.pause()}})
  addEventListener('pointerdown',e=>{
-   switchTo(false);ui.unlock()
+   switchTo(false);ui.unlock();ui.stir()
    const btn=e.target.closest('button,[data-act]')
    if(btn){let act=btn.dataset.act
      if(holds.includes(act)){
@@ -80,9 +84,10 @@ export function controls(ui){
     if(btn){
       let act=btn.dataset.act
       if(!holds.includes(act)||!e.detail)ui.action(act)
-    }else if(e.target.id==='overlay')ui.action('close')
+    }else if(['overlay','wheel'].includes(e.target.id))ui.action('close')
  })
  addEventListener('pointermove',e=>{
+   ui.stir()
    if(touches.has(e.pointerId))touches.set(e.pointerId,e)
    if(touches.size===2){const now=gap();if(spread>8&&now>8)ui.zoom(spread/now);spread=now;return}
    if(mouse?.pointerId===e.pointerId){if(start&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)>8)start=null;ui.look((e.clientX-mouse.clientX)*.006,(e.clientY-mouse.clientY)*.006);mouse=e}
@@ -113,11 +118,16 @@ export function controls(ui){
    if(!g&&mode){switchTo(false);reset();ui.pause()}
    const {axes:a,held:b,presses,active,left,right}=readPad(g,prior,dz)
    if(active)switchTo(true)
-   for(let i of presses)ui.action(ui.inMenu()&&i>=12?(i===12||i===14?'up':'down'):bindings[i])
+   for(let i of presses)ui.action(ui.inMenu()&&i>=12?['up','down','left','right'][i-12]:bindings[i])
    let axis=Math.abs(a[1])>.65?Math.sign(a[1]):0
    if(axis&&!prevAxis&&ui.inMenu())ui.action(axis<0?'up':'down')
    prevAxis=axis;prior=b
-   if(ui.inMenu()){waiting=true;return {}}
+   const key=n=>Number(!!down[n]),lean=(i,j)=>Number(!!b[i])-Number(!!b[j])
+   if(ui.inMenu()){
+     // The orders wheel is pointed at: by a stick, the D-pad, the arrows or WASD.
+     ui.point((a[0]||a[2]||0)+lean(15,14)+key('KeyD')-key('KeyA')+key('ArrowRight')-key('ArrowLeft'),(a[1]||a[3]||0)+lean(13,12)+key('KeyS')-key('KeyW')+key('down')-key('up'))
+     waiting=true;return {}
+   }
    if(waiting){if(!b[7]&&!b[4]&&!b[5])waiting=false;else return {}}
    const more=down.plus||b[5],less=down.minus||b[4]
    if(more||less){
@@ -125,7 +135,6 @@ export function controls(ui){
      lastStep-=dt
      if(lastStep<=0){ui.action(more?'plus':'minus');lastStep=.135}
    }else lastStep=0
-   let key=n=>Number(!!down[n])
    ui.look(((a[2]||0)+key('ArrowRight')-key('ArrowLeft'))*dt*1.9,((a[3]||0)+key('down')-key('up'))*dt*1.9)
    return {step:Number(!!more)-Number(!!less),left:mode?left:0,right:mode?right:0,yaw:key('yawr')-key('yawl'),x:clamp((a[0]||joy[0])+key('KeyD')-key('KeyA'),-1,1),y:clamp((a[1]||joy[1])+key('KeyS')-key('KeyW'),-1,1),fire:!!(b[7]||down.fire),aim:b[6]||down.aim,burn:!!(down.brisk||down.burn)}
  }}

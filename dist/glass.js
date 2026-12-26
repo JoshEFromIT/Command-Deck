@@ -22,24 +22,21 @@ export function installGlass(station){
    if(id==='engine'){const trend=station.panels.damage.canvas;trend.ariaLabel='Ship health and 24-second system trends';trend.hidden=true;face.append(trend)}
    face.append(make('div',{className:'switches'}));base.append(make('div',{id:'mfd-'+id,className:'holo'},tab,face))
  }
- $('hud').append(base)
+ $('use').before(base)
 }
 let previous='',page=''
-export function updateGlass(s,p,tucked){
- const seated=!p.out&&!p.walk&&!p.trip,map=p.walk&&!p.ground&&!p.out&&p.map
+export function updateGlass(s,p,tucked,on){
  if(page!==p.page){page=p.page;if(page)tucked.focus(page)}
- if(seated)for(const id of holograms){
+ if(on)for(const id of holograms){
    const tab=$('mfd-'+id).firstChild,[value,urgent]=digest[id](s,p)
    if(tab.children[1].textContent!==value)tab.children[1].textContent=value
    tab.classList.toggle('urgent',urgent)
  }
- const signature=[seated,p.diag,p.landed,s.boost,s.auto,s.locked,map,p.airborne,p.docked,p.air.gearDown,p.air.shieldUp].join()
+ const signature=[on,p.diag,p.landed,s.boost,s.auto,s.locked,p.airborne,p.docked,p.air.gearDown,p.air.shieldUp].join()
  if(previous===signature)return
  previous=signature
- document.body.classList.toggle('pilot',seated)
- document.body.classList.toggle('mapping',map)
- $('glass').hidden=!seated
- if(!seated)return
+ $('glass').hidden=!on
+ if(!on)return
  const row=(id,pairs)=>$('mfd-'+id).querySelector('.switches').innerHTML=keys(pairs)
  const [engine,trend]=$('mfd-engine').querySelectorAll('canvas')
  engine.hidden=!!p.diag;trend.hidden=!p.diag

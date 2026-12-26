@@ -192,16 +192,15 @@ for(const fight of [true,false]){
 console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both duel outcomes passed')
 
 {
- // Panel state: one Set, remembered, with room for a single hologram on a phone.
- const {folding,panels,holograms}=await import('./dist/hud.js')
+ // Holograms: one Set, remembered, with room for a single one on a phone.
+ const {folding,holograms}=await import('./dist/hud.js')
  let saved=null,phone=false
  const store={getItem:()=>saved,setItem:(_,v)=>{saved=v}},on=new Set()
  const root={classList:{toggle:(c,v)=>v?on.add(c):on.delete(c)},querySelectorAll:()=>[]}
- let hud=folding(root,store,()=>phone)
+ const hud=folding(root,store,()=>phone)
  hud.toggle('engine');assert(on.has('fold-engine')&&!on.has('fold-flight'))
  assert(folding(root,store,()=>phone).has('engine'),'a dismissed hologram stays dismissed after a reload')
- hud.toggle();assert.equal(hud.size,panels.length);assert(on.has('fold-all'));hud.toggle();assert.equal(hud.size,0)
- phone=true;hud.refresh();assert.equal(holograms.filter(k=>!hud.has(k)).length,1)
+ hud.toggle('engine');phone=true;hud.refresh();assert.equal(holograms.filter(k=>!hud.has(k)).length,1)
  hud.toggle('tactical');assert(!hud.has('tactical')&&hud.has('flight'));hud.focus('engine');assert(!hud.has('engine')&&hud.has('tactical'))
  hud.toggle('engine');hud.focus('flight');assert(hud.has('flight'),'combat must not reopen a cleared view')
  const {coat,wear,next}=await import('./dist/livery.js')
@@ -473,14 +472,54 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(const r of [space,low,outside,under])for(const k in loops)assert.ok(r[k].gain>=0&&r[k].gain<1.2&&r[k].rate>.5&&r[k].rate<1.8&&r[k].cut>200,k+' in range')
  console.log('Hearing passed')
 }
+{// The captain's display: quiet shows an instrument only while it matters.
+ const {needed,overlays,closeWork,settings,turn,remembered}=await import('./dist/hud.js'),{status,whereabouts,tipLimit,tipTime}=await import('./dist/status.js')
+ const {airState}=await import('./dist/aero.js')
+ const at=(more={})=>({display:'quiet',out:true,walk:false,trip:null,lift:null,stand:null,menu:'',map:false,deck:0,x:0,z:26,sector:'Vesper',planet:'Caldera',dest:'Lyra',landed:false,docked:false,airborne:false,air:airState(),nav:{range:1,spool:0,charging:false},auto:null,missions:{active:false},...more})
+ const ship=(more={})=>Object.assign(new Ship(()=>{}),more),shows=n=>[...n.gauges,n.plan,n.panel,n.compass,n.glass,n.map,n.leg].filter(Boolean).length+n.repairs.length
+ const calm=ship();assert.equal(shows(needed(calm,at())),0,'nothing is wrong, so nothing is shown');assert.equal(shows(needed(calm,at({out:false}))),0,'the same on the bridge')
+ assert.deepEqual(overlays(calm,at({out:false})),['',''],'the viewer is a clear window');assert.equal(overlays(calm,at({out:false,display:'full'}))[0],'nav')
+ const hit=ship({shield:62});assert.deepEqual(needed(hit,at()).gauges,[true,false,false],'only the gauge that has something to say');assert.deepEqual(needed(hit,at({display:'clear'})).gauges,[false,false,false])
+ assert(needed(calm,at({display:'full'})).gauges.every(Boolean)&&needed(calm,at({display:'full',out:false})).glass)
+ const cruise=at({airborne:true,air:{...airState(),h:300,agl:300,v:40,x:900}});assert.equal(closeWork(calm,cruise),'','cruising needs no panel')
+ assert.equal(closeWork(calm,at({airborne:true,air:{...airState(),h:700,v:100}})),'entry');assert.equal(closeWork(calm,{...cruise,air:{...cruise.air,x:60,h:90}}),'air','near the pad it does')
+ const fight=ship();fight.engage('skirmish');for(let i=0;i<80;i++)fight.update(.1)
+ assert(needed(fight,at()).plan&&!needed(fight,at()).gauges.some(Boolean),'the hull plan replaces the gauges in a battle');assert.deepEqual(overlays(fight,at({out:false})),['combat','plan'])
+ const keep={v:null,getItem(){return this.v},setItem(_,v){this.v=v}},who={display:'quiet'};assert.deepEqual(settings.map(()=>turn(who,keep)),['clear','full','quiet']);turn(who,keep,'full');assert.equal(remembered(keep),'full');assert.equal(remembered({getItem:()=>'nonsense'}),'quiet')
+ // One line of words: a warning outranks talk, and a tip goes away and is not repeated for ever.
+ const seen={},me=at();calm.t=100;calm.until=0;assert.match(status(calm,me,seen).text,/orders/);calm.t+=tipTime+1;assert.equal(status(calm,me,seen).text,'')
+ for(let i=0;i<6;i++){status(calm,at({docked:true,tip:me.tip}),seen);me.tip={id:'docked'};status(calm,me,seen)}assert.equal(status(calm,me,seen).text,'','a tip seen '+tipLimit+' times stays away')
+ calm.say('Hello',5);assert.equal(status(calm,me,seen).text,'Hello');const holed=ship();holed.hp.hull=20;assert.match(status(holed,at(),{}).warn,/breach/)
+ assert.deepEqual(whereabouts(calm,at()),['Vesper','']);assert.equal(whereabouts(calm,at({walk:true,out:false}))[1],'Deck 01');assert.match(whereabouts(fight,at())[1],/\d:\d\d/)
+ console.log('Quiet display and message line passed')
+}
+{// Orders: one table feeds the bar and the wheel, so every row must be complete and reachable.
+ const {orders,pages,slots,bar,read,refusal,shortcut,situation}=await import('./dist/orders.js'),{icons}=await import('./dist/icons.js'),{airState}=await import('./dist/aero.js'),{charted,linked}=await import('./dist/stars.js')
+ const s=new Ship(()=>{}),at=(more={})=>({display:'quiet',out:true,walk:false,ground:false,deck:0,x:0,z:26,sector:'Vesper',planet:'Caldera',dest:'Lyra',harbour:'Concord',landed:false,docked:false,airborne:false,air:airState(),nav:{range:1,spool:0,charging:false,city:{range:1}},auto:null,missions:{active:false},...more})
+ const places={space:at(),near:at({nav:{range:1,city:{range:.3}}}),entry:at({airborne:true,air:{...airState(),h:700}}),air:at({airborne:true,air:{...airState(),h:200}}),hover:at({airborne:true,air:{...airState(),h:30,hover:true}}),auto:at({airborne:true,auto:{name:'land'}}),landed:at({landed:true}),docked:at({docked:true}),
+  foot:at({walk:true,out:false}),lift:at({walk:true,out:false,z:41,deck:3}),city:at({walk:true,out:false,deck:15}),pad:at({walk:true,out:false,ground:true}),jump:at({trip:{type:'jump'}}),sail:at({trip:{type:'dock',sail:true},sail:{way:'in',stage:0}}),aim:at({aim:true,force:1})}
+ for(const [k,o] of Object.entries(orders))assert(icons.includes(o.icon),k+' has no icon')
+ const offered=new Set
+ for(const [name,p] of Object.entries(places)){
+   const list=bar(s,p);assert(list.length&&list.length<=5,name+' offers '+list.length+' buttons');for(const id of list){const o=read(id,s,p);assert(o.label&&!/undefined|NaN/.test(o.label+o.note),name+' '+id);offered.add(id)}
+   for(const page in pages){const ring=slots(s,p,page);assert.equal(ring.length,8);for(const o of ring)if(o){assert(o.label&&!/undefined|NaN/.test(o.label+o.note+o.why),name+' '+page+' '+o.id);offered.add(o.id)}}
+ }
+ const war=new Ship(()=>{});war.engage('siege');for(let i=0;i<60;i++)war.update(.1);war.battle.boarders??={section:'core'}
+ for(const id of bar(war,at()))offered.add(id)
+ for(const k in orders)assert(offered.has(k)||['breakoff','trial-force','order-decoy'].includes(k),'nothing offers '+k)
+ assert.equal(situation(s,places.city),'city');assert.deepEqual(bar(s,places.near).slice(0,1),['dock'],'near the city, docking comes first')
+ // An order that cannot be given says why, and the same rule guards the order itself.
+ assert.equal(refusal('cruise',s,at()),'');assert.match(refusal('jump',s,at({landed:true})),/orbit/);const far=charted.find(k=>k!=='Vesper'&&!linked('Vesper',k));assert.match(refusal('jump',s,at({dest:far})),/beyond one jump/);assert.match(read('order-decoy',s,at()).why,/battle/)
+ s.engage('skirmish');for(let i=0;i<60;i++)s.update(.1);assert.deepEqual(bar(s,at()).slice(0,2),['fire','torpedo']);assert.match(refusal('dock',s,at()),/attack/);assert.equal(read('order-decoy',s,at()).why,'')
+ assert.equal(shortcut('gear'),'G');assert.equal(shortcut('gear',true),'X');assert.equal(shortcut('order-aim'),'L');assert.equal(shortcut('orders',true),'D▶')
+ console.log('Orders, bar and wheel passed')
+}
 {// Every key and every gamepad button that does something is on the help page.
- const {keys,bindings}=await import('./dist/controls.js'),{manual}=await import('./dist/manual.js')
+ const {keys,bindings,keyName,padName}=await import('./dist/controls.js'),{manual}=await import('./dist/manual.js')
  const written=new Set(manual.flatMap(m=>m.rows.flatMap(r=>r[0].split(/ +/)))),pads=new Set(manual.flatMap(m=>m.rows.flatMap(r=>(r[2]||'').split(/ +/))))
- const named={ShiftLeft:'Shift',Escape:'Esc',Comma:',',Period:'.',Equal:'=',Minus:'−',NumpadAdd:'=',NumpadSubtract:'−',Digit0:'0'}
- const label=code=>named[code]||(code.startsWith('Arrow')?'Arrows':/^Digit/.test(code)?'1–9':code.replace('Key',''))
+ const label=code=>/^Digit[1-9]/.test(code)?'1–9':keyName(code)
  for(const code of Object.keys(keys))assert.ok(written.has(label(code)),'the help page leaves out '+code+' ('+keys[code]+')')
- const buttons=['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS','D▲','D▼','D◀','D▶'];assert.equal(buttons.length,bindings.length)
- for(const b of buttons)assert.ok(pads.has(b),'the help page leaves out gamepad '+b)
+ assert.equal(padName.length,bindings.length);for(const b of padName)assert.ok(pads.has(b),'the help page leaves out gamepad '+b)
  console.log('Help page covers every control')
 }
 {// Every sound the game asks for by name is in the mixer, and every recording is on disk.

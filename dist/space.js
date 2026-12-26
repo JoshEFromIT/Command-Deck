@@ -265,14 +265,15 @@ export function weaponry(scene,hull){
      m.t+=dt/.76
      if(m.t<1)moveRound(m,m.source,m.end,m.t,i%2?1:-1)
    }
-   const flash=s.enemyFlare
+   // Glows sized for the outside camera would fill the glazing, so the bridge sees them smaller.
+   const flash=s.enemyFlare,near=indoors?.5:1;shock.scale.setScalar(9*near);arcs.scale.setScalar(5*near);spark.scale.setScalar(4*near)
    spark.position.copy(target);spark.visible=flash>0;spark.material.opacity=flash
    spark.material.color.set(s.enemyBlock?0xffce8c:0xff6a25)
    scatter(s.explosion?v:target,s.explosion||(!s.enemyBlock?flash:0),s.explosion?1:.119)
    shrapnel(lastPoint,s.blocked?0:s.hit,.12)
-   blast.visible=s.explosion>0;blast.position.copy(v);blast.material.opacity=s.explosion;blast.scale.setScalar(33*(1-s.explosion)+12)
-   shock.visible=!!s.hit&&!s.blocked;shock.position.copy(lastPoint);shock.material.opacity=s.hit
-   arcs.visible=!!s.hit&&s.blocked;arcs.position.copy(lastPoint);arcs.material.opacity=s.hit
+   blast.visible=s.explosion>0;blast.position.copy(v);blast.material.opacity=s.explosion*.75;blast.scale.setScalar(33*(1-s.explosion)+12)
+   shock.visible=!!s.hit&&!s.blocked;shock.position.copy(lastPoint);shock.material.opacity=s.hit*.7
+   arcs.visible=!!s.hit&&s.blocked;arcs.position.copy(lastPoint);arcs.material.opacity=s.hit*.5
    // All muzzles and trails are outside the forward glazing in both cameras.
    fx.position.set(0,indoors?1.01:hull.position.y,indoors?18:0)
    if(indoors)fx.quaternion.identity();else fx.quaternion.copy(hull.quaternion)

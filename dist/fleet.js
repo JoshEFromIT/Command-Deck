@@ -10,7 +10,7 @@ import {brittle} from './breakup.js'
 const additive=(color,opacity=1)=>lit(color,{transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending})
 const bubble=()=>new T.ShaderMaterial({uniforms:{alpha:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
  vertexShader:'varying vec3 N,E;void main(){vec4 p=modelViewMatrix*vec4(position,1.);N=normalMatrix*normal;E=-p.xyz;gl_Position=projectionMatrix*p;}',
- fragmentShader:`varying vec3 N,E;uniform float alpha;void main(){float f=1.-max(dot(normalize(N),normalize(E)),0.);gl_FragColor=vec4(.8,.36,.1,alpha*(.03+pow(f,2.4)*.9));${screenColor}}`})
+ fragmentShader:`varying vec3 N,E;uniform float alpha;void main(){float f=1.-max(dot(normalize(N),normalize(E)),0.);gl_FragColor=vec4(.8,.36,.1,alpha*(.02+pow(f,2.8)*.6));${screenColor}}`})
 
 // Shrike assault cruiser, bow +Z, 46 m long. Two armoured prongs cradle the siege emitter; the
 // hangar mouths open between them and the engine block.
@@ -121,7 +121,7 @@ export function fleet(fx,{ray,align}){
      end.set(...shot.point.p);if(indoors)end.z=-12.5
      if(shot.evade>=1)end.add(V(-15,7,3))
      if(o)gun.copy(shot.kind==='siege'?o.siege:o.muzzles[shot.id%o.muzzles.length]).applyQuaternion(o.g.quaternion).add(o.g.position);else gun.set(...shot.from)
-     if(shot.kind==='siege'){align(lance,gun,end);lance.scale.x=lance.scale.z=5*Math.sin(PI*Math.min(1,.15+t))}
+     if(shot.kind==='siege'){align(lance,gun,end);lance.scale.x=lance.scale.z=(indoors?2.2:3.4)*Math.sin(PI*Math.min(1,.15+t))}
      else if(shot.kind==='lance'){if(t>.35&&bolt<bolts.length){const q=bolts[bolt++];align(q,gun,end);q.scale.x=q.scale.z=1.5*Math.sin(PI*(t-.35)/.65)}}
      else if(shot.kind==='barrage'){if(bolt<bolts.length){const q=bolts[bolt++];at.lerpVectors(gun,end,t);align(q,at,gun.lerp(end,Math.min(1,t+.09)));q.scale.x=q.scale.z=1.2}}
      else{

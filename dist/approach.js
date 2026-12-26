@@ -8,7 +8,7 @@ import {room,limit} from './docking.js'
 import {distance} from './harbourmaster.js'
 import {planetOf,lightYears} from './stars.js'
 import {aimAt,steerTo} from './helm.js'
-import {entrySpeed,altitude,speedLabel,metres} from './aero.js'
+import {entrySpeed,altitude} from './aero.js'
 export function startApproach(p,type){
   // Descents from orbit open with a burn toward the planet, in proportion to its range.
   const range=p.nav?.range??1,lead=type==='land'||type==='cruise'?2.5+6*range:0
@@ -128,21 +128,24 @@ export function advance(p,s,dt,sound){
  }
  sound(p.landed?'couple':'ok')
 }
-function sailInfo(p,s){
- const d=p.sail,name='CONCORD   /   BERTH 07';if(!d)return [name,(distance(p.nav.city.range)*.006).toFixed(1)+' km','Running in']
- const left=d.z-berth[2],to=d.way==='in'?left:gate.front+190-d.z
- return [name+(d.stage<2?'   /   LANE '+(room(d.z)>90?'WIDE':'±'+Math.round(room(d.z)*6)+' m'):''),d.stage>2&&d.way==='in'?['CLAMPS','BRIDGE','PRESSURE'][Math.max(0,d.stage-4)]:to*6>1500?(to*.006).toFixed(1)+' km':Math.round(Math.max(0,to)*6)+' m',d.stage>2&&d.way==='in'?Math.round([d.clamp,d.bridge,d.seal][Math.max(0,d.stage-4)]*100)+'%':Math.round(Math.abs(d.v)*6)+' m/s'+(d.manual&&d.v>limit(d.z)*1.1?'  ·  SLOW DOWN':'')+(d.manual&&d.off>room(d.z)*.6&&d.z<900?'  ·  OFF CENTRE':'')]
+function sailInfo(p){
+ const d=p.sail,name='Concord · Berth 07';if(!d)return [name,(distance(p.nav.city.range)*.006).toFixed(1)+' km','Running in']
+ const left=d.z-berth[2],to=d.way==='in'?left:gate.front+190-d.z,mooring=d.stage>2&&d.way==='in',step=Math.max(0,d.stage-4)
+ if(mooring)return [name,['Clamps','Bridge','Pressure'][step],Math.round([d.clamp,d.bridge,d.seal][step]*100)+'%']
+ const word=d.manual&&d.v>limit(d.z)*1.1?'Slow down':d.manual&&d.off>room(d.z)*.6&&d.z<900?'Off centre':''
+ return [name,to*6>1500?(to*.006).toFixed(1)+' km':Math.round(Math.max(0,to)*6)+' m',Math.round(Math.abs(d.v)*6)+' m/s'+(word?' · '+word:'')]
 }
-export function flightInfo(p,s){
- let t=p.trip
- if(t&&portTrip(t.type)){
-    if(t.sail)return sailInfo(p,s)
+// The passage under way, as [name, distance, speed or time left].
+export function flightInfo(p){
+ const t=p.trip,left=()=>Math.ceil(t.duration-t.t)+' s'
+ if(!t)return []
+ if(portTrip(t.type)){
+    if(t.sail)return sailInfo(p)
     const {gap}=dockingState(p)
-    return ['HAVEN   /   BERTH 07',gap<.01?'SEALED':(gap*6).toFixed(1)+' m',Math.ceil(t.duration-t.t)+' s']
+    return ['Haven · Berth 07',gap<.01?'Sealed':(gap*6).toFixed(1)+' m',left()]
  }
- if(t?.type==='jump')return ['HYPERDRIVE',t.fraction<.05?'Field stable':t.fraction<.78?'In transit':'Braking',Math.max(0,t.duration-t.t).toFixed(1)+' s']
- if(p.airborne)return [p.planet.toUpperCase()+'   /   '+(p.air.sub>=1?'SUBMERGED':p.air.sub>.25?'AFLOAT':p.air.h>470?'ENTRY':p.air.h>190?'CLOUDS':'FLIGHT'),p.air.sub>=1?metres(p.air.depth)+' deep':altitude(p.air.h),t?Math.ceil(t.duration-t.t)+' s':speedLabel(p.air.v)+'  ·  '+Math.round(6*Math.hypot(p.air.x,p.air.z))+' m to pad']
- return []
+ if(t.type==='jump')return ['Hyperdrive',t.fraction<.05?'Field stable':t.fraction<.78?'In transit':'Braking',Math.max(0,t.duration-t.t).toFixed(1)+' s']
+ return [p.planet,altitude(p.air.h),left()]
 }
 export function atmosphericFX(scene,land,hull){
  const root=group(land.land),rand=rng(3429)

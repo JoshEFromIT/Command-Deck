@@ -29,12 +29,12 @@ const outlines=()=>shapes??={
 const bars=k=>[[2.6,1.8*k],[7.2,2.9*k],[10,7.2*k],[7.6,7.2*k],[2.2,2.2*k]]
 export const grade=v=>v<35?red:v<70?amber:ice
 export function drawPlan({a,line,arc,dot,text},s,{x,y,scale,side=0,labels=false}){
- const f=s.frame,shapes=outlines(),across=side?1:0,sx=z=>x+(z-1.2)*scale,sy=v=>y-v*scale*(side?1:1)
+ const f=s.frame,base=a.globalAlpha,shapes=outlines(),across=side?1:0,sx=z=>x+(z-1.2)*scale,sy=v=>y-v*scale*(side?1:1)
  const trace=pts=>{a.beginPath();pts.forEach(([z,v],i)=>i?a.lineTo(sx(z),sy(v)):a.moveTo(sx(z),sy(v)));a.closePath()}
  const paint=(k,pts)=>{
    const c=grade(f.hp[k]),gone=f.shed[k]
    trace(pts);a.setLineDash(gone?[5,6]:[])
-   if(!gone){a.fillStyle='rgba(5,14,26,.72)';a.fill();a.globalAlpha=f.hp[k]>99?.14:.16+.3*(1-f.hp[k]/100);a.fillStyle=c;a.fill();a.globalAlpha=1}
+   if(!gone){a.fillStyle='rgba(5,14,26,.72)';a.fill();a.globalAlpha=base*(f.hp[k]>99?.14:.16+.3*(1-f.hp[k]/100));a.fillStyle=c;a.fill();a.globalAlpha=base}
    a.strokeStyle=gone?'rgba(240,96,106,.7)':c;a.lineWidth=labels?2:1.6;a.stroke();a.setLineDash([])
  }
  for(const [k,pts] of Object.entries(shapes[side?'side':'top'])){if(k==='spire')paint('bridge',pts)
@@ -45,17 +45,17 @@ export function drawPlan({a,line,arc,dot,text},s,{x,y,scale,side=0,labels=false}
    const px=sx(w.p[2]),py=sy(w.p[across]),r=Math.max(labels?5:2.6,w.r*scale)
    if(w.deep&&!w.sealed){
      const beat=.5+.5*Math.sin(s.t*7+w.id)
-     dot(px,py,r,red);dot(px,py,r*.55,'#1a0508');a.globalAlpha=.8-.7*beat;arc(px,py,r*(1.3+beat*1.5),red,2);a.globalAlpha=1
+     dot(px,py,r,red);dot(px,py,r*.55,'#1a0508');a.globalAlpha=base*(.8-.7*beat);arc(px,py,r*(1.3+beat*1.5),red,2);a.globalAlpha=base
      const [nx,ny]=[w.n[2],-w.n[across]];for(let i=0;i<3;i++){const t=(s.t*1.3+i/3)%1,q=r*(1.2+t*3.2);dot(px+nx*q+Math.sin(i*4+w.id)*r*.5,py+ny*q+Math.cos(i*4+w.id)*r*.5,1.6*(1-t)+.6,'rgba(214,236,255,'+(1-t)*.9+')')}
    }else if(w.sealed==='field'){dot(px,py,r,'#081422');arc(px,py,r,blue,2.5)}
    else if(w.sealed){dot(px,py,r,'rgba(162,178,196,.55)');line([[px-r*.6,py-r*.6],[px+r*.6,py+r*.6]],'#0b1826',1.5);line([[px+r*.6,py-r*.6],[px-r*.6,py+r*.6]],'#0b1826',1.5)}
-   else{a.globalAlpha=.65;dot(px,py,r*.8,'#8a5a34');a.globalAlpha=1}
+   else{a.globalAlpha=base*(.65);dot(px,py,r*.8,'#8a5a34');a.globalAlpha=base}
  }
  // In a battle the four shield arcs stand round the ship and fade as they are beaten down.
  if(s.battle&&!side){
    const mid={fore:Math.PI,starboard:-Math.PI/2,aft:0,port:Math.PI/2},rx=17.6*scale,ry=12.6*scale
    for(const k of arcs){
-     const v=s.battle.arc[k]/100;a.beginPath();a.ellipse(sx(1),y,rx,ry,0,mid[k]-.68,mid[k]+.68);a.strokeStyle=v<.05?red:v<.35?amber:ice;a.globalAlpha=v<.05?.35+.3*Math.sin(s.t*8):.3+.7*v;a.lineWidth=1.5+5*v*(labels?1.4:1);a.stroke();a.globalAlpha=1
+     const v=s.battle.arc[k]/100;a.beginPath();a.ellipse(sx(1),y,rx,ry,0,mid[k]-.68,mid[k]+.68);a.strokeStyle=v<.05?red:v<.35?amber:ice;a.globalAlpha=base*(v<.05?.35+.3*Math.sin(s.t*8):.3+.7*v);a.lineWidth=1.5+5*v*(labels?1.4:1);a.stroke();a.globalAlpha=base
      if(k===s.battle.favour){a.beginPath();a.ellipse(sx(1),y,rx+6,ry+6,0,mid[k]-.2,mid[k]+.2);a.strokeStyle=pale;a.lineWidth=2;a.stroke()}
    }
  }

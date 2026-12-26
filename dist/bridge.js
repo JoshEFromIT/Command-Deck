@@ -98,8 +98,8 @@ export function bridge(b,{end,block,screens}){
  // Lit sill: two bars that follow the arc, as a hand rail and a kick light.
  for(const [y,z,h] of [[.74,15.66,.05],[.5,15.72,.035]]){curved(b,trim,{w:15.6,h:h+.05,d:.06,y,z});curved(b,beam,{w:15.4,h,d:.02,y,z:z+.04})}
  const screen=viewer(),glassPane=(()=>{const w=13.5,h=w/screen.aspect,g=new T.PlaneGeometry(w,h,40,1),v=g.attributes.position
-   for(let i=0;i<v.count;i++)v.setZ(i,bow(v.getX(i)));const m=mesh(b,g,screen.material,0,2.53,15.42);m.userData.keep=true;m.renderOrder=3;return m})()
- const wire=wireShip(b);wire.g.position.set(5.33,2.36,16.05);wire.g.scale.setScalar(.072);wire.g.traverse(o=>o.renderOrder=4)
+   for(let i=0;i<v.count;i++)v.setZ(i,bow(v.getX(i)));const m=mesh(b,g,screen.material,0,2.53,15.42);m.userData.keep=true;m.renderOrder=6.4;return m})()     // over the city's dome, under smoke in the room
+ const wire=wireShip(b);wire.g.position.set(5.33,2.36,16.05);wire.g.scale.setScalar(.072);wire.g.traverse(o=>o.renderOrder=6.5)
  block(0,0,15.95,18,1.5);for(const s of [-1,1])block(0,s*7.9,16.7,2,1.3)
 
  // ---- Helm and operations share one wing-shaped console with a central pedestal.
@@ -185,8 +185,9 @@ export function bridge(b,{end,block,screens}){
    beam.color.set(s.alert?0xffb9a4:0xeaf5ff).multiplyScalar(2.1*power);amber.color.set(s.alert?0xff3a22:0xff9a4c).multiplyScalar(1.7*power*pulse);ice.color.set(s.alert?0xff6a50:0x6cc6ff).multiplyScalar(1.5*power)
    if(dark>0){beam.color.lerp(emergency,dark*.95);ice.color.lerp(emergency,dark*.9);amber.color.lerp(emergency,dark*.6)}
    const live=p.deck===0&&p.z<33&&!p.out
-   glassPane.visible=wire.g.visible=live&&s.blackout<.5&&!(p.dark>.5)
-   if(live){screen.update(s,p);wire.update(s,dt)}
+   glassPane.visible=live&&s.blackout<.5&&!(p.dark>.5)
+   if(live)screen.update(s,p)
+   wire.g.visible=glassPane.visible&&screen.ship>.02;if(wire.g.visible)wire.update(s,dt,screen.ship)
  }}
 }
 // The horseshoe in plan: outer edge round the back, inner edge round the chair.

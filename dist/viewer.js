@@ -1,32 +1,57 @@
 // The main viewer: live instrument graphics drawn over the real view of space, and a wire
-// model of the ship built from the same surfaces as her hull. What it shows follows what the
-// ship is doing: navigation, flight in air, combat, or a damage plan.
+// model of the ship built from the same surfaces as her hull. In quiet flight it is a clear
+// window. A panel fades in at either end only while the situation calls for it: hud.js decides
+// which, and each is drawn here by one function.
 import {T,group} from './art.js'
 import {tone,display,pad} from './holo.js'
 import {ring,deck,belly,truss,crown,drum,pod,strut,mirrored,hardpoints} from './hullform.js'
-import {systems} from './ship.js'
+import {systems,stores} from './ship.js'
 import {kilometres} from './helm.js'
-import {altitude,speedLabel} from './aero.js'
+import {overlays} from './hud.js'
+import {drawPlan,losses} from './hullplan.js'
+import {aims} from './battle.js'
 
-const W=2304,H=496,{pale,ice,blue,dim,amber,red,faint,edge}=tone
-
-export function pageFor(s,p){
- if(p.trip?.type==='jump'||p.nav?.charging)return 'jump'
- if(s.enemy>0||s.incoming)return 'combat'
- if(p.airborne||p.landed)return 'air'
- return Object.keys(systems).some(k=>s.hp[k]<75||s.hazards[k])?'damage':'nav'
-}
-// Rows of [label, value, fraction 0..1 or null, colour] for the panel on the left.
-export function readings(s,p){
- const page=pageFor(s,p),a=p.air
- if(page==='combat')return ['TACTICAL',s.enemy>0?(s.locked?'TARGET LOCKED':'TRACKING CONTACT'):'INBOUND ORDNANCE',[
-   ['Range',Math.round(s.distance)+' m',s.distance/190,ice],['Contact hull',Math.ceil(s.enemy)+'%',s.enemy/100,red],['Contact shield',Math.ceil(s.enemyShield||0)+'%',(s.enemyShield||0)/100,amber],['Own shield',Math.ceil(s.shield)+'%',s.shield/100,ice],['Torpedo tubes',s.tubeStatus,null,s.reload?amber:ice]]]
- if(page==='air')return ['ATMOSPHERIC FLIGHT',p.planet.toUpperCase(),[
-   ['Altitude',p.landed?'Grounded':altitude(a.h),Math.min(1,a.h/900),ice],['Airspeed',speedLabel(a.v||0),Math.min(1,(a.v||0)/118),ice],['Hull temperature',Math.round(20+(a.heat||0)*1180)+' °C',Math.min(1,a.heat||0),a.heat>.6?red:amber],['Heat shield',Math.round((a.shield??1)*(a.shield>1?1:100))+'%',Math.min(1,a.shield>1?a.shield/100:a.shield??1),ice],['Landing gear',a.gearDown?'Down':'Up',null,ice]]]
- if(page==='jump')return ['HYPERDRIVE',p.trip?'IN TRANSIT':'FIELD SPOOLING',[
-   ['Field strength',Math.round((p.trip?1:p.nav.spool)*100)+'%',p.trip?1:p.nav.spool,ice],['Origin',p.sector,null,ice],['Destination',p.dest,null,amber],['Core temperature',Math.round(s.heat)+' °C',s.heat/115,s.heat>84?red:amber],['Drive integrity',Math.ceil(s.hp.drive)+'%',s.hp.drive/100,ice]]]
- return [page==='damage'?'DAMAGE CONTROL':'NAVIGATION',(p.docked?'HAVEN':p.planet).toUpperCase(),[
+const ground={fill:'rgba(5,17,31,.64)'}
+const W=2304,H=496,{pale,ice,blue,dim,amber,red,faint,edge}=tone,top=96,tall=376
+// Rows of [label, value, fraction 0..1 or null, colour].
+const readings={
+ // The enemy is marked on the enemy. This panel is about her own weapons.
+ combat:s=>['Weapons',s.battle?'Aim · '+aims[s.battle.aim]:s.locked?'Target locked':'No lock',[
+   ['Torpedo tubes',s.tubeStatus,s.reload?1-s.reload/5.4:s.tubes?1:0,s.reload||!s.tubes?amber:ice],['Missiles',s.missiles,s.missiles/stores.missiles,s.missiles<6?red:ice],
+   ['Gun batteries',Math.ceil(s.hp.guns)+'%',s.hp.guns/100,s.hp.guns<50?red:ice],['Core temperature',Math.round(s.heat)+' °C',s.heat/115,s.heat>84?red:amber],
+   s.battle?['Decoys',s.battle.decoys,s.battle.decoys/3,ice]:['Shields',Math.ceil(s.shield)+'%',s.shield/100,ice]]],
+ jump:(s,p)=>['Hyperdrive',p.trip?'In transit':'Field forming',[
+   ['Field strength',Math.round((p.trip?1:p.nav.spool)*100)+'%',p.trip?1:p.nav.spool,ice],['From',p.trip?.from||p.sector,null,ice],['To',p.dest,null,amber],['Core temperature',Math.round(s.heat)+' °C',s.heat/115,s.heat>84?red:amber],['Engines',Math.ceil(s.hp.drive)+'%',s.hp.drive/100,ice]]],
+ nav:(s,p)=>['Navigation',p.docked?s.port:p.planet,[
    ['Range',p.docked?'Alongside':kilometres(p.nav.range).toLocaleString('en-US')+' km',p.docked?0:p.nav.range,ice],['Closing',Math.round(Math.max(0,-(p.nav.rate||0))*3880)+' km/s',Math.min(1,-(p.nav.rate||0)*8),ice],['Thrust',Math.round(s.speedNow)+'%',s.speedNow/100,ice],['Core temperature',Math.round(s.heat)+' °C',s.heat/115,s.heat>84?red:amber],['Cabin oxygen',Math.floor(s.o2)+'%',s.o2/100,s.o2<60?red:ice]]]
+}
+function table({text,title,rect,bar,frame},page,s,p){
+ const x=34,w=566,[head,sub,rows]=readings[page](s,p)
+ frame(x,top,w,tall,ground);title(head,x+30,top+36,26);text(sub,x+w-30,top+36,24,amber,'right',{weight:650});rect(x+30,top+66,w-60,2,edge)
+ rows.forEach(([k,v,f,c],i)=>{
+   const y=top+100+i*56;text(k,x+30,y,23,dim);text(v,x+w-30,y,27,pale,'right',{weight:650})
+   if(f===null)rect(x+30,y+20,w-60,2,faint);else bar(x+30,y+18,w-60,f,c,{h:7,n:42})
+ })
+}
+// The pilot's panel, the same one that follows the flight outside.
+function pilot(d,s,p,panel){
+ if(!panel)return
+ d.frame(34,top,494,tall,ground);d.a.drawImage(panel,44,top+8,474,387*.92)
+}
+// Her own state: systems to the left, the wire model over the rest.
+function ship({text,title,frame,dial},s){
+ const w=640,x=W-34-w,worst=Object.keys(systems).reduce((a,b)=>s.hp[a]<s.hp[b]?a:b),bad=s.hp[worst]<75
+ frame(x,top,w,tall,ground);title('Meridian',x+30,top+36,26);text(bad?systems[worst]+' damaged':'All systems sound',x+w-30,top+36,24,bad?red:amber,'right',{weight:650})
+ Object.keys(systems).forEach((k,i)=>{
+   const v=s.hp[k]/100,cy=top+94+i*58,c=v<.4?red:v<.75?amber:ice
+   dial(x+54,cy,19,v,c);text(systems[k],x+88,cy-10,21,dim);text(Math.ceil(s.hp[k])+'%'+(s.repair===k?' · Repairing':''),x+88,cy+13,22,s.repair===k?amber:pale,'left',{weight:650})
+ })
+}
+// The hull from above with its four shield arcs, for a battle.
+function plan(d,s){
+ const w=560,x=W-34-w,[whole,,crew]=losses(s)
+ d.frame(x,top,w,tall,ground);drawPlan(d,s,{x:x+w/2,y:top+168,scale:11})
+ d.text('Structure',x+30,top+tall-46,20,dim);d.text(whole,x+30,top+tall-22,25,pale,'left',{weight:650});d.text('Crew',x+w-30,top+tall-46,20,dim,'right');d.text(crew,x+w-30,top+tall-22,25,s.frame.missing?red:pale,'right',{weight:650})
 }
 function ruler({text,title,line,rect,dot},s){
  const mid=W/2,y=52,span=690
@@ -39,53 +64,44 @@ function ruler({text,title,line,rect,dot},s){
  }
  dot(mid,y-9,15,amber);title(pad(s.heading)+'°',mid,y+42,30,'#ffe9cd','center')
 }
-function reticle({a,line,arc,dot},s,p){
- const x=W/2,y=292,bank=p.motion?.bank||0
- for(let i=0;i<=40;i++){const t=Math.PI*(1.12+.76*i/40);dot(x+Math.cos(t)*168,y+Math.sin(t)*168,i%5?2.4:4,i%5?'rgba(242,186,101,.6)':amber)}
- a.save();a.translate(x,y);a.rotate(-bank)
- const nod=(s.pitch||0)*2.4
- for(const side of [-1,1]){line([[side*250,nod],[side*120,nod],[side*108,nod+12]],'rgba(169,226,255,.75)',2.5);for(const k of [-1,1])line([[side*170,nod+k*46],[side*206,nod+k*46]],'rgba(169,226,255,.35)',2)}
- a.restore()
- arc(x,y,9,'rgba(238,248,255,.8)',2);for(const [u,v] of [[1,0],[-1,0],[0,1]])line([[x+u*16,y+v*16],[x+u*32,y+v*32]],'rgba(238,248,255,.8)',2)
+// Where the bow points. In the air it grows wings that stay level while she banks.
+function reticle({a,line,arc,dot},s,p,full){
+ const x=W/2,y=292,ink='rgba(238,248,255,.62)'
+ arc(x,y,9,ink,2);for(const [u,v] of [[1,0],[-1,0],[0,1]])line([[x+u*16,y+v*16],[x+u*30,y+v*30]],ink,2)
+ if(p.airborne||full){
+   const nod=(s.pitch||0)*2.4
+   a.save();a.translate(x,y);a.rotate(-(p.motion?.bank||0))
+   for(const side of [-1,1]){line([[side*250,nod],[side*120,nod],[side*108,nod+12]],'rgba(169,226,255,.7)',2.5);for(const k of [-1,1])line([[side*170,nod+k*46],[side*206,nod+k*46]],'rgba(169,226,255,.32)',2)}
+   a.restore()
+ }
+ if(!full)return
  const thrust=s.speedNow/100
+ for(let i=0;i<=40;i++){const t=Math.PI*(1.12+.76*i/40);dot(x+Math.cos(t)*168,y+Math.sin(t)*168,i%5?2.4:4,i%5?'rgba(242,186,101,.6)':amber)}
  arc(x,y,150,faint,7,Math.PI*.2,Math.PI*.8);arc(x,y,150,ice,7,Math.PI*(.8-.6*thrust),Math.PI*.8)
 }
-function left(d,s,p){
- const {text,title,rect,bar,frame}=d,x=34,y=96,w=566,[head,sub,rows]=readings(s,p)
- frame(x,y,w,376);title(head,x+30,y+34,27);text(sub,x+30,y+67,21,s.enemy>0||s.incoming?red:amber,'left',{weight:650})
- rect(x+30,y+88,w-60,2,edge)
- rows.forEach(([k,v,f,c],i)=>{
-   const v0=y+120+i*53
-   text(k,x+30,v0,22,dim);text(v,x+w-30,v0,26,pale,'right',{weight:650})
-   if(f===null){rect(x+30,v0+19,w-60,2,faint);return}
-   bar(x+30,v0+17,w-60,f,c,{h:7,n:42})
- })
-}
-function right(d,s,p){
- const {text,title,frame,dial}=d,w=640,x=W-34-w,y=96
- frame(x,y,w,376);title('MERIDIAN',x+30,y+34,27)
- const worst=Object.keys(systems).reduce((a,b)=>s.hp[a]<s.hp[b]?a:b),bad=s.hp[worst]<75
- text(s.alert?'RED ALERT':bad?systems[worst].toUpperCase()+' DAMAGED':'ALL DECKS NOMINAL',x+w-30,y+34,20,s.alert||bad?red:amber,'right',{weight:650})
- // Gauges for the five systems stand to the left; the wire model floats over the rest.
- Object.keys(systems).forEach((k,i)=>{
-   const v=s.hp[k]/100,cy=y+92+i*58,c=v<.4?red:v<.75?amber:ice
-   dial(x+54,cy,19,v,c)
-   text(systems[k],x+88,cy-9,19,dim);text(Math.ceil(s.hp[k])+'%'+(s.repair===k?'  repairing':''),x+88,cy+13,20,s.repair===k?amber:pale,'left',{weight:650})
- })
-}
-function strip(d,s){
- const {line}=d,x0=650,x1=W-720,w=x1-x0,y=468
- line([[x0,y],[x0+40,y],[x0+58,y-14],[x1-58,y-14],[x1-40,y],[x1,y]],edge,2)
- // Two minutes of thrust, heat and shield as fine traces.
- ;[[0,ice],[1,amber],[2,blue]].forEach(([k,c])=>{const rows=s.history;if(rows.length<2)return;line(rows.map((r,i)=>[x0+80+(w-160)*i/Math.max(1,rows.length-1),y-20-r[k]*.34]),c,2)})
+// Two minutes of thrust, heat and shield as fine traces.
+function strip({line},s){
+ const x0=650,x1=W-720,w=x1-x0,y=468,rows=s.history
+ line([[x0,y],[x0+40,y],[x0+58,y-14],[x1-58,y-14],[x1-40,y],[x1,y]],edge,2);if(rows.length<2)return
+ for(const [k,c] of [[0,ice],[1,amber],[2,blue]])line(rows.map((r,i)=>[x0+80+(w-160)*i/Math.max(1,rows.length-1),y-20-r[k]*.34]),c,2)
 }
 export function viewer(){
  const screen=display(W,H,{glass:true}),{material}=screen;material.color.setScalar(1.3)
- const render=(d,s,p)=>{ruler(d,s);reticle(d,s,p);left(d,s,p);right(d,s,p);strip(d,s)}
+ // What stands at each end, and how far it has faded in. The old panel leaves before the new one comes.
+ const ends=[{page:'',mix:0},{page:'',mix:0}]
+ const render=(d,s,p)=>{
+   const full=p.display==='full'
+   if(full){ruler(d,s);strip(d,s)}
+   reticle(d,s,p,full)
+   const paint={air:()=>pilot(d,s,p,p.panel),ship:()=>ship(d,s),plan:()=>plan(d,s)}
+   for(const {page,mix} of ends)if(page&&mix>.02){d.a.globalAlpha=mix;d.a.save();(paint[page]||(()=>table(d,page,s,p)))();d.a.restore();d.a.globalAlpha=1}
+ }
  let last=-1
- return {material,aspect:W/H,update(s,p){
-   if(Math.abs(s.t-last)<.1)return
-   last=s.t;screen.draw(render,s,p)
+ return {material,aspect:W/H,get ship(){return ends[1].page==='ship'?ends[1].mix:0},update(s,p){
+   const dt=s.t-last;if(dt>=0&&dt<.066)return
+   last=s.t
+   overlays(s,p).forEach((page,i)=>{const e=ends[i];if(e.page!==page&&e.mix<.02)e.page=page;const goal=e.page===page&&page?1:0;e.mix+=Math.max(-1,Math.min(1,goal-e.mix))*Math.min(1,Math.max(0,dt)*6)})
+   screen.draw(render,s,p)
  }}
 }
 // Wire model: contour lines of each hull surface, sampled once. Zones light up when hurt.
@@ -105,9 +121,9 @@ export function wireShip(parent){
    const spots=(Array.isArray(at)?at:[at]).map(o=>{const m=new T.LineSegments(new T.WireframeGeometry(burst),glow(0xff4a36));m.position.set(...o.p);g.add(m);return m})
    zones[k]=spots
  }
- return {g,lines,update(s,dt){
+ return {g,lines,update(s,dt,mix=1){
    g.rotation.y=.62+Math.sin(s.t*.16)*.5;g.rotation.x=.5
-   lines.material.color.set(s.alert?0xff8a6a:0x4fb4ff);lines.material.opacity=.42+.06*Math.sin(s.t*9)
-   for(const [k,list] of Object.entries(zones)){const hurt=1-s.hp[k]/100;list.forEach((m,i)=>{m.visible=hurt>.04;m.scale.setScalar(.35+hurt*.9);m.rotation.y=s.t*.7+i;m.material.opacity=(.35+.3*Math.sin(s.t*6))*Math.min(1,.4+hurt)})}
+   lines.material.color.set(s.alert?0xff8a6a:0x4fb4ff);lines.material.opacity=(.42+.06*Math.sin(s.t*9))*mix
+   for(const [k,list] of Object.entries(zones)){const hurt=1-s.hp[k]/100;list.forEach((m,i)=>{m.visible=hurt>.04;m.scale.setScalar(.35+hurt*.9);m.rotation.y=s.t*.7+i;m.material.opacity=(.35+.3*Math.sin(s.t*6))*Math.min(1,.4+hurt)*mix})}
  }}
 }

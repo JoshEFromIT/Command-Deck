@@ -3,19 +3,11 @@
 // Every mark on it is measured from the state the physics uses, or from the same formulas.
 import {kit,tone,pad} from './holo.js'
 import {clamp} from './ship.js'
-import {altitude,speedLabel,heating,shielded,slowest,top,crushDepth,sea} from './aero.js'
+import {altitude,speedLabel,heating,shielded,slowest,top,crushDepth,sea,phaseOf} from './aero.js'
 import {guide,slope,pace} from './glide.js'
 import {ground} from './world.js'
 const {pale,ice,blue,dim,amber,red,faint,edge}=tone,{sin,cos,max,min,abs,round,hypot,PI}=Math
 const good='#8ff0c4',W=480,H=392
-export function phaseOf(p){
- const a=p.air
- if(p.landed)return 'down'
- if(!p.airborne)return ''
- if(a.sub>.25)return 'sea'
- if(a.hover||a.gear>.5&&a.agl<40)return 'hover'
- return a.h>470||a.plasma>.45?'entry':'air'
-}
 const rate=v=>{const m=v*6;return (m>0?'+':m<0?'−':'')+(abs(m)<9.95?abs(m).toFixed(1):round(abs(m)))+' m/s'}
 const tint=(v,warn,bad)=>v>=bad?red:v>=warn?amber:ice
 function gauge({text,bar},x,y,w,label,value,f,color){text(label,x,y,21,dim);text(value,x+w,y,23,pale,'right',{weight:650});bar(x,y+16,w,f,color,{h:7,n:14})}
