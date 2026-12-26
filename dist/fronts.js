@@ -172,7 +172,7 @@ if(part>-.5){
         if(style>1.5&&!shop){float hem=min(fract(pf),1.-fract(pf))*pw,draw0=.05*h1(id+11.)*2.;blind=max(blind,(1.-smoothstep(draw0-.01,draw0+.01,hem))*step(.35,h1(id+13.)));}
         float RW=shop?B:B<.75?B*2.:B>3.?1.5:B,dep=shop?1.3:.9+.8*h1(id+6.),lamp=0.;vec3 room=vec3(0.),hue=mix(vec3(1.,.7,.4),vec3(.8,.92,1.),step(style<.5?.3:.65,h1(vec2(floor(id.x*.25),id.y)+9.)));
         if(near>0.&&bar+panel+blind<1.9){
-          vec2 r=vec2(mod(i*B+q.x,RW),gy);vec3 t0=vec3(((look0.x>0.?RW:0.)-r.x)/look0.x,((look0.y>0.?(shop?.78:H):0.)-r.y)/look0.y,dep/look0.z);float t=min(t0.x,min(t0.y,t0.z));vec3 a=vec3(r,0.)+look0*t;vec2 rid=vec2(floor((i*B+q.x)/RW),j2);float rh=h1(rid+floor(s*313.));lamp=step(shop?.1:.66,rh);
+          vec2 r=vec2(mod(i*B+q.x,RW),gy);vec3 t0=vec3(((look0.x>0.?RW:0.)-r.x)/look0.x,((look0.y>0.?(shop?.78:H):0.)-r.y)/look0.y,dep/look0.z);float t=min(t0.x,min(t0.y,t0.z));vec3 a=vec3(r,0.)+look0*t;vec2 rid=vec2(floor((i*B+q.x)/RW),j2);float rh=h1(rid+floor(s*313.));lamp=step(shop?.1:.66-.3*dusk,rh);
           vec3 tone=mix(vec3(.45,.42,.37),vec3(.33,.38,.42),h1(rid+3.));tone=t==t0.z?tone*(.7+.4*step(.4,h1(vec2(floor(a.x*5.),rid.y+rh*9.)))*step(a.y,.4)):t==t0.y?(look0.y>0.?vec3(.55):vec3(.16,.12,.085)):tone*.8;
           if(shop&&t!=t0.y){
             // Shelves of goods, clothes on stands, or the dim back of a café.
@@ -182,7 +182,7 @@ if(part>-.5){
             else tone*=vec3(.55,.4,.28)*(.6+.5*step(.62,fract(x1*3.)));}
           float shine=lamp*(.55+.9*exp(-6.*pow(length(vec2(a.x-RW*.5,a.z-dep*.5)),2.))*step(0.,look0.y)*step(t0.y,min(t0.x,t0.z)));room=tone*(hue*shine*power*(shop?.95:.8)+pow(hazeTint,vec3(2.2))*.6*(.3+.7*airness)*exp(-a.z*1.7)*day.y);
         }
-        room=mix(hue*mix(step(.8,h1(id*1.3+floor(s*517.))),.2,smoothstep(.12,.5,size0))*.09*power,room,near);
+        room=mix(hue*mix(step(.8-.34*dusk,h1(id*1.3+floor(s*517.))),.2+.25*dusk,smoothstep(.12,.5,size0))*(.09+.42*dusk)*power,room,near);
         // Each pane hangs a little differently, so a front never shows one unbroken picture.
         vec3 nl=normalize(n0+side1*((h1(id+3.)-.5)*.05+(fract(pf)-.5)*.012)+vec3(0.,(h1(id+5.)-.5)*.045+(fract((gy-lo)/(hi-lo))-.5)*.01,0.));float grazing=pow(1.-max(0.,dot(-ray,nl)),5.),glint=shiny+(1.-shiny)*grazing;vec3 seen=mirror(vLand,reflect(ray,nl))*mix(coat,vec3(1.),grazing)*glint;
         c0=mix(tint,cloth,blind);g0=mix(room,cloth*.02,blind)*(1.-glint)+seen;r0=.07;metal0=0.;own=1.-bar;
@@ -214,8 +214,12 @@ if(part>-.5){
       // nothing that flickers.
       float lv=max(0.,log2(size0/.32)),l0=floor(lv);vec2 cell=vec2(floor(x/max(.3,min(B,.62))),j);float some=mix(h1(floor(cell/exp2(l0))+s*19.),h1(floor(cell/exp2(l0+1.))+s*19.),lv-l0),calm=1.-.45*smoothstep(1.,4.,lv);some=.5+(some-.5)*calm;
       vec2 lost=clamp(1.-abs(sun0.xy)/max(sun0.z,.05)*deep/vec2(max(.05,o.z-o.x),through?99.:max(.05,o.w-o.y)),0.,1.);float grazing=pow(1.-max(0.,dot(-ray,n0)),5.),glint=shiny+(1.-shiny)*grazing,far=1.-detail;
+      // Lamps behind the glass: window by window as long as they can be told apart; then no more than
+      // a shimmer round their average, with a storey here and there that works late.
+      float alight=.2+.14*dusk,lone=step(1.-alight,h1(cell*1.7+s*83.)),late=h1(vec2(j,s*37.)),blur0=smoothstep(.1,1.1,lv);
+      float lights0=mix(lone,alight*(.04+3.*some*some*some*some+1.2*step(.93,late)*(1.-smoothstep(1.5,3.,lv))),blur0)*(.05+.44*dusk)*mix(.55,1.25,h1(vec2(s*61.,3.)));
       vec3 avg=mix(wall,mix(tint*1.3,style<.5?frame*.5:vec3(.33,.32,.3),style<.5?.12:.28*smoothstep(.55,.95,some)),share);base=mix(base,avg,far);
-      glow+=(mirror(vLand,reflect(ray,normalize(n0+side1*(some-.5)*.05+vec3(0.,.05*(some-.5),0.))))*mix(coat,vec3(1.),grazing)*glint*(.5+some)+vec3(1.,.75,.5)*.02*step(.8,some)*power)*share*far;day.x*=mix(1.,mix(1.,lost.x*lost.y,share),far);rough=mix(rough,mix(.78,.2,share),far);metal*=1.-far;own=max(own,share*far);
+      glow+=(mirror(vLand,reflect(ray,normalize(n0+side1*(some-.5)*.05+vec3(0.,.05*(some-.5),0.))))*mix(coat,vec3(1.),grazing)*glint*(.5+some)+mix(vec3(1.,.75,.5),vec3(.8,.9,1.),step(.62,fract(s*29.)))*lights0*power)*share*far;day.x*=mix(1.,mix(1.,lost.x*lost.y,share),far);rough=mix(rough,mix(.78,.2,share),far);metal*=1.-far;own=max(own,share*far);
     }
     // Now and then a floor of machines behind louvres.
     if(tall>12.&&!shop&&!solid&&mod(j+floor(s*9.),11.+floor(s*7.))<.5&&j>0.){float slat=.5+.5*step(.45,fract(y/.045));slat=mix(slat,.75,smoothstep(.01,.03,px.y));base=mix(vec3(.1,.105,.11),frame,.45)*slat;own=0.;glow=vec3(0.);rough=.6;metal=.2;facing=vec3(0.,0.,1.);}

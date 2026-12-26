@@ -181,7 +181,7 @@ export function atmosphericFX(scene,land,hull){
      const o=new T.Sprite(new T.SpriteMaterial({map:puff,transparent:true,depthWrite:false,toneMapped:false,rotation:(rand()-.5)*.5}))
      o.material.color.setRGB(.62+.38*up,.7+.3*up,.82+.18*up).multiplyScalar(gain*(.72+.34*up))
      o.scale.set(scale*(1.25+rand()*.4),scale*(flat+.18*rand()),1)
-     o.userData={x:x+Math.sin(a)*out,z:z+Math.cos(a)*out*.7,y:base+up*w*flat*.62,strong:strong*(.8+rand()*.4)}
+     o.userData={x:x+Math.sin(a)*out,z:z+Math.cos(a)*out*.7,y:base+up*w*flat*.62,strong:strong*(.8+rand()*.4),own:o.material.color.clone()}
      root.add(o);clouds.push(o)
    }
  }
@@ -201,7 +201,8 @@ export function atmosphericFX(scene,land,hull){
  const ringMark=mesh(guide,new T.RingGeometry(9.3,10,96).rotateX(-PI/2),lit(0x7fe8ff,{transparent:true,opacity:.6,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}));let draped=null
  // It lies on the ground, whatever shape the ground is.
  const drape=site=>{if(draped===site)return;draped=site;const v=ringMark.geometry.attributes.position;for(let i=0;i<v.count;i++)v.setY(i,Math.max(sea,ground(site.x+v.getX(i),site.z+v.getZ(i)))-site.h+.12);v.needsUpdate=true}
- return {update(p,s,dt,puffs=true){
+ // `shine` is how bright the day is, `grey` how overcast.
+ return {update(p,s,dt,puffs=true,shine=1,grey=0){
    let a=p.air,h=a.h
    root.visible=p.airborne||p.landed
    const veil=smooth((620-h)/160)
@@ -210,7 +211,8 @@ export function atmosphericFX(scene,land,hull){
      o.position.set(wrap(c.x+s.t*2.2,a.x),c.y,wrap(c.z,a.z))
      const range=Math.hypot(o.position.x-a.x,o.position.z-a.z,h-c.y)
      o.visible=puffs&&(p.graphics!=='Performance'||o.id%2===0)&&a.sub<.5
-     o.material.opacity=veil*c.strong*smooth((range-20)/75)*(1-smooth((range-520)/230))
+     if(o.visible)o.material.color.copy(c.own).multiplyScalar(shine*(1-.35*grey));
+     o.material.opacity=veil*Math.min(1,c.strong*(1+.7*grey))*smooth((range-20)/75)*(1-smooth((range-520)/230))
    }
    trails.visible=p.airborne&&p.out
    const site=p.landing?.site,free=!!site?.free;guide.position.set(site?.x||0,free?site.h:0,site?.z||0)

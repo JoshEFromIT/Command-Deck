@@ -45,7 +45,7 @@ export const fieldTop=130       // height above ground at which the lift field l
 // It has cells of its own, so that even with her engines shot to pieces she can always lift off again.
 export const reserve=.45
 const held=(agl,drive)=>15*Math.max(drive,reserve)*smooth(170,110,agl)
-function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0,bold=0},{ground,over=ground,drive=1,assist=true,edge=1350,solid,dead=false},dt){
+function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0,bold=0},{ground,over=ground,drive=1,assist=true,edge=1350,solid,dead=false,wind=null},dt){
  // With nobody left to fly her she rolls over on one side, drops her nose and goes down.
  a.adrift=dead?(a.adrift||0)+dt:0;const limp=smooth(0,3.4,a.adrift)
  if(dead){a.hover=assist=false;x=(a.bank<0?.62:-.62)*limp;y=.8*limp;thrust=lever=rudder=0;brake=0}
@@ -101,6 +101,12 @@ function tick(a,{x=0,y=0,thrust=0,sens=1,ahead=0,rudder=0,lift:lever=0,brake=0,b
    force=push*thrust*drive*(1-.25*wet)*clamp((orbital+4-a.v)/44,0,1)
    const drag=(.0057*rho*(1+.8*a.shield+.35*a.gear+.5*Math.abs(a.pitch))+.066*wet)*a.v*a.v+(.9*wet+(a.gear>.5&&a.agl<40?.5:0))*a.v*.4+brake*(5+.06*a.v)
    a.v=Math.max(0,a.v+(force*Math.cos(a.pitch)-drag-weight(a.v)*Math.sin(Math.atan2(a.vh,Math.max(8,a.v)))*.8)*dt)
+ }
+
+ // Gusts push her about, less the higher she is; on the ground her weight holds her.
+ if(wind&&a.rest<=0&&!wet){
+   const c=Math.cos(a.yaw),q=Math.sin(a.yaw),k=smooth(560,300,a.h)*dt;a.slip+=(c*wind[0]-q*wind[1])*k;a.vh+=wind[2]*k*smooth(1,14,a.agl);a.roll+=wind[2]*(a.hover?.1:.45)*k
+   if(a.hover)a.v-=(q*wind[0]+c*wind[1])*k
  }
 
  // The lift jets take a moment to build. Until they carry her weight she stays on her legs.

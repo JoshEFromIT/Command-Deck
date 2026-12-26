@@ -7,7 +7,7 @@ import {grove,wild,woodland} from './woods.js'
 import {port} from './port.js'
 import {toTown,outline,bed} from './capital.js'
 import {downtown} from './downtown.js'
-import {shared as town,daylight} from './masonry.js'
+import {shared as town,daylight,drips} from './masonry.js'
 import {scarred} from './scars.js'
 import {sea} from './aero.js'
 
@@ -33,12 +33,13 @@ vec2 dents(sampler2D m,vec2 p,vec2 dx,vec2 dy,float o,float f){
   mat2 a=spin(o),b=spin(o+1.);float s=1./(6.5*exp2(o)),t=s*.5;
   vec2 u=textureGrad(m,a*p*s,a*dx*s,a*dy*s).xy,v=textureGrad(m,b*p*t,b*dx*t,b*dy*t).xy;
   return mix((u*2.-1.)*a,(v*2.-1.)*b,f);}`
+const puddles=drips.replaceAll('h1(','hash2(').replaceAll('clock','time')
 function groundMaterial(shared){
  const m=new T.MeshStandardMaterial({roughness:.94,metalness:0})
  m.onBeforeCompile=s=>{
    Object.assign(s.uniforms,shared,town,wild,Object.fromEntries(Object.entries(scans).map(([k,value])=>[k,{value}])))
    s.vertexShader='varying vec3 vLand;varying vec3 vUp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLand=position;vUp=normal;')
-   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform mat3 normalMatrix;uniform float cold,time,molten;uniform vec3 soilA,soilB,rockA,rockB;\n${noise}\n${grove}\n${daylight}\n${scan}\n${scarred}\n`+s.fragmentShader
+   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform mat3 normalMatrix;uniform float cold,time,molten,dusk;uniform vec4 soak,gale,cover;uniform vec3 soilA,soilB,rockA,rockB;\n${noise}\n${grove}\n${daylight}\n${scan}\n${scarred}\n${puddles}\n`+s.fragmentShader
      .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );if(UNROLLED_LOOP_INDEX==0)directLight.color*=daylight(vLand).x;'))
      .replace('#include <color_fragment>',`#include <color_fragment>
        vec2 g=vLand.xz;vec3 pit=scarred(g);if(pit.x>.5)discard;float range=length(vViewPosition),near=1.-smoothstep(60.,420.,range),middle=1.-smoothstep(300.,1500.,range);
@@ -77,17 +78,24 @@ function groundMaterial(shared){
        c=mix(c,mix(vec3(.4,.41,.36),vec3(.16,.2,.22),deep)*(.5+.5*lum),wet*.86);
        c+=wet*vec3(.32,.5,.5)*(1.-molten)*caustic(g*.32,time)*exp(-deep*3.2)*near;
        c=mix(c,vec3(.022,.019,.016),pit.y*smoothstep(.15,.6,mid+pit.y*.5)*.9*(1.-wet));
+       // Where the woods have burnt: ash and charcoal, and a rim of fire creeping outward.
+       vec2 burnt=singed(g)*smoothstep(.02,.25,grove(g,y)+.1*flat0);if(burnt.x>.01)c=mix(c,mix(vec3(.02,.018,.017),vec3(.16,.155,.15),smoothstep(.62,.8,value2(g*.7)*.6+mid*.4)*.6),burnt.x*.94*(1.-wet));lit0=burnt.y*smoothstep(.35,.75,value2(g*1.7+vec2(time*.7,-time*.5))*.6+value2(g*4.1-time*.9)*.4);
+       // Rain soaks in and stands where it is level; a gale drives snow or sand along in streaks.
+       pools=soak.x*(1.-wet)*(1.-snow)*smoothstep(.95,.99,vUp.y)*smoothstep(.55,.64,mid+(lum-1.)*.06);c*=1.-soak.x*(1.-wet)*(1.-snow)*mix(.3,.55,pools);
+       if(gale.w>.02){vec2 w=gale.xy,q=vec2(dot(g,w)-gale.z*3.,dot(g,vec2(-w.y,w.x)));q.y+=2.4*value2(q*vec2(.045,.09));c=mix(c,cover.rgb*1.1,smoothstep(.5,.76,value2(q*vec2(.07,.8))*.6+value2(q*vec2(.17,2.1)+9.)*.4)*smoothstep(.3,.62,value2(vec2(q.x*.02+gale.z*.05,q.y*.05)))*gale.w*.7*(1.-wet)*(1.-smoothstep(260.,700.,range)));}
        diffuseColor.rgb=c;
        // Young lava in the low ground, brightest in its cracks.
        float vein=pow(1.-abs(fbm2(g*.021+large)*2.-1.),20.)+.5*pow(1.-abs(value2(g*.19+mid*2.)*2.-1.),9.)*smoothstep(.52,.72,large);lava=molten*vein*smoothstep(52.,2.,y)*(.75+.25*sin(time*.7+large*30.));`)
      .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*='+skyShare+';')
-     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.42,damp*(1.-wet)*.8);roughnessFactor=mix(roughnessFactor,.7,snow);')
-     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=mix(vec3(1.,.12,.02),vec3(1.,.55,.16),clamp(lava,0.,1.))*lava*2.4;')
-     .replace('void main() {','float lava=0.;\nvoid main() {')
+     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.42,damp*(1.-wet)*.8);roughnessFactor=mix(roughnessFactor,.7,snow);roughnessFactor=mix(roughnessFactor,mix(.5,.08,pools),soak.x*(1.-wet)*(1.-snow));')
+     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=mix(vec3(1.,.12,.02),vec3(1.,.55,.16),clamp(lava,0.,1.))*lava*2.4;totalEmissiveRadiance+=vec3(1.,.3,.045)*lit0*3.4;')
+     .replace('void main() {','float lava=0.,pools=0.,lit0=0.;\nvoid main() {')
      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
        {float w=3.6,c0=cut,cx=crag((g+vec2(w,0.))*.034+large*1.4),cz=crag((g+vec2(0.,w))*.034+large*1.4);
         vec3 slope=relief0+vec3(c0-cx,0.,c0-cz)*3.2*(1.-smoothstep(1100.,2600.,range))*mix(1.,.3,flat0);
-        normal=normalize(normal+normalMatrix*slope);}`)
+        normal=normalize(normal+normalMatrix*slope);
+        // Standing water is level, and rings with every drop.
+        if(pools>.01){vec2 rings=soak.y>.02&&range<60.?dripping(g)*soak.y*.7*(1.-smoothstep(25.,60.,range)):vec2(0.);normal=normalize(mix(normal,normalMatrix*normalize(vec3(rings.x,1.,rings.y)),pools));}}`)
  }
  return m
 }
@@ -133,7 +141,7 @@ function seaMesh(parent,shared){
    vertexShader:`attribute float depth;varying vec3 toEye;varying vec2 at;varying float under;${falls}
    // The waves are worked out in the frame of the land, which turns and tilts round the ship.
    void main(){at=position.xz;under=depth;vec4 p=modelMatrix*vec4(position,1.);p.xyz=falls(p.xyz);toEye=transpose(mat3(modelMatrix))*(cameraPosition-p.xyz);gl_Position=projectionMatrix*viewMatrix*p;}`,
-   fragmentShader:`varying vec3 toEye;varying vec2 at;varying float under;uniform float time,fade,hazeDensity,cold,molten;uniform vec3 haze,shoal,abyss,wash;${noise}${heaven}
+   fragmentShader:`varying vec3 toEye;varying vec2 at;varying float under;uniform float time,fade,hazeDensity,cold,molten;uniform vec3 haze,shoal,abyss,wash;uniform vec4 soak;${noise}${heaven}
    // Long swell everywhere, chop only where it is large enough on screen to resolve.
    float swell(vec2 p,float t,float f){return .34*value2(p*.031+vec2(t*.05,t*.03))+mix(.12,.32,f)*value2(p*.09+vec2(t*.12,t*.05))+f*(.2*value2(p*.31-vec2(t*.19,-t*.11))+.1*value2(p*.9+vec2(-t*.35,t*.4))+.045*value2(p*2.7+t*.6));}
    void main(){
@@ -142,10 +150,12 @@ function seaMesh(parent,shared){
     // Thrusters blow a dish in the water and drive ripples out of it.
     float q=length(at-wash.xy),blown=wash.z*smoothstep(34.,5.,q),beat=q*2.4-time*15.;h+=blown*sin(beat)*.16;
     vec3 n=normalize(vec3((h-swell(at+vec2(e,0.),time,fine))/e*(.7+.9*fine),1.,(h-swell(at+vec2(0.,e),time,fine))/e*(.7+.9*fine)));if(blown>0.)n=normalize(n+vec3((at-wash.xy)/max(q,.5)*cos(beat)*blown*.5,0.).xzy);
+    if(soak.z>.01)n=normalize(vec3(n.x*(1.+1.1*soak.z),1.,n.z*(1.+1.1*soak.z)));
+    if(soak.y>.02&&range<160.){vec2 q=at*3.1;n=normalize(n+vec3(value2(q+vec2(time*9.,3.))-value2(q+vec2(7.,time*11.)),0.,value2(q.yx-vec2(time*10.,1.))-value2(q.yx+vec2(5.,time*8.)))*.34*soak.y*(1.-range/160.));}
     if(!gl_FrontFacing){
       // From below: a bright window overhead, dark mirror toward the horizon.
       float window=smoothstep(.52,.86,abs(view.y)+(h-.5)*.32);
-      vec3 c=mix(vec3(.01,.075,.11),vec3(.42,.78,.86),window)+vec3(.7,.9,.9)*pow(window,6.)*.35;
+      vec3 c=mix(haze*.7,vec3(.42,.78,.86)*mix(1.,.55,gloom.a),window)+vec3(.7,.9,.9)*pow(window,6.)*.35;
       gl_FragColor=vec4(mix(c,haze,1.-exp(-pow(range*hazeDensity,2.))),fade);${screenColor}return;
     }
     float fresnel=.03+.97*pow(1.-max(0.,dot(n,view)),5.);
@@ -156,11 +166,16 @@ function seaMesh(parent,shared){
     vec3 c=mix(water,mix(sky,haze,.35*molten),fresnel);c+=molten*vec3(1.,.2,.04)*(.12+.5*pow(value2(at*.05+time*.05),4.))*(1.-fresnel);
     c+=vec3(1.,.93,.8)*(pow(max(0.,dot(r,sun)),420.)*3.+pow(max(0.,dot(r,sun)),46.)*.16);
     float surf=1.-smoothstep(.2,3.4,under+(value2(at*.35+time*.2)-.5)*2.6);
-    float caps=smoothstep(.69,.82,h)*fine*smoothstep(12.,40.,under)*.5;
-    float foam=clamp(surf*(.35+.65*value2(at*1.9-time*.4))+caps+blown*smoothstep(.42,.8,value2(at*.9-(at-wash.xy)/max(q,1.)*time*7.)*.6+value2(at*2.7-(at-wash.xy)/max(q,1.)*time*9.)*.4),0.,1.);
-    c=mix(c,vec3(.86,.92,.95),foam);
+    float caps=smoothstep(.69-.13*soak.z,.82-.1*soak.z,h)*mix(fine,1.,.4*soak.z)*smoothstep(12.,40.,under)*(.5+.35*soak.z);
+    // Foam drawn out in long lines by a gale.
+    if(soak.z>.05){vec2 q=vec2(at.x*.92+at.y*.39,at.y*.92-at.x*.39);caps+=soak.z*.34*smoothstep(.56,.8,value2(q*vec2(.045,.5)+vec2(-time*.6,0.))*.6+value2(q*vec2(.11,1.3))*.4)*smoothstep(12.,40.,under)*(1.-smoothstep(300.,900.,range));}
+    // What the jets throw up runs outward. It is drawn twice, half a beat apart, and each fades while it starts over.
+    float churn=0.;if(blown>0.){vec2 out0=(at-wash.xy)/max(q,1.);float f1=fract(time*1.1),f2=fract(time*1.1+.5);churn=mix(value2(at*.9-out0*f1*6.+3.)*.6+value2(at*2.7-out0*f1*8.)*.4,value2(at*.9-out0*f2*6.+9.)*.6+value2(at*2.7-out0*f2*8.+5.)*.4,abs(2.*f1-1.));}
+    float foam=clamp(surf*(.35+.65*value2(at*1.9-time*.4))+caps+blown*smoothstep(.42,.8,churn),0.,1.);
+    c=mix(c,vec3(.86,.92,.95)*mix(vec3(1.),haze*1.1,.35+.65*gloom.a),foam);
     float clear=clamp(.38+body*.9+fresnel+foam,0.,1.)*smoothstep(-.25,.15,under);
-    gl_FragColor=vec4(mix(c,haze,1.-exp(-pow(range*hazeDensity,2.))),fade*clear);${screenColor}
+    if(hazeDensity>0.)c=mix(c,heaven(vec3(-view.x,max(-view.y,.015),-view.z)),1.-exp(-pow(range*hazeDensity,2.)));
+    gl_FragColor=vec4(c,fade*clear);${screenColor}
    }`})
  for(const m of tiles(parent,g,material,N,6)){m.position.y=sea;m.renderOrder=-1}return material
 }
@@ -223,17 +238,17 @@ function spray(parent){
 
 export function landscape(parent){
  const land=group(parent)
- const shared={...heavens,upright:level.upright,pivot:level.pivot,time:{value:0},fade:{value:0},cold:{value:0},soilA:{value:V(.21,.165,.115)},soilB:{value:V(.085,.115,.062)},rockA:{value:V(.055,.057,.064)},rockB:{value:V(.19,.165,.145)},frost:{value:142},shoal:{value:V(.12,.42,.46)},abyss:{value:V(.008,.055,.105)},molten:{value:0},haze:{value:new T.Color(0xc4d6e4).convertLinearToSRGB()},hazeDensity:{value:.0012},wash:{value:V(0,0,0)}}
+ const shared={...heavens,upright:level.upright,pivot:level.pivot,time:{value:0},fade:{value:0},cold:{value:0},soilA:{value:V(.21,.165,.115)},soilB:{value:V(.085,.115,.062)},rockA:{value:V(.055,.057,.064)},rockB:{value:V(.19,.165,.145)},frost:{value:142},shoal:{value:V(.12,.42,.46)},abyss:{value:V(.008,.055,.105)},molten:{value:0},soak:town.soak,haze:{value:new T.Color(0xc4d6e4).convertLinearToSRGB()},hazeDensity:{value:.0012},wash:{value:V(0,0,0)}}
  const sky=mesh(land,new T.SphereGeometry(2350,44,32),new T.ShaderMaterial({
-   side:T.BackSide,depthWrite:false,transparent:true,uniforms:{...heavens,fade:{value:1},ice:{value:0}},
+   side:T.BackSide,depthWrite:false,transparent:true,uniforms:{...heavens,fade:{value:1},ice:{value:0},stars:{value:0},disc:{value:V(1,.9,.72)}},
    vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   fragmentShader:`varying vec3 dir;uniform float fade,ice;${noise}${heaven}void main(){
+   fragmentShader:`varying vec3 dir;uniform float fade,ice,stars;uniform vec3 disc;${noise}${heaven}void main(){
    vec3 d=normalize(dir);float y=max(0.,d.y),s=max(dot(d,sunward),0.);
    vec3 c=heaven(d);
    // High ice cloud, stretched by the wind, for machines that cannot draw the real ones.
    if(ice>0.){vec2 q=d.xz/(y+.12);float wisp=smoothstep(.52,.86,fbm2(q*vec2(.7,2.1)+3.))*smoothstep(.03,.3,y);c=mix(c,vec3(.93,.96,1.),wisp*.42*airness*ice);}
-   c+=vec3(1.,.9,.72)*(pow(s,60.)*.32+pow(s,2600.)*9.);
-   gl_FragColor=vec4(c,fade);${screenColor}}`
+   c+=disc*(pow(s,60.)*.32+pow(s,2600.)*9.)*(1.-gloom.a);
+   gl_FragColor=vec4(c,fade*(1.-stars*smoothstep(.0,.3,y)));${screenColor}}`
  }))
  sky.renderOrder=-4
  const moon=oval(land,lit(0xd5efff,{transparent:true,opacity:.56,fog:false}),165,255,430,68,68,68)

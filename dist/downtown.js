@@ -5,15 +5,14 @@
 import {T,group} from './art.js'
 import {forms,block,slab,round} from './skyline.js'
 import {plan,shapes,shapesOf,dry,level,bed,bounds,bridges,channel,turn as heading,toWorld,standing} from './capital.js'
-import {walls,broken,carved,sliced,paving,fitting,shared,picture,view,marks,daylight} from './masonry.js'
+import {walls,broken,carved,sliced,paving,fitting,shared,picture,view,marks,daylight,townOf} from './masonry.js'
 import {bend} from './air.js'
 import {traffic,flow} from './traffic.js'
 import {rooftops} from './rooftops.js'
+import {lamps} from './lamps.js'
 const {sin,cos,PI,hypot,max,min,abs,floor,ceil,sign}=Math,tau=2*PI
 // The town's plan and its light, for shaders that are not built by `surface`.
-const townOf=`${shapes}
-vec2 cityAt(vec2 g){return (toTown(g)-vec2(${view.u.toFixed(1)},${view.v.toFixed(1)}))/vec2(${view.w.toFixed(1)},${view.d.toFixed(1)});}
-`,lightOf=`uniform vec4 cover;${shapes}${daylight}`
+,lightOf=`uniform vec4 cover;${shapes}${daylight}`
 
 // ---- Forms this city adds to the ones the harbour city uses. All stand in a unit box. Surfaces
 // that are not walls say what they are in their second texture coordinate, below zero.
@@ -179,7 +178,7 @@ export function downtown(parent){
    const mine=lots.filter(o=>o.form===i),g=solid(shapesDrawn[i]),room=max(1,mine.length),harm={look:4,harm:4,woundA:4,woundB:4,woundC:4}
    const set={sound:crowd(root,g,near,room,{look:4}),broken:crowd(root,g,hurt,room,harm),loose:crowd(root,g,hurt,min(30,room),harm),carved:crowd(root,g,pierced,min(24,room),harm)};for(const o of mine)set.sound.put(o.id,matrixOf(o),{look:lookOf(o)});return set
  })
- const ground=streets(root),steel=structures(root),plants=rooftops(root,states,shapesDrawn),green=avenue(root,trees),moving=traffic(root)
+ const ground=streets(root),steel=structures(root),plants=rooftops(root,states,shapesDrawn),green=avenue(root,trees),moving=traffic(root),street=lamps(root)
  // Near things first, so that what they hide is not worked out twice.
  const leaf=new T.BufferGeometry();leaf.setAttribute('position',new T.Float32BufferAttribute([-.5,0,0,.5,0,0,.5,1,0,-.5,1,0],3));leaf.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0],3));leaf.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));leaf.setIndex([0,1,2,0,2,3])
  const open=crowd(root,leaf,sliced(),64,{look:4,harm:4,woundA:4,woundB:4,woundC:4});open.mesh.renderOrder=-2.3          // the cut faces of blocks that have lost a side
@@ -188,7 +187,7 @@ export function downtown(parent){
  materials.push(...moving.materials);const share=materials.map(m=>m.opacity),sheer=new Set([green.mesh.material,moving.craft.wake.material,...plants.materials.slice(1)])
  let shot=null,stale=true,taken=-9
  // `fine` is what is too small to show in a reflection.
- return {root,sets,ground,green,heights,ash,soot,moving,fine:[moving.root,green.mesh,...plants.meshes,steel],
+ return {root,sets,ground,green,heights,ash,soot,moving,fine:[moving.root,green.mesh,...plants.meshes,steel,...street.meshes],
    // Once it is all there nothing is mixed with what lies behind it any more, and the graphics chip of a phone
    // or tablet can leave out every wall that another one hides. Leaves, wakes and shadows stay sheer.
    fade(value){root.visible=value>.002;materials.forEach((m,i)=>{m.opacity=value*share[i];m.blending=value>.998&&!sheer.has(m)?T.NoBlending:T.NormalBlending})},
@@ -202,6 +201,6 @@ export function downtown(parent){
    settle({life=0,bare=false}={}){flow.value=life;shared.power.value=life?1:0;green.mesh.visible=!bare;for(const o of lots)this.show(o,null)},
    // Once a frame: where the eye is in the land, and new pictures from above if something has changed.
    see(camera,land,renderer,size){
-     if(!root.visible)return;const light=size<1000;shared.finery.value=light?.4:1;land.updateMatrixWorld();moving.update(shared.clock.value,camera,land,light);green.thin(light?.5:1);land.worldToLocal(shared.eyeLand.value.setFromMatrixPosition(camera.matrixWorld))
+     if(!root.visible)return;const light=size<1000;shared.finery.value=light?.4:1;land.updateMatrixWorld();moving.update(shared.clock.value,camera,land,light);green.thin(light?.5:1);land.worldToLocal(shared.eyeLand.value.setFromMatrixPosition(camera.matrixWorld));street.update(shared.eyeLand.value.y,shared.dusk.value,light)
      if(shot&&shot.size!==size){shot.tall.dispose();shot.out.dispose();shot=null;stale=true}if(!shot){shot=picture(renderer,sets.flatMap(s=>[{mesh:s.sound.mesh},{mesh:s.broken.mesh,broken:true},{mesh:s.carved.mesh,broken:true}]),green.mesh.geometry,size);shot.size=size}const now=shared.clock.value;if(stale&&!(now-taken<.4&&now>=taken)){stale=false;taken=now;shot.take()}}}
 }

@@ -7,37 +7,63 @@ export const sunward=V(.67,.42,.48).normalize()
 export const skyShare=.6                         // how much of the open sky's light the ground gets
 export const curve=1/80000                       // the ground falls away by this much times distance squared
 export const deck={base:166,top:300,high:470}    // the cumulus layer and the ice cloud over it
-export const heavens={sunward:{value:sunward},zenith:{value:V(.055,.19,.46)},hazeTint:{value:new T.Color(.78,.84,.89)},airness:{value:1},dip:{value:0},starlight:{value:new T.Color(1,1,1)}}
+export const heavens={sunward:{value:sunward},zenith:{value:V(.055,.19,.46)},hazeTint:{value:new T.Color(.78,.84,.89)},airness:{value:1},dip:{value:0},starlight:{value:new T.Color(1,1,1)},
+ // The weather in it: the colour of the light under heavy cloud and how much of it there is, the glow round the sun, and lightning.
+ gloom:{value:new T.Vector4(.47,.51,.56,0)},glowHue:{value:new T.Vector4(1,.85,.68,.55)},flash:{value:0}}
 // Colour of the open sky along a direction, as it looks on screen.
-export const heaven=`uniform vec3 sunward,zenith,hazeTint,starlight;uniform float airness,dip;
+export const heaven=`uniform vec3 sunward,zenith,hazeTint,starlight;uniform vec4 gloom,glowHue;uniform float airness,dip,flash;
 vec3 heaven(vec3 d){
   float y=max(0.,d.y+dip),s=max(dot(d,sunward),0.);
   vec3 up=mix(vec3(.004,.01,.035),zenith,airness);
   float veil=exp(-y*mix(11.,3.6,airness));
   // Pale toward the sun, a deeper blue with the sun behind you, and a blue rim from high up.
   vec3 c=mix(up,mix(hazeTint*vec3(.52,.8,1.12),hazeTint*mix(.76,1.02,pow(dot(d,sunward)*.5+.5,2.)),clamp(airness*1.5-.1,0.,1.)),veil);
-  return mix(c,vec3(1.,.85,.68),veil*pow(s,6.)*.55*airness);
+  c=mix(c,glowHue.rgb,min(1.,veil*pow(s,6.)*glowHue.a*airness));
+  // Heavy cloud is one grey, darkest overhead, and the sun no more than a paler place in it.
+  if(gloom.a>0.)c=mix(c,gloom.rgb*(.6+.52*exp(-y*3.4)+.14*pow(s,3.)),gloom.a);
+  return c+flash*vec3(.1,.115,.15)*(.35+.65*veil);
 }
 `
 // Which way is up out there, and the point the ground falls away from. Seen from outside, up is
 // up; from the bridge the world rolls and pitches round the captain's chair instead. There the
 // lamps are the cabin's, so the world brings its own sun: a direction in the view, and a colour.
-export const level={upright:{value:V(0,1,0)},pivot:{value:V()},sunAt:{value:new T.Vector4(0,1,0,0)},sunHue:{value:V(1,1,1)},skyHue:{value:1}}
+export const level={upright:{value:V(0,1,0)},pivot:{value:V()},sunAt:{value:new T.Vector4(0,1,0,0)},sunHue:{value:V(1,1,1)},skyHue:{value:1},clear:{value:1}}
 // The ground falls away from the ship as a planet's does, so the horizon stands where it should.
 export const falls=`uniform vec3 upright,pivot;vec3 falls(vec3 p){vec3 q=p-pivot;float y=dot(q,upright);return p-upright*(dot(q,q)-y*y)*${curve.toExponential(4)};}\n`
 export function fallen(p){const q=p.clone().sub(level.pivot.value),y=q.dot(level.upright.value);return p.addScaledVector(level.upright.value,-(q.lengthSq()-y*y)*curve)}
+// Sets the sky for this frame: the world's own colours in the light of the hour and the weather
+// (climate.js). `haze` and `tone` are as they look on screen, `star` is the colour of the sun.
+export function paintSky(l,{zenith,haze,tone,star}){
+ const {high,low,hue}=l,{zenith:z,hazeTint:h,gloom:g,glowHue,flash,starlight}=heavens
+ z.value.set(zenith[0]*high[0],zenith[1]*high[1],zenith[2]*high[2]);h.value.setRGB(haze.r*low[0],haze.g*low[1],haze.b*low[2])
+ g.value.set(tone[0]*low[0],tone[1]*low[1],tone[2]*low[2],l.gloom);glowHue.value.set(...l.glow);flash.value=l.flash
+ starlight.value.setRGB(star.r*hue[0],star.g*hue[1],star.b*hue[2]).multiplyScalar(l.sun)
+}
+// The same for a colour of the air that is worked out elsewhere, in linear light.
+const murky=new T.Color()
+export function weathered(color,l){
+ const {x,y,z}=heavens.gloom.value;color.r*=l.low[0]**2.2;color.g*=l.low[1]**2.2;color.b*=l.low[2]**2.2
+ return color.lerp(murky.setRGB(x,y,z).multiplyScalar(1.1).convertSRGBToLinear(),l.gloom)
+}
 const sunny='getDirectionalLightInfo( directionalLight, directLight );'
 export function bend(m){
  const was=m.onBeforeCompile,key='bend'+m.customProgramCacheKey()
  m.onBeforeCompile=(s,r)=>{
-   was.call(m,s,r);Object.assign(s.uniforms,level)
-   s.vertexShader=falls+s.vertexShader.replace('#include <project_vertex>',`vec4 at=vec4(transformed,1.);
+   was.call(m,s,r);Object.assign(s.uniforms,level,heavens)
+   // Where there is no picture of the air to go over the scene (lens.js), distance takes on the colour of
+   // the sky behind it, so that a far mountain never stands out paler than the sky. Under water it is water.
+   s.vertexShader='varying vec3 vAir;\n'+heaven+falls+s.vertexShader.replace('#include <project_vertex>',`vec4 at=vec4(transformed,1.);
      #ifdef USE_INSTANCING
      at=instanceMatrix*at;
      #endif
-     at=modelMatrix*at;at.xyz=falls(at.xyz);vec4 mvPosition=viewMatrix*at;gl_Position=projectionMatrix*mvPosition;`)
+     at=modelMatrix*at;at.xyz=falls(at.xyz);vec4 mvPosition=viewMatrix*at;gl_Position=projectionMatrix*mvPosition;
+     #ifdef USE_FOG
+     {vec3 d=normalize(transpose(mat3(modelMatrix))*(at.xyz-cameraPosition));vAir=max(heaven(vec3(d.x,max(d.y,.015),d.z)),0.);}
+     #endif`)
     .replace('vec4 mvPosition = modelViewMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );',`vec4 at=modelMatrix*vec4(0.,0.,0.,1.);at.xyz=falls(at.xyz);vec4 mvPosition=viewMatrix*at;`)
-   const f=s.fragmentShader.replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin);if(!f.includes(sunny))return
+   const f='varying vec3 vAir;uniform float clear;\n'+s.fragmentShader.replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin).replace('#include <fog_fragment>',`#ifdef USE_FOG
+     if(fogDensity>0.)gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,linearToOutputTexel(vec4(pow(vAir,vec3(2.2)),1.)).rgb,clear),1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth));
+     #endif`);if(!f.includes(sunny)){s.fragmentShader=f;return}
    s.fragmentShader='uniform vec4 sunAt;uniform vec3 sunHue;uniform float skyHue;\n'+f.replaceAll(sunny,sunny+'if(UNROLLED_LOOP_INDEX==0&&sunAt.w>0.){directLight.direction=sunAt.xyz;directLight.color=sunHue;}')
     .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=skyHue;reflectedLight.indirectSpecular*=skyHue;')
  }
@@ -91,7 +117,7 @@ float depthAt(sampler2D from,vec2 at){float d=texture2D(from,at).x;if(d<split)d/
 // Haze gathered along a sight line through air that thins with height.
 float murk(float y,float up,float l){float k=up*l*thin;return haze*l*exp(-max(0.,y)*thin)*(abs(k)<.001?1.:(1.-exp(-k))/k);}
 vec3 toLight(vec3 c){return pow(max(c,0.),vec3(2.2));}`
-const march=`precision highp sampler3D;varying vec2 st;uniform sampler2D source;uniform float steps,strength;uniform vec3 sunlight;
+const march=`precision highp sampler3D;varying vec2 st;uniform sampler2D source;uniform float steps,strength;uniform vec3 sunlight;uniform vec4 spark;
 ${heaven}${cloudField}${eyeRay}
 const float base=${deck.base.toFixed(1)},top=${deck.top.toFixed(1)},high=${deck.high.toFixed(1)},curve=${curve.toExponential(4)};
 float water(vec3 p,float h,float lod,bool fine){
@@ -140,6 +166,8 @@ void main(){
         float up=(h-base)/(top-base),k=thick*.07;
         vec3 light=sunlight*(phase*exp(-k*1.25)*4.3+wide*exp(-k*.3)*1.2+.0796*exp(-k*.08)*.45)*(1.-.5*exp(-d*5.)*(.5-.5*sunny));
         light+=mix(low,blue,.2+.8*up)*(.34+.5*up)*(1.-.45*d);
+        // Lightning, seen through the cloud it is in.
+        if(spark.w>0.)light+=vec3(.72,.82,1.)*spark.w*7.*exp(-length(vec3(p.x,h,p.z)-spark.xyz)/110.);
         float pass=exp(-d*.11*dt);sum+=T*(1.-pass)*light;weight+=T*(1.-pass);seen+=T*(1.-pass)*s;T*=pass;
       }
       dt=(3.5+s*.026)*(d>.004?.8:1.25);s+=dt;
@@ -155,7 +183,7 @@ const settle=`varying vec2 st;uniform sampler2D source,depth;uniform vec2 texel;
 void main(){float z=log2(abs(depthAt(depth,st))+(texture2D(depth,st).x>=1.?1e5:0.));vec4 sum=vec4(0.);float total=0.;
   for(int x=-2;x<2;x++)for(int y=-2;y<2;y++){vec2 at=st+vec2(float(x)+.5,float(y)+.5)*texel*.999;float o=depthAt(depth,at),w=max(.002,1.-abs(log2(o<0.?1e5:o)-z)*1.6);sum+=texture2D(source,at)*w;total+=w;}
   gl_FragColor=sum/total;}`
-const cast=`precision highp sampler3D;varying vec2 st;uniform sampler2D source,depth,clouds;uniform vec2 cell;uniform float strength;
+const cast=`precision highp sampler3D;varying vec2 st;uniform sampler2D source,depth,clouds;uniform vec2 cell;uniform float strength,curtain;
 ${heaven}${cloudField}${eyeRay}
 void main(){
   vec3 c=texture2D(source,st).rgb;float d=texture2D(depth,st).x,z=depthAt(depth,st);
@@ -163,9 +191,12 @@ void main(){
   if(z>0.&&l>clear){
     vec3 at=eye+ray*l;
     // The deck throws its shadow on whatever is under it.
-    if(at.y<${deck.base.toFixed(1)}){float shade=cloudiness(at.xz+sunward.xz/sunward.y*(${(deck.base+30).toFixed(1)}-at.y));c*=mix(vec3(1.),vec3(.5,.56,.66),smoothstep(.26,.8,shade)*strength*smoothstep(55.,150.,l));}
-    float f=(1.-exp(-murk(eye.y,ray.y,l-clear)))*strength;
-    vec3 far=heaven(vec3(ray.x,max(-dip,min(ray.y,.2)),ray.z)),near=mix(zenith*1.5,far,.45);
+    if(at.y<${deck.base.toFixed(1)}){float shade=cloudiness(at.xz+sunward.xz/sunward.y*(${(deck.base+30).toFixed(1)}-at.y));c*=mix(vec3(1.),vec3(.5,.56,.66),smoothstep(.26,.8,shade)*strength*(1.-gloom.a)*smoothstep(55.,150.,l));}
+    float veiled=1.;
+    // What falls hangs in curtains: thick here, thin there, slanting with the wind and moving with it.
+    if(curtain>0.){float s=0.,far0=min(l,1500.);for(int i=0;i<4;i++){vec3 q=eye+ray*far0*(.14+.26*float(i));s+=textureLod(mist,vec3((q.xz+wind*3.2+q.y*vec2(.5,.22))/430.,.2),0.).r;}veiled=max(.15,1.+curtain*(s*.25-.44)*4.6);}
+    float f=(1.-exp(-murk(eye.y,ray.y,l-clear)*veiled))*strength;
+    vec3 far=heaven(vec3(ray.x,max(-dip,min(ray.y,.2)),ray.z)),near=mix(zenith*1.5,far,mix(.45,1.,gloom.a));
     c=mix(c,toLight(mix(near,far,smoothstep(.1,.85,f))),f);
   }
   // Clouds were drawn small: take each from the neighbours that lie at this pixel's own depth.
@@ -185,13 +216,13 @@ export function thickness(tap,x,h,z,{wind=0,cover=.56}={}){
 }
 // The three passes, for the lens to run. `set` takes the state of the air for this frame.
 export function airPasses(pass){
- const fog=mist(),shared={...Object.fromEntries(Object.entries(heavens)),mist:{value:fog.texture},wind:{value:new T.Vector2()},cover:{value:.5},toLand:{value:new T.Matrix4()},eye:{value:V()},project:{value:new T.Vector2()},range:{value:new T.Vector2()},clear:{value:0},haze:{value:.0006},thin:{value:1/150},strength:{value:1},split:{value:1},sunlight:{value:V(3.1,2.86,2.5)},steps:{value:56}}
+ const fog=mist(),shared={...Object.fromEntries(Object.entries(heavens)),mist:{value:fog.texture},wind:{value:new T.Vector2()},cover:{value:.5},toLand:{value:new T.Matrix4()},eye:{value:V()},project:{value:new T.Vector2()},range:{value:new T.Vector2()},clear:{value:0},haze:{value:.0006},thin:{value:1/150},strength:{value:1},split:{value:1},sunlight:{value:V(3.1,2.86,2.5)},steps:{value:56},curtain:{value:0},spark:{value:new T.Vector4()}}
  const make=(shader,extra,options)=>{const m=pass(shader,extra,options);Object.assign(m.uniforms,shared);return m}
  const passes={march:make(march,{}),settle:make(settle,{depth:null,texel:new T.Vector2()}),cast:make(cast,{depth:null,clouds:null,cell:new T.Vector2()},{depthTest:true,depthWrite:true,depthFunc:T.AlwaysDepth})}
- return {...passes,pump:fog.pump,tap:fog.tap,set(camera,{land,wind=0,cover=.56,clear=0,haze=.0006,strength=1,steps=56,star,split=1}){
+ return {...passes,pump:fog.pump,tap:fog.tap,set(camera,{land,wind=0,cover=.56,clear=0,haze=.0006,strength=1,steps=56,star,sun=1,split=1,curtain=0,spark=null}){
    fog.pump(N)
    const m=camera.projectionMatrix.elements,u=shared
    u.toLand.value.copy(land.matrixWorld).invert().multiply(camera.matrixWorld);u.eye.value.setFromMatrixPosition(u.toLand.value)
-   u.project.value.set(m[0],m[5]);u.range.value.set(camera.near,camera.far);u.wind.value.set(wind*1.7,wind*.6);Object.assign(u.cover,{value:cover});u.clear.value=clear;u.haze.value=haze;u.strength.value=strength;u.split.value=split;u.steps.value=steps;if(star)u.sunlight.value.set(3.1*star.r,3*star.g,2.8*star.b)
+   u.project.value.set(m[0],m[5]);u.range.value.set(camera.near,camera.far);u.wind.value.set(wind*1.7,wind*.6);Object.assign(u.cover,{value:cover});u.clear.value=clear;u.haze.value=haze;u.strength.value=strength;u.split.value=split;u.steps.value=steps;if(star)u.sunlight.value.set(3.1*star.r,3*star.g,2.8*star.b).multiplyScalar(sun);u.curtain.value=curtain;if(spark)u.spark.value.set(...spark);else u.spark.value.w=0
  }}
 }

@@ -718,6 +718,49 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  assert.equal(shortcut('gear'),'G');assert.equal(shortcut('gear',true),'X');assert.equal(shortcut('order-aim'),'L');assert.equal(shortcut('orders',true),'D▶')
  console.log('Orders, bar and wheel passed')
 }
+{
+ // The weather: a storm lived through in a moment, always the same one.
+ const {climate,weathering,weatherOf,skies,kinds,hours,lightAt,falling,around,toneOf,lit,forecast,skyOf}=await import('./dist/climate.js'),{stars}=await import('./dist/stars.js'),{dice}=await import('./dist/capital.js')
+ const live=(world,sec,o={},c=climate(),rand=dice(o.seed||5))=>{const seen=[];for(let t=0;t<sec;t+=1/20)for(const e of weathering(c,world,1/20,{rand,...o}))seen.push({t,...e});return {c,seen}}
+ // Every world one can land on has its own weather, made of kinds that exist, from good to bad.
+ for(const [k,s] of Object.entries(stars))if(s.ground){assert(skies[k],k+' has no weather');const {steps,tone}=skies[k];for(const x of steps)assert(kinds[x],k+' '+x);assert(tone.every(v=>v>0&&v<1));for(let i=1;i<steps.length;i++)assert(kinds[steps[i]].gloom>kinds[steps[i-1]].gloom&&kinds[steps[i]].fall>=kinds[steps[i-1]].fall,k+' gets worse step by step')}
+ assert(skyOf({world:'Orison'}).steps.length,'even where there is no ground')
+ // It starts fair and moves one step at a time; every kind of weather comes round, and none stays for good.
+ for(const world of Object.keys(skies)){const had=new Set();let last=0;const {c,seen}=live(world,2400);for(const e of seen)if(e.kind==='turn'){const i=skies[world].steps.findIndex(k=>kinds[k].name===e.name);assert.equal(Math.abs(i-last),1,world+' jumps to '+e.name);assert.equal(e.worse,i>last);last=i;had.add(i)}assert.equal(had.size,skies[world].steps.length,world+' has had '+[...had]);assert(Object.values(c.now).every(Number.isFinite))}
+ // Rain wets the streets and they dry again; snow and sand do not. No rain before the cloud is there.
+ {const wet=live('Vesper',60,{choice:'Storm'}).c;assert(wet.wet>.98&&wet.now.fall>.95);live('Vesper',120,{choice:'Clear'},wet);assert(wet.wet<.05&&wet.now.fall<.01);assert.equal(live('Lyra',60,{choice:'Storm'}).c.wet,0)
+  const c=climate();live('Vesper',1,{choice:'Clear'},c);for(let t=0;t<30;t+=.05){weathering(c,'Vesper',.05,{choice:'Storm',rand:()=>.5});if(c.now.gloom<.4)assert(c.now.fall<.04,'rain out of a clear sky')}}
+ // Lightning: often in a storm, never in fair weather, and only where it was aimed.
+ {const at={at:[3,40,7],what:'tower'},hit=live('Vesper',120,{choice:'Storm',aim:()=>at}).seen.filter(e=>e.kind==='bolt');assert(hit.length>12&&hit.length<40,hit.length+' bolts in two minutes');assert(hit.some(e=>e.what==='tower')&&hit.some(e=>e.what==='cloud'));for(const e of hit)if(e.what==='tower')assert.deepEqual(e.at,at.at)
+  assert.equal(live('Vesper',120,{choice:'Clear'}).seen.length,0);assert(lit({t:.001,beats:[[0,1]]})>.9&&lit({t:.6,beats:[[0,1]]})<.001)}
+ // Above the cloud the sun shines whatever goes on below. Night is dark and has its lamps out.
+ {const c=live('Vesper',60,{choice:'Storm'}).c,low=lightAt(c,20),high=lightAt(c,420);assert(low.sun<.2&&low.gloom>.9&&low.lamps>.5&&high.sun>.99&&high.gloom===0&&high.lamps===0);assert(falling(c,20)>.95&&falling(c,300)===0)
+  const night=live('Vesper',40,{choice:'Clear',hour:'Night'}).c,dark=lightAt(night,20);assert(dark.sun<.06&&dark.stars>.9&&dark.lamps>.99);for(const h of Object.values(hours))assert(h.sun>0&&h.lamps>=0)}
+ // Smoke from a burning land dims the sun and brings down ash; it thins out slowly, and faster than ash the rain wins.
+ {const c=live('Vesper',60,{choice:'Clear',smoke:1}).c,l=lightAt(c,20);assert(c.pall>.9&&l.gloom>.4&&l.hue[2]<l.hue[0]-.3&&around(c,20).stuff==='ash'&&around(c,20).amount>.4);assert(toneOf(c)[0]>toneOf(c)[2]);live('Vesper',30,{choice:'Storm',smoke:1},c);assert.equal(around(c,20).stuff,'rain');const was=c.pall;live('Vesper',20,{choice:'Clear'},c);assert(c.pall<was*.75&&c.pall>.1)}
+ assert.match(forecast(live('Vesper',1,{choice:'Storm'}).c,{name:'Thunderstorm',worse:true}),/Thunderstorm · Wind \d+ m\/s/)
+ // The crew land her in the worst of it, on every world, at any frame rate; and left alone she keeps her place.
+ const {conn}=await import('./dist/conn.js');
+ for(const [world,fps] of [['Vesper',20],['Vesper',60],['Halcyon',120],['Harrow',30],['Lyra',60]]){
+   const p={air:Object.assign(airState(),{h:240,v:40,vh:0,z:700,x:120}),airborne:true,landed:false,walk:false,auto:null,touch:null,lever:0,sens:1,motion:{target:0},planet:'Caldera'},s=new Ship(),c=conn(p,s,{}),w=live(world,40,{choice:'Storm'}).c,rand=dice(9);c.engage('land');let score=null,worst=0
+   for(let t=0;t<150&&!score;t+=1/fps){weathering(w,world,1/fps,{choice:'Storm',rand});s.t=t;const was=c.before();for(const e of fly(p.air,c.stick({},0,1/fps),{ground,drive:1,assist:true,wind:w.push},1/fps)){worst=Math.max(worst,e.damage||0);if(e.kind==='touch'||e.kind==='crash')c.touch(e)}c.after(was);if(settled(p.air)){p.airborne=false;p.landed=true;score=c.arrived()}}
+   assert(score?.onPad&&score.points>70&&worst<1,world+' storm at '+fps+': '+JSON.stringify(score)+' '+worst)
+   const a=Object.assign(airState(),{h:30,v:0,hover:true});let far=0;for(let t=0;t<40;t+=1/fps){weathering(w,world,1/fps,{choice:'Storm',rand});fly(a,{},{ground:()=>0,wind:w.push},1/fps);far=Math.max(far,Math.hypot(a.x,a.z),Math.abs(a.h-30)*3)}
+   assert(far>.02&&far<9,world+' pushed '+far.toFixed(2)+' off her place in the hover')
+   const b=Object.assign(airState(),{h:0,rest:3,gear:1,gearDown:true,contact:'ground'});for(let t=0;t<10;t+=1/fps)fly(b,{},{ground:()=>0,wind:[3,3,3]},1/fps);assert(Math.hypot(b.x,b.z)<.01&&b.h<.05,'on her legs no wind moves her')
+ }
+ console.log('Weather, light and storm landings passed')
+}
+{
+ // Fire in the woods.
+ const {wildfires,kindle,spread,rim,blaze,most,widest}=await import('./dist/wildfire.js'),wood=()=>1,run=(w,sec,o)=>{for(let t=0;t<sec;t+=.1)spread(w,.1,{grows:wood,...o})}
+ {const w=wildfires();assert(!kindle(w,0,0,()=>0),'nothing burns on the beach');assert(kindle(w,0,0,wood)&&!kindle(w,2,0,wood),'one fire in one place');run(w,40);const f=w.list[0];assert(f.heat>.9&&f.r>6&&f.r<20);assert(Math.hypot(f.x,f.z)<.01,'no wind, no way to go');run(w,400);assert(f.heat===0&&f.r<=widest+2,'it dies in the end '+f.r)}
+ {const still=wildfires(),windy=wildfires(),wet=wildfires();for(const w of [still,windy,wet]){kindle(w,0,0,wood);run(w,10)}run(still,20);run(windy,20,{wind:[4,0]});run(wet,20,{rain:1});assert(windy.list[0].r>still.list[0].r*1.4&&windy.list[0].x>1,'wind drives it');assert(wet.list[0].heat===0&&wet.list[0].r<still.list[0].r,'rain puts it out');assert(blaze(still)>1&&blaze(wet)===0)}
+ {const edge=(x,z)=>x<12?1:0,w=wildfires();kindle(w,0,0,edge);run(w,80,{grows:edge});const all=wildfires();kindle(all,0,0,wood);run(all,80);assert(w.list[0].r<all.list[0].r&&w.list[0].fuel<.8,'less to burn where the trees end')}
+ {const w=wildfires();for(let i=0;i<most+3;i++)kindle(w,i*60,0,wood);assert.equal(w.list.length,most);w.list[2].heat=0;assert(kindle(w,900,0,wood)&&w.list.length===most&&!w.list.some(f=>f.heat===0),'a dead fire gives up its place')
+  const f={x:3,z:5,r:20};for(let a=0;a<6.28;a+=.1){const [x,z]=rim(f,a),d=Math.hypot(x-3,z-5);assert(d>14&&d<26)}}
+ console.log('Fire in the woods passed')
+}
 {// Every key and every gamepad button that does something is on the help page.
  const {keys,bindings,keyName,padName}=await import('./dist/controls.js'),{manual}=await import('./dist/manual.js')
  const written=new Set(manual.flatMap(m=>m.rows.flatMap(r=>r[0].split(/ +/)))),pads=new Set(manual.flatMap(m=>m.rows.flatMap(r=>(r[2]||'').split(/ +/))))

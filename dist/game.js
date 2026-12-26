@@ -26,7 +26,9 @@ import {siege} from './siege.js'
 import {collide,hull as touchShape} from './collide.js'
 import {crash,scraping} from './crash.js'
 import {raised,spring} from './perch.js'
-import {offTown} from './capital.js'
+import {offTown,plan} from './capital.js'
+import {climate,weathering,lightAt,falling,around,toneOf,forecast,skyOf,choices as skyChoices,hours,lit as strokeLight} from './climate.js'
+import {tempest} from './tempest.js'
 import {flightDeck} from './flightdeck.js'
 import {pad as landingPad,guide as bearings} from './glide.js'
 import {summary} from './tally.js'
@@ -34,6 +36,7 @@ import {fly,toggle,toll,settled,sea,orbital} from './aero.js'
 import {ground,over,shoreline} from './world.js'
 import {folding,needed,overlays,remembered,turn as turnDisplay,words as displayWords} from './hud.js'
 import {wear,next} from './livery.js'
+import {rained} from './plating.js'
 import {navState,closeRange,steerTo,spool} from './helm.js'
 import {dockingState,portTrip,entryTrip,harbor,smooth} from './harbor.js'
 import {cityView} from './berth.js'
@@ -46,7 +49,7 @@ import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
 import {meter} from './meter.js'
 import {shared as town} from './masonry.js'
-import {heavens,level,fallen,curve,sunward,thickness} from './air.js'
+import {heavens,level,fallen,curve,sunward,thickness,paintSky,weathered} from './air.js'
 import {interior} from './interior.js'
 import {spotOn,strikes,severities} from './structure.js'
 import {battleSpool} from './battle.js'
@@ -69,9 +72,9 @@ const p={map:false,display:'quiet',wheel:{page:'helm',at:-1},tips:{},stirred:0,p
   instant:false,brisk:false,dim:false,scan:-100,coffee:-100,filter:-100,seat:null,route:null,out:true,walk:false,ground:false,deck:0,levelY:0,rise:0,hold:false,x:0,z:26.45,look:0,tilt:0,
   orbit:Math.atan2(home.x,home.z),elev:Math.asin(home.y),sector:'Vesper',planet:'Caldera',landed:false,trip:null,lift:null,
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
-p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.chase=chaser();p.film=false;p.board=p.guard=true;p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
+p.motion=motionState(p);p.follow=true;p.dark=p.loft=p.trembling=0;p.pace=1;p.chase=chaser();p.film=false;p.board=p.guard=true;p.clime=climate();p.weather='Changing';p.hour='Day';p.calm=matchMedia('(prefers-reduced-motion:reduce)').matches;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';p.board=checkpoint.getItem('meridian.board')!=='off';p.guard=checkpoint.getItem('meridian.guard')!=='off';const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.chase.mode=checkpoint.getItem('meridian.shots')||p.chase.mode;p.meter=checkpoint.getItem('meridian.meter')==='on';p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off';p.board=checkpoint.getItem('meridian.board')!=='off';p.guard=checkpoint.getItem('meridian.guard')!=='off';const w=checkpoint.getItem('meridian.weather'),o=checkpoint.getItem('meridian.hour');if(skyChoices.includes(w))p.weather=w;if(o in hours)p.hour=o;const m=checkpoint.getItem('meridian.motion');p.transfer=checkpoint.getItem('meridian.transfer')||'Transit car';if(m)p.calm=m==='gentle';p.alarm=checkpoint.getItem('meridian.alarm');p.chase.mode=checkpoint.getItem('meridian.shots')||p.chase.mode;p.meter=checkpoint.getItem('meridian.meter')==='on';p.steps=checkpoint.getItem('meridian.steps')!=='straight';p.harbour=checkpoint.getItem('meridian.harbour')}catch{}
 if(p.harbour!=='Haven')p.harbour='Concord'
 p.fingers=matchMedia('(pointer:coarse)').matches;p.display=remembered(checkpoint);try{Object.assign(p.tips,JSON.parse(checkpoint?.getItem('meridian.tips')||'{}'))}catch{}
 p.auto=p.landing=p.touch=p.touchdown=p.called=null;p.lever=0;p.slide=false;p.jets=thrusterState();p.nav.city=cityState();p.sail=null;p.dest='Lyra';p.course=null;p.sky=weatherState();p.visited=new Set([homeSystem])
@@ -108,7 +111,7 @@ const rescue=rescuePod(scene,inside)
 const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space),plumes=jets(ship.hull),blaze=entryFX(scene,ship.hull)
 let vapor
 const fog=new T.FogExp2(0xf5d6c1,.0055)
-let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0,blown=0,field=null;const daystar=new T.Color(),white=new T.Color(1,1,1)
+let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0,blown=0,field=null,storm=null;const daystar=new T.Color(),white=new T.Color(1,1,1)
 // Turns the sky, the world and the ground into those of the current system.
 function chart(){p.nav.dir=space.chart(p.sector);p.planet=planetOf(p.sector);p.sky=weatherState()}
 chart()
@@ -122,7 +125,7 @@ function arrive(from){
  s.say(p.sector+' · '+stars[p.sector].note,6)
 }
 function openLand(){
- if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull);field=siege(land);touchShape()}
+ if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull);field=siege(land);storm=tempest(land.near,matchMedia('(pointer:coarse)').matches?1700:2600);touchShape()}
  if(land.world===p.sector)return
  // Each world keeps what has been done to its city for as long as the voyage lasts.
  const {ground:look}=stars[p.sector];land.world=p.sector;land.setBiome(look);field.visit(p.sector,look.city,look.glow?.8:.2)
@@ -430,6 +433,8 @@ const settings={
  follow(){p.follow=!p.follow;keep('follow',p.follow?'on':'off')},
  tallyboard(){p.board=!p.board;keep('board',p.board?'on':'off')},
  guard(){p.guard=!p.guard;keep('guard',p.guard?'on':'off')},
+ weather(){p.weather=cycle(skyChoices,p.weather);keep('weather',p.weather)},
+ hour(){p.hour=cycle(Object.keys(hours),p.hour);keep('hour',p.hour)},
  shots(){p.chase.mode=cycle(chaseModes,p.chase.mode);keep('shots',p.chase.mode)},
  harbour(){if(p.docked||p.trip){s.say('Undock first');return}p.harbour=cycle(['Concord','Haven'],p.harbour);p.nav.city=cityState();keep('harbour',p.harbour)},
  livery(){p.livery=wear(next(p.livery));keep('livery',p.livery);shadowKey=null;probe.off()},
@@ -862,7 +867,7 @@ function lighting(exterior){
    const r=exterior?22:17
    Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:exterior?.1:.42,far:exterior?142:5.4});sun.shadow.camera.updateProjectionMatrix()
  }
- scene.environment=!exterior?rigs.cabin:p.landed||p.airborne&&p.air.h<430?rigs.day:rigs.space
+ scene.environment=!exterior?rigs.cabin:p.landed||p.airborne&&p.air.h<430?rigs.sky(lightAt(p.clime,p.air.h).sky):rigs.space
  if(exterior){
    sun.target.position.set(0,ship.hull.position.y,0)
    // In the air the light comes from the sun you can see, whichever way the ship is turned.
@@ -956,9 +961,39 @@ function tiltWorld(dt,outside){
  land.land.position.sub(chair).applyQuaternion(leaning).add(chair);upright.value.set(0,1,0).applyQuaternion(leaning)
 }
 // The land seen from inside is lit by its own sun, not by the lamps in the cabin.
-function sunlit(density){
+function sunlit(density,sky){
  const {sunAt,sunHue,skyHue}=level,v=V().copy(sunward).applyQuaternion(land.land.quaternion).transformDirection(cam.matrixWorldInverse);sunAt.value.set(v.x,v.y,v.z,1)
- sunHue.value.set(daystar.r,.94*daystar.g,.86*daystar.b).multiplyScalar((2.5+4.3*density)*.82);skyHue.value=1.7
+ sunHue.value.set(daystar.r,.94*daystar.g,.86*daystar.b).multiply(tinge.set(...sky.hue)).multiplyScalar((2.5+4.3*density)*.82*sky.sun);skyHue.value=1.7*(.06+.94*sky.sky)+sky.flash*2.4
+}
+const tinge=V(),starlight=new T.Color(),gazing=V(),eyeAt=V()
+// Everything in the land that answers to the light, the rain and the wind.
+function airLight(sky,density,dt){
+ const c=p.clime,{now,way}=c,{stuff}=skyOf(c),rain=stuff==='rain',air=around(c,eyeAt.y),lean=p.graphics==='Performance',u=land.sky.material.uniforms
+ u.stars.value=sky.stars;u.disc.value.set(1,.9,.72).multiply(tinge.set(...sky.hue)).multiplyScalar(Math.sqrt(sky.day));land.moon.material.opacity=.58*density*(1-sky.gloom)
+ vapor.update(p,s,dt,!camera.enabled,sky.sky,sky.gloom)
+ town.power.value=(stars[p.sector].ground.city.life?1:0)*(1+.9*sky.lamps);town.dusk.value=sky.lamps
+ town.soak.value.set(c.wet,rain?now.fall:0,clamp((now.wind-1.5)/3.6,0,1),0);town.gale.value.set(Math.cos(way),Math.sin(way),c.run,rain||stuff==='motes'?0:clamp((now.wind-1.2)/3.2,0,1)*Math.min(1,now.fall*1.3))
+ land.land.updateMatrixWorld();land.land.worldToLocal(eyeAt.copy(cam.position));cam.getWorldDirection(gazing).applyQuaternion(attitude.copy(land.land.quaternion).invert());p.facing=Math.atan2(gazing.z,gazing.x)
+ rained.value.set(c.wet*smooth((330-p.air.h)/60),s.t%600)
+ storm.update(dt,c,{...air,...p.air.sub>=1&&eyeAt.y<sea?{amount:0}:{},wind:[Math.cos(way)*now.wind,Math.sin(way)*now.wind],eye:eyeAt,look:gazing,clock:s.t,indoors:!p.out&&!p.ground,lean,above:density<.2,gentle:p.calm})
+}
+// The brightest stroke of the moment, for the cloud it lights from inside.
+const sparkling=c=>{let best=null,k=.02;for(const q of c.strokes){const v=strokeLight(q)*q.power;if(v>k){k=v;best=q}}return best?[best.at[0],208,best.at[2],k*(p.calm?.4:1)]:null}
+// Lightning goes for what stands tallest: now and then for her, if she is up in the storm.
+let summits=null
+function lure(rand){
+ const a=p.air;if(p.airborne&&a.h>70&&a.h<320&&rand()<.05)return {at:[a.x,a.h+6.4,a.z],what:'ship'}
+ summits??=plan().lots.filter(o=>o.h>15);const heights=land.city.heights
+ for(let i=0;i<9&&rand()<.86;i++){const o=summits[Math.floor(rand()*summits.length)],dx=o.x-a.x,dz=o.z-a.z,d=Math.hypot(dx,dz),top=heights[o.id*4];if(d<620&&top-o.y>9&&(dx*Math.cos(p.facing)+dz*Math.sin(p.facing))/d>.45)return {at:[o.x,top+.3,o.z],what:'tower'}}
+ const w=p.facing+(rand()-.5)*1.5,d=110+460*rand(),x=a.x+Math.cos(w)*d,z=a.z+Math.sin(w)*d,g=ground(x,z);return {at:[x,Math.max(sea,g),z],what:g<sea?'water':'ground'}
+}
+// What the weather has just done: a word when it turns, and whatever a bolt leaves behind it.
+function happened(e){
+ if(e.kind==='turn'){if(p.air.h<340&&!p.missions.guided)s.say(forecast(p.clime,e),3);return}
+ const near=Math.hypot(e.at[0]-p.air.x,e.at[2]-p.air.z)<230&&e.what!=='cloud';field.noise(near?'thunder':'roll',e.at,near?1.1:1.9,11);if(e.what!=='cloud')field.struck(e)
+ if(e.what==='ship'){
+   s.hit=Math.max(s.hit,.6);if(s.shield>14){s.shield-=11;s.say('Lightning strike · Shields took it',3)}else{s.jolt(5,'lightning');s.say('Lightning strike · Hull hit',3)}
+ }
 }
 function draw(dt){
  const outside=p.out||p.ground,ext=p.out
@@ -968,7 +1003,7 @@ function draw(dt){
  const recoil=s.hit*s.energy
  // Thickness of the cloud the ship is passing through.
  camera.enabled=camera.supported&&p.graphics!=='Performance'&&quality>.7
- const skyward={wind:s.t*.8,cover:stars[p.sector].ground?.cover??.56},cloud=!p.airborne?0:camera.enabled?thickness(camera.tap,p.air.x,p.air.h,p.air.z,skyward):Math.exp(-(((p.air.h-215)/24)**2))+.6*Math.exp(-(((p.air.h-325)/24)**2))
+ const skyward={wind:p.clime.run,cover:Math.min(1.02,(stars[p.sector].ground?.cover??.56)+p.clime.now.cover)},cloud=!p.airborne?0:camera.enabled?thickness(camera.tap,p.air.x,p.air.h,p.air.z,skyward):Math.exp(-(((p.air.h-215)/24)**2))+.6*Math.exp(-(((p.air.h-325)/24)**2))
  const rumble=(p.airborne?(cloud*.8+Math.min(1.4,p.air.heat)*1.4+p.air.stall*1.3+Math.min(3,p.air.g)*.22)*.0025:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)+p.jets.lift*.0011+p.jets.side*.0007+(outside?0:Math.min(1,scars.pull.force*.5)*.0035)+(p.airborne||p.landed?field?.shake||0:0)*(p.calm?.002:outside?.011:.006)
  const jitter=recoil*.043*Math.sin(s.t*50)+rumble*Math.sin(s.t*32)
  const lurch=recoil*Math.sin(s.t*36)
@@ -997,27 +1032,31 @@ function draw(dt){
    land.land.position.set(-air.x*c+air.z*a,outside?0:deckY-6-air.h,-air.x*a-air.z*c+(outside?0:26));tiltWorld(dt,outside)
    const u=land.sky.material.uniforms
    heavens.airness.value=smooth((620-air.h)/460);heavens.dip.value=2*Math.sqrt(Math.max(0,air.h+3)*curve)
-   u.fade.value=density;u.ice.value=camera.enabled?0:1
-   land.moon.material.opacity=.58*density
-   vapor.update(p,s,dt,!camera.enabled)
+   u.fade.value=density;u.ice.value=camera.enabled?0:1-p.clime.now.gloom
    Object.assign(town.clock,{value:s.t});town.shipAt.value.set(air.x,orbitalY,air.z,air.yaw)
  }
  // Haze: thin and blue up high, pale at the horizon, thick inside cloud, and teal under water.
  const eye=planet?outside?cam.position.y:air.h+cam.position.y-deckY+6:9
  const diving=planet&&eye<sea&&ground(air.x,air.z)<sea
+ // The hour and the weather, as they are where the eye is. Less of a flash for those who asked for less.
+ const sky=lightAt(p.clime,planet?eye:999),{now,way}=p.clime,{stuff}=skyOf(p.clime),tone=toneOf(p.clime),thick=(1+(now.haze-1)*sky.under)*(1+1.7*sky.pall);if(p.calm)sky.flash*=.35
+ daystar.set(stars[p.sector].sky.hue).lerp(white,.5)
  const tint=stars[p.sector].ground?.haze||stars.Vesper.ground.haze
  // With the full pipeline the air is drawn over the finished picture; otherwise this stands in.
  const aerial=planet&&!diving&&camera.enabled&&density>.002
- fog.density=aerial?0:(.00085+.013*cloud)*density
+ fog.density=aerial?0:(.00085*thick+.013*cloud)*density
  fog.color.set(tint[0]).lerp(new T.Color(tint[1]),smooth((air.h-60)/240)).lerp(new T.Color(tint[2]),smooth((air.h-330)/240))
- heavens.hazeTint.value.copy(new T.Color(tint[0]).lerp(new T.Color(tint[1]),smooth((air.h-60)/420)*.7).convertLinearToSRGB())
- if(diving){const deep=clamp((sea-eye)/95,0,1);fog.color.set(0x14606f).lerp(new T.Color(0x03141f),deep**.6);fog.density=.0105+.004*deep}
+ paintSky(sky,{zenith:stars[p.sector].ground?.zenith||stars.Vesper.ground.zenith,haze:new T.Color(tint[0]).lerp(new T.Color(tint[1]),smooth((air.h-60)/420)*.7).convertLinearToSRGB(),tone,star:daystar});weathered(fog.color,sky)
+ starlight.copy(daystar).multiply(new T.Color(...sky.hue));if(land&&planet)airLight(sky,density,dt)
+ level.clear.value=diving?0:1;town.thin.value=fog.density;if(diving){const deep=clamp((sea-eye)/95,0,1);fog.color.set(0x14606f).lerp(new T.Color(0x03141f),deep**.6).multiplyScalar(.12+.88*sky.sky);fog.density=.0105+.004*deep}
  if(land){land.fade(smooth5((600-air.h)/110),s.t,fog);land.sky.visible=!diving;land.spray.snow.visible=diving}
  scene.fog=fog;if(!planet)fog.density=0
  scene.background=planet?fog.color:deepSpace
  // Ashore, or in a transit car, everything outside turns to the ground you stand on.
  const car=p.lift?.car?p.lift.pose:null,view=car?seen(car,seatInCar):p.walk&&!outside&&ashore(p.deck)?seen(districts[p.deck-ASHORE].site,[0,deckY,10]):null
  space.sky.visible=density<.999;space.update(s,dt,1-density,p.trip||p.docked||planet?null:m.drift);if(view)space.sky.quaternion.premultiply(view.back);cinema.update(s,p,dt,wave,density,p.nav)
+ // After dark the stars come out over the land as well.
+ if(density>.5&&sky.stars>.02){space.sky.visible=true;space.sky.children[0].material.color.copy(space.backdrop).multiplyScalar(sky.stars*.8);space.sky.children[0].children[0].material.opacity=0;for(let j=1;j<4;j++)space.sky.children[j].material.opacity=sky.stars*[0,.46,.65,.9][j]}
  space.sky.position.y=planet&&outside?air.h:0
  ship.hull.visible=outside
  ship.hull.position.set(0,orbitalY,0)
@@ -1089,7 +1128,7 @@ if(p.film&&land){
    // Out with a shot, or standing where it will hit.
    const c=p.chase,at=v=>land.land.localToWorld(V(...v));land.land.updateMatrixWorld();cam.position.copy(at(c.eye));cam.lookAt(at(c.look));cam.rotateZ(jitter*1.4);cam.fov=c.fov;cam.near=.25
  }
- cam.updateProjectionMatrix();cam.updateMatrixWorld();if(planet&&land&&!outside)sunlit(density);blaze.update(s,p,dt,cam.position)
+ cam.updateProjectionMatrix();cam.updateMatrixWorld();if(planet&&land&&!outside)sunlit(density,sky);blaze.update(s,p,dt,cam.position)
  city.update(s,p,cam,{tall:renderer.domElement.height,away:planet,ashore:view,inHall:!car&&!outside&&p.deck===ASHORE});if(view)city.berthed(ship.hull)
  p.near=facilities.select(p,cam,cam.aspect)
  p.person=inside.people.closest(p,cam)
@@ -1115,14 +1154,14 @@ if(p.film&&land){
  if(dim)sun.intensity*=.25
  ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:Math.max(.17*p.dark,(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(1-p.strain*(.45+.35*(Math.sin(s.t*13)*Math.sin(s.t*2.9)>.35)))*(1-.86*p.dark)*(dim?.2:s.alert?.62:1)),tint:p.dark>.6?0xff5a44:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
  // Sunlight takes the colour of the star it comes from.
- daystar.set(stars[p.sector].sky.hue).lerp(white,.5);heavens.starlight.value.copy(daystar)
  if(outside&&planet){
    // Low sun, clear sky: about twice as much light from the one as from the other.
-   ambient.intensity=.62+density*.12;sun.intensity=2.5+4.3*density;sun.color.set(0xfff0dc).multiply(daystar);renderer.toneMappingExposure=.91+.05*density
+   // Cloud takes the sun away and spreads what is left; after dark the eye opens up a little.
+   ambient.intensity=(.62+density*.12)*(.05+.95*sky.sky)*(1+.35*sky.gloom)+1.5*sky.flash;sun.intensity=(2.5+4.3*density)*sky.sun;sun.color.set(0xfff0dc).multiply(starlight);bounce.intensity*=.06+.94*sky.sky;renderer.toneMappingExposure=.91+.05*density+.3*(1-sky.day)*density
    ambient.color.set(0xcfe2f5);ambient.groundColor.set(0x77715f)
    // Sunlight fades and turns blue-green with depth.
-   if(diving){const light=Math.exp(-Math.max(0,sea-eye)/38);sun.intensity=.25+1.9*light;ambient.intensity=.32+.7*light;sun.color.set(0x9fe3e0);ambient.color.set(0x6fc3cf);ambient.groundColor.set(0x12333c)}
- }else sun.color.set(ext&&!p.landed?0xfff6ea:0xfff2d8)
+   if(diving){const light=Math.exp(-Math.max(0,sea-eye)/38);sun.intensity=.25+1.9*light;ambient.intensity=.32+.7*light;sun.intensity*=.1+.9*sky.sun;ambient.intensity*=.12+.88*sky.sky;sun.color.set(0x9fe3e0);ambient.color.set(0x6fc3cf);ambient.groundColor.set(0x12333c)}
+ }else{sun.color.set(ext&&!p.landed?0xfff6ea:0xfff2d8);if(planet&&p.deck===0)ambient.intensity+=sky.flash*.7}      // lightning lights the bridge through the viewer
  // Stars begin to draw out while the drive spools.
  warp.update(phase,Math.max(wave,.2*p.nav.spool**3),!ext,p.graphics)
  fx.fx.visible=!planet&&!moored&&(!p.walk||ext||p.deck===0&&p.z<31)
@@ -1145,7 +1184,7 @@ if(p.film&&land){
  else probe.off()
  const fine=p.graphics==='High detail'
  if(planet&&land?.land.visible){
-   field.update(dt,{time:s.t,camera:cam,renderer,indoors:!outside,depth:aerial?camera.depth:null,star:daystar,sunk:diving?fog.color:null,hull:ship.hull,air,arms:p.guns,haze:aerial?0:fog.density,lean:p.graphics==='Performance'})
+   field.update(dt,{time:s.t,camera:cam,renderer,indoors:!outside,depth:aerial?camera.depth:null,star:starlight.clone().multiplyScalar(sky.sun),sky:.05+.95*sky.sky,flash:sky.flash,thick,wind:[Math.cos(way),Math.sin(way)].map(v=>v*1.275*now.wind**.8),rain:stuff==='rain'?now.fall:stuff==='snow'?now.fall*.5:0,sunk:diving?fog.color:null,hull:ship.hull,air,arms:p.guns,haze:aerial?0:fog.density,lean:p.graphics==='Performance'})
    if(outside&&s.frame.outside>.03)smoulder(dt)
    // A blast lights what is round it.
    shine.distance=24;if(outside&&field.flash.power>shine.intensity){shine.position.copy(worldly(field.flash.at.toArray()));shine.distance=150;shine.color.set(0xffa25a);shine.intensity=field.flash.power}
@@ -1153,11 +1192,11 @@ if(p.film&&land){
    land.city.see(cam,land.land,renderer,fine?2048:p.graphics==='Performance'?512:1024)
  }
  camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42,indoors:!outside,
-   weather:aerial?{...skyward,star:daystar,land:land.land,clear:outside?0:19,strength:density,near:foreground(),steps:fine?72:48,scale:fine?2:3}:null})
+   weather:aerial?{...skyward,star:starlight,sun:sky.day,haze:.0006*thick,curtain:stuff==='motes'?0:falling(p.clime,eye)*.85,spark:sparkling(p.clime),land:land.land,clear:outside?0:19,strength:density,near:foreground(),steps:fine?72:48,scale:fine?2:3}:null})
  drawScreen(s,p,show);updateGlass(s,p,tucked,show.glass);refreshMenu(s,p);drawWheel(s,p)
 }
 // One step of flight through air or water, and what the ship and crew notice of it.
-const surroundings={ground,over,get drive(){return s.perish?0:s.hp.drive/100},get dead(){return !!s.perish},assist:true,solid:(a,dt)=>collide(a,{town:field?.town,ground,heel:s.heel},dt)}
+const surroundings={ground,over,get drive(){return s.perish?0:s.hp.drive/100},get dead(){return !!s.perish},get wind(){return p.clime.push},assist:true,solid:(a,dt)=>collide(a,{town:field?.town,ground,heel:s.heel},dt)}
 // Every blow goes through one table: what it does to the hull, the crew, the ears and the clock.
 const crashes=crash(p,s,{sound,show:e=>field?.strike(e),town:()=>field?.town,floored(){if(p.walk&&!p.seat&&!p.lift&&!p.out&&!p.ground&&!p.fall)p.fall={t:0,side:Math.random()<.5?-1:1}}})
 function atmosphere(stick,dt){
@@ -1246,6 +1285,7 @@ function frame(ms){
    const open=!p.landed&&!p.docked&&!p.airborne&&!p.trip&&!s.perish&&!s.failed,news=weather(p.sky,p.sector,s,{open:open&&!s.running,dt})
    s.veil=!!p.sky.veil;if(news.say)s.say(news.say,4);if(news.cue)sound(news.cue);if(news.attack&&!p.stand&&!p.lift){s.say('Raiders · They were waiting',3);s.engage('skirmish')}
  }
+ if(flying&&land&&(p.airborne||p.landed)&&land.world===p.sector)for(const e of weathering(p.clime,p.sector,dt,{choice:p.weather,hour:p.hour,aim:lure,here:[p.air.x,p.air.z,p.facing||0],smoke:field.pall}))happened(e)
  if(flying)p.missions.update(p,s,dt,ctrl)
  const shots=tactical.update(dt,{trigger:!!ctrl.fire&&flying,missile:!!ctrl.missile&&flying,torpedo:!!ctrl.torpedo&&flying,ray:p.guns.armed&&p.pointer&&!p.pinned&&!p.guns.lock&&land?sightline(...p.pointer):null});if(shots.length)field.hits(shots)
  followShot(real,ctrl,shots)
@@ -1285,6 +1325,7 @@ function frame(ms){
    }
  }
  p.scraping=p.airborne?scraping(p.air):0
+ {const c=p.clime,on=p.airborne||p.landed,k=on?falling(c,p.air.h):0,{stuff}=skyOf(c);p.drops=stuff==='rain'?k:0;p.raining=k*({rain:1,sand:.3,ash:.12,snow:.06}[stuff]||0);p.blaze=on&&field?field.roar:0;p.blow=on?clamp((c.now.wind-1.2)/4.4,0,1)*clamp((420-p.air.h)/160,0,1):0}
  audio.update(s,p.walk&&(beforeX!==p.x||beforeZ!==p.z),nearby)
  // Leave GPU time to the live controls while the scene is behind the console.
  if(p.menu==='systems'&&ms-consoleFrame<110)drawConsole(s,p)

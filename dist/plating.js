@@ -35,6 +35,8 @@ float drift(vec2 p){
 const floods=[[0,1.2,-12.2,3.1],[6.6,1.3,-8.6,2.6],[5.6,1.3,-1.6,2.4],[0,2.3,-4,2.6],[7.42,3.9,6.2,2.7],[0,-2.9,-2.6,3.2],[3.4,1.6,-7,2.2],[3.6,-.6,-9.4,2.6],[6.4,-.3,-3.4,2.8],[2.6,-.9,-12.6,2.4]]
 const poolUniform={value:floods.map(p=>new T.Vector4(...p))}
 
+// Rain on the hull: how wet she is, and the clock the water runs by.
+export const rained={value:new T.Vector2()}
 // `weave` interlocks plates that share a colour but not a polish, so the pattern appears and
 // goes as light slides over the hull. `grid` scores the primary hull into sectors.
 export function plated({color=0xffffff,metalness=.12,roughness=.36,clearcoat=.55,contrast=.1,scale=1,tint=0x9fc4dd,weave=0,grid=false}){
@@ -44,12 +46,12 @@ export function plated({color=0xffffff,metalness=.12,roughness=.36,clearcoat=.55
   m.defines={...m.defines,POOLS:floods.length}
   m.customProgramCacheKey=()=>'plated'+[scale,contrast,tint,weave,grid]
   m.onBeforeCompile=shader=>{
-    shader.uniforms.pools=poolUniform;shader.uniforms.lamps=lamps
+    shader.uniforms.pools=poolUniform;shader.uniforms.rained=rained;shader.uniforms.lamps=lamps
     shader.uniforms.sheen0={value:new T.Color(tint)}
     shader.vertexShader='varying vec2 vPlate;varying vec3 vHull;\n'+shader.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvPlate=uv;vHull=position;')
     const s=scale.toFixed(3),c=contrast.toFixed(3)
-    shader.fragmentShader=(pars+'\nuniform vec3 sheen0;\n'+shader.fragmentShader)
+    shader.fragmentShader=(pars+'\nuniform vec3 sheen0;uniform vec2 rained;\n'+shader.fragmentShader)
       .replace('#include <color_fragment>',`#include <color_fragment>
         vec4 big=plates(vPlate,vec2(1.9,.95)*${s},.005);
         vec4 fine=plates(vPlate+7.3,vec2(.66,.32)*${s},.0022);
@@ -68,10 +70,13 @@ export function plated({color=0xffffff,metalness=.12,roughness=.36,clearcoat=.55
         float score=(1.-smoothstep(.011,.011+soft,near))*clamp(.02/soft,0.,1.);diffuseColor.rgb*=1.-.5*score;
         diffuseColor.rgb+=.045*(1.-smoothstep(.011+soft,.02+soft*2.,near))*(1.-score);`:''}`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor-cloth*.3-tone*.1+(wear-.5)*.1+big.x*.25,.22,1.);`)
+        roughnessFactor=clamp(roughnessFactor-cloth*.3-tone*.1+(wear-.5)*.1+big.x*.25,.22,1.);
+        if(rained.x>.01){roughnessFactor=mix(roughnessFactor,.16+.2*wear,rained.x*.85);diffuseColor.rgb*=1.-.2*rained.x;}`)
       // Each plate sits a fraction of a degree off true, so reflections break across seams.
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         normal=normalize(normal+(vec3(big.y,plateHash(big.zw+9.),plateHash(big.zw+4.))-.5)*.017);
+        // Water running aft and down over her plates.
+        if(rained.x>.01){vec2 q=vPlate*vec2(1.6,9.)+vec2(rained.y*.9,0.);float w0=drift(q)+.5*drift(q*2.3+4.),e=.05;normal=normalize(normal+vec3(drift(q+vec2(e,0.))+.5*drift((q+vec2(e,0.))*2.3+4.)-w0,drift(q+vec2(0.,e))+.5*drift((q+vec2(0.,e))*2.3+4.)-w0,0.)*.42*rained.x*(1.-smoothstep(.02,.12,fwidth(vPlate.x))));}
         float rimLight=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);
         diffuseColor.rgb=mix(diffuseColor.rgb,sheen0*diffuseColor.rgb*1.35,rimLight*.7);`)
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>

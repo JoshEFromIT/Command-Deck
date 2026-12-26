@@ -5,6 +5,7 @@ import {T,V,PI,group,mesh,box,rounded,creased,cyl,ring,pipe,panel,lit,finish,mol
 import {hide,floorM,headliner} from './materials.js'
 import {coat} from './livery.js'
 import {viewer,wireShip} from './viewer.js'
+import {wetGlass} from './tempest.js'
 
 const graphite=molded(0x1a2129,.36,.35),shell=molded(0x2d3640,.4,.25),bone=coat(molded(0xffffff,.3),0x98a3ae,0xd2d9df),black=molded(0x0c1015,.3,.4)
 const leather=hide(0x15191e,2.2),seatCloth=hide(0x1f3a5c,2.2),glass=finish(0x05090d,.2,.07)
@@ -99,6 +100,7 @@ export function bridge(b,{end,block,screens}){
  for(const [y,z,h] of [[.74,15.66,.05],[.5,15.72,.035]]){curved(b,trim,{w:15.6,h:h+.05,d:.06,y,z});curved(b,beam,{w:15.4,h,d:.02,y,z:z+.04})}
  const screen=viewer(),glassPane=(()=>{const w=13.5,h=w/screen.aspect,g=new T.PlaneGeometry(w,h,40,1),v=g.attributes.position
    for(let i=0;i<v.count;i++)v.setZ(i,bow(v.getX(i)));const m=mesh(b,g,screen.material,0,2.53,15.42);m.userData.keep=true;m.renderOrder=6.4;return m})()     // over the city's dome, under smoke in the room
+ const drops=wetGlass(glassPane.geometry,13.5,13.5/screen.aspect);drops.mesh.position.copy(glassPane.position).z-=.05;drops.mesh.renderOrder=6.35;b.add(drops.mesh)
  const wire=wireShip(b);wire.g.position.set(5.33,2.36,16.05);wire.g.scale.setScalar(.072);wire.g.traverse(o=>o.renderOrder=6.5)
  block(0,0,15.95,18,1.5);for(const s of [-1,1])block(0,s*7.9,16.7,2,1.3)
 
@@ -185,7 +187,7 @@ export function bridge(b,{end,block,screens}){
    beam.color.set(s.alert?0xffb9a4:0xeaf5ff).multiplyScalar(2.1*power);amber.color.set(s.alert?0xff3a22:0xff9a4c).multiplyScalar(1.7*power*pulse);ice.color.set(s.alert?0xff6a50:0x6cc6ff).multiplyScalar(1.5*power)
    if(dark>0){beam.color.lerp(emergency,dark*.95);ice.color.lerp(emergency,dark*.9);amber.color.lerp(emergency,dark*.6)}
    const live=p.deck===0&&p.z<33&&!p.out
-   glassPane.visible=live&&s.blackout<.5&&!(p.dark>.5)
+   glassPane.visible=live&&s.blackout<.5&&!(p.dark>.5);if(live)drops.update(dt,p.drops||0,p.air.v);else drops.mesh.visible=false
    if(live)screen.update(s,p)
    wire.g.visible=glassPane.visible&&screen.ship>.02;if(wire.g.visible)wire.update(s,dt,screen.ship)
  }}

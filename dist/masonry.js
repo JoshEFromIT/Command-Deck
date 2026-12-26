@@ -13,7 +13,16 @@ export const view={u:-300,v:-330,w:560,d:850}
 // The same part in squares, for what has been burnt, dusted over or flattened.
 export const marks={w:256,h:352}
 export const shared={clock:{value:0},eyeLand:{value:new T.Vector3()},shipAt:{value:new T.Vector4(0,900,0,0)},shade:{value:null},soot:{value:null},
+ // How far the lamps have come out; and the rain: how wet everything is, how hard it falls, how high the wind has the sea.
+ dusk:{value:0},thin:{value:0},soak:{value:new T.Vector4()},
+ // Snow, sand or ash driven along the ground: which way, how far it has come, and how much of it there is.
+ gale:{value:new T.Vector4(1,0,0,0)},
  power:{value:1},cover:{value:new T.Vector4(.7,.75,.8,0)},sunHere:{value:new T.Vector3(1,1,1)},green:{value:new T.Vector3(.09,.12,.04)},finery:{value:1},...heavens,...scars}
+// Where a place is in the pictures of the town taken from above. For vertex shaders.
+export const townOf=`${shapes}
+vec2 cityAt(vec2 g){return (toTown(g)-vec2(${view.u.toFixed(1)},${view.v.toFixed(1)}))/vec2(${view.w.toFixed(1)},${view.d.toFixed(1)});}
+`
+export const lampGap=5.2                         // from one street lamp to the next
 export const kinds=['core','mid','homes','old','works','villa','park','field','landmark','bank']
 
 export const grit=`float h1(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
@@ -47,6 +56,19 @@ vec2 daylight(vec3 p){
   float sun=mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y),deep=max(0.,mix(mix(a.g,b.g,f.x),mix(c.g,d.g,f.x),f.y)*1.5+1.-(p.y+3.));
   return vec2(mix(1.,sun,in0)*shipShade(p),mix(1.,1.-.66*deep/(deep+9.),in0));}
 `
+// Rain on a surface: everything darkens, what lies flat shines, and water stands in the hollows with
+// rings running out where drops go in. `driven` is what the wind carries over the ground in streaks.
+export const drips=`vec2 dripping(vec2 p){vec2 s=vec2(0.);for(int k=0;k<2;k++){vec2 q=p*(1.9+float(k)*1.3)+float(k)*17.3,i=floor(q);float t=clock*1.25+h1(i+float(k)*31.),n=floor(t);t-=n;vec2 d=fract(q)-.5-(vec2(h1(i+n),h1(i+n+57.))-.5)*.5;float l=length(d),w=l-t*.46;s+=d/max(l,.02)*sin(w*46.)*exp(-w*w*420.)*(1.-t)*(1.-t);}return s;}
+`
+const weathered=`uniform vec4 soak,gale;uniform float dusk;
+${drips}float driven(vec2 p){vec2 w=gale.xy,q=vec2(dot(p,w)-gale.z*3.,dot(p,vec2(-w.y,w.x)));q.y+=2.4*n2(q*vec2(.045,.09));return smoothstep(.5,.76,n2(q*vec2(.1,1.1))*.6+n2(q*vec2(.21,2.6)+9.)*.4)*smoothstep(.3,.62,n2(vec2(q.x*.02+gale.z*.05,q.y*.05)));}
+`
+const soaked=`
+if(soak.x>.01){
+ float up0=dot(normalize(vNormal),normalize(normalMatrix*vec3(0.,1.,0.))),lies0=smoothstep(.5,.92,up0),level0=smoothstep(.985,.998,up0),stands=level0*smoothstep(.3,.95,soak.x)*smoothstep(.56,.63,n2(vLand.xz*.47)*.62+n2(vLand.xz*1.7)*.38),dull=smoothstep(.12,.4,rough);
+ diffuseColor.rgb*=1.-soak.x*dull*(1.-metal)*mix(.2,.44,max(lies0,stands));rough=mix(rough,mix(mix(.3,.42,dull),.045,stands),soak.x*lies0*dull);rough*=1.-.25*soak.x*(1.-lies0)*dull;metal*=1.-.6*stands;
+ if(soak.y>.02&&range<60.)lean+=normalMatrix*vec3(dripping(vLand.xz),0.).xzy*soak.y*level0*(.12+.5*stands)*(1.-smoothstep(25.,60.,range));
+}`
 const lights=T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );directLight.color*=UNROLLED_LOOP_INDEX==0?day.x:.16;')
 // Build a standard material whose surface is worked out by `body`. It may write the variables
 // rough, metal, glow (light given off), lean (added to the normal) and day (sun and sky).
@@ -57,8 +79,8 @@ export function surface(key,{vertex,normal='',varyings='',tools='',body,head='',
    Object.assign(s.uniforms,shared,uniforms)
    if(normal)s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>',normal)
    s.vertexShader='uniform vec3 eyeLand;uniform float clock;\n'+varyings+tools+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+vertex)
-   s.fragmentShader='uniform mat3 normalMatrix;uniform vec3 eyeLand;uniform float clock,power;uniform vec4 cover;uniform vec3 green;\n'+varyings.replace(/attribute[^;]+;/g,'')+grit+shapes+daylight+head+'\n'+s.fragmentShader
-    .replace('#include <color_fragment>','#include <color_fragment>\nfloat rough=roughness,metal=metalness,range=length(vViewPosition);vec3 glow=vec3(0.),lean=vec3(0.);vec2 day=vec2(1.);\n'+body)
+   s.fragmentShader='uniform mat3 normalMatrix;uniform vec3 eyeLand;uniform float clock,power;uniform vec4 cover;uniform vec3 green;\n'+varyings.replace(/attribute[^;]+;/g,'')+grit+weathered+shapes+daylight+head+'\n'+s.fragmentShader
+    .replace('#include <color_fragment>','#include <color_fragment>\nfloat rough=roughness,metal=metalness,range=length(vViewPosition);vec3 glow=vec3(0.),lean=vec3(0.);vec2 day=vec2(1.);\n'+body+soaked)
     .replace('#include <roughnessmap_fragment>','float roughnessFactor=rough;').replace('#include <metalnessmap_fragment>','float metalnessFactor=metal;')
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(normal+lean);')
     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=glow;')
@@ -249,12 +271,15 @@ if(vFacing.y>.5){
     float paint0=max(line(fr-20.6,.2),max(line(fr-8.,.12)*step(.1,abs(fract(atan(f0.y,f0.x)/6.28318*4.+.125)-.5)),max(line(f0.x,.1)*step(8.,fr),line(f0.y,.1)*step(8.,fr))*step(fr,20.)));pad0=mix(pad0,vec3(.6,.6,.57),paint0*(.5+.5*n2(t*2.7)));pad0=mix(pad0,vec3(.6,.38,.05),line(fr-14.,.2)*step(.5,fract(atan(f0.y,f0.x)*6.))*.8);pad0*=1.-.5*exp(-fr*fr*.02);c=mix(c,pad0,in1);}
   c=dirtied(c,t,n,fine,rough);c=holed(c,vLand.xz,n,rough);
   float lies=cover.w*smoothstep(.3,.62,n2(t*.5)*.6+n2(t*2.1)*.4+cover.w*.25-.25*step(kerb,0.));c=mix(c,cover.rgb*(.84+.26*n),lies);rough=mix(rough,.85,lies);
+  if(gale.w>.02)c=mix(c,cover.rgb*1.12,driven(vLand.xz)*gale.w*.75*(1.-smoothstep(200.,600.,range)));
+  // After dark every lamp along the kerb lights a round of the street.
+  if(dusk>.01){vec2 s0=vec2(LAMPS),q0=vec2(da,t.y),q1=vec2(db,t.x);float x0=(fract(q0.y/s0.x)-.5)*s0.x,x1=(fract(q1.y/s0.x)-.5)*s0.x,pool0=max(exp(-q0.x*q0.x*.42-x0*x0*.42)*step(1.,A.y),exp(-q1.x*q1.x*.42-x1*x1*.42)*step(1.,B.y));glow+=c*vec3(1.,.66,.34)*(pool0*1.9*(1.-.55*smoothstep(60.,240.,range))+.05)*dusk*power*(1.-smoothstep(-9.,-3.,townEdge(t)));}
 }
 diffuseColor.rgb=c;
 `
 export function paving(){
  const {lanes,blocks}=tables()
- return surface('paving',{uniforms:{lanes:{value:lanes},blocks:{value:blocks}},varyings:'varying vec2 vTown;varying vec3 vLand,vFacing;\n',vertex:'vTown=uv;vLand=position;vFacing=normal;',head:'precision highp sampler2D;uniform sampler2D lanes,blocks;'+battered,body:street.replaceAll('LANE',lane.toFixed(2)).replaceAll('WALK',walk.toFixed(2))})
+ return surface('paving',{uniforms:{lanes:{value:lanes},blocks:{value:blocks}},varyings:'varying vec2 vTown;varying vec3 vLand,vFacing;\n',vertex:'vTown=uv;vLand=position;vFacing=normal;',head:'precision highp sampler2D;uniform sampler2D lanes,blocks;'+battered,body:street.replaceAll('LANE',lane.toFixed(2)).replaceAll('WALK',walk.toFixed(2)).replace('LAMPS',lampGap.toFixed(1))})
 }
 // Plain painted or metal parts of the city, with the city's light on them.
 export const fitting=(key,color,roughness=.5,metalness=.3,options={})=>surface('fitting',{varyings:'varying vec3 vLand;\n',vertex:`

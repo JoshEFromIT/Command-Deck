@@ -18,7 +18,7 @@ export const acoustics=[
 ]
 const silent=()=>({gain:0,rate:1,cut:9000})
 // The loops and their length in seconds; each file holds a little more than one turn.
-export const loops={hum:11,wind:9,fury:8,field:8,jets:7,deep:12,shore:15,crowd:14,park:15,works:13,lance:5,scrape:6,siren:16,city:14}
+export const loops={hum:11,wind:9,fury:8,field:8,jets:7,deep:12,shore:15,crowd:14,park:15,works:13,lance:5,scrape:6,siren:16,city:14,rain:13,blaze:12}
 
 export function surround(s,p){
  const out=Object.fromEntries(Object.keys(loops).map(k=>[k,silent()])),a=p.air,inside=!p.out&&!p.ground,deck=acoustics[p.deck]
@@ -41,6 +41,12 @@ export function surround(s,p){
  // The sea, close to it and out in the open.
  const near=(p.coast||0)*(p.landed?1:p.airborne?smooth(46,7,a.agl):0)*open
  out.shore={gain:near*(inside?.05:p.ground?.5:.34),rate:1,cut:inside?480:9000}
+ // Rain on her plates and on the ground, and a gale round her.
+ const rain=clamp(p.raining||0,0,1)*open,blow=clamp(p.blow||0,0,1)*open
+ if(rain>.01)out.rain={gain:rain*(inside?.12:p.ground?.5:.42),rate:.94+.1*rain,cut:inside?620:7500}
+ if(blow>.01)Object.assign(out.wind,{gain:Math.max(out.wind.gain,blow*(inside?.2:.52)),cut:Math.max(out.wind.cut,inside?520:1500+2600*blow)})
+ // Fire near by, in the woods or in the streets.
+ const fire=clamp(p.blaze||0,0,1)*open;if(fire>.02)out.blaze={gain:fire*(inside?.1:.5),rate:.95+.1*fire,cut:inside?420:6500}
  // The city below: its traffic, and its sirens once it has been warned. Her own beams, and her
  // plating when it is dragged over stone.
  out.city={gain:(p.urban||0)*open*(inside?.07:.34),rate:1,cut:inside?520:6500}

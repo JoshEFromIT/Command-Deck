@@ -98,8 +98,8 @@ export function smoke(parent,room=4096){
    },
    // Lets go of what has faded and hands the rest over in order, the farthest first.
    // `sunk` is the colour of the water when the eye is under it: then light and air are the sea's.
-   update(clock,camera,land,renderer,{depth=null,near=.5,indoors=false,star,sunk=null}={}){
-     now=u.clock.value=clock;u.puffs.value??=sheet(renderer);const pixels=renderer.domElement;u.depth.value=depth;u.split.value=indoors?.5:1;u.lens.value.set(1/pixels.width,1/pixels.height,near,depth?1:0);if(star)u.sunlight.value.set(2.15*star.r,2.02*star.g,1.84*star.b).multiplyScalar(sunk?.2:1);u.murk.value.w=sunk?1:0;if(sunk)u.deep0.value.copy(sunk)
+   update(clock,camera,land,renderer,{depth=null,near=.5,indoors=false,star,sky=1,flash=0,sunk=null}={}){
+     now=u.clock.value=clock;u.puffs.value??=sheet(renderer);const pixels=renderer.domElement;u.depth.value=depth;u.split.value=indoors?.5:1;u.lens.value.set(1/pixels.width,1/pixels.height,near,depth?1:0);if(star)u.sunlight.value.set(2.15*star.r,2.02*star.g,1.84*star.b).multiplyScalar(sunk?.2:1);u.skylight.value.set(.34,.42,.52).multiplyScalar(sky).addScalar(flash*.8);u.murk.value.w=sunk?1:0;if(sunk)u.deep0.value.copy(sunk)
      const m=eye.multiplyMatrices(camera.matrixWorldInverse,land.matrixWorld).elements,{x:wx,z:wz}=u.wind.value;tally.fill(0);let many=0
      for(let i=0;i<n;i++){
        let k=i*row;const t=clock-own[k+3]

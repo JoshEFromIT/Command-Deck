@@ -18,7 +18,7 @@ export const effects={
  fire:{take:'beam',gain:.46,vary:.05,skin:true,sway:.3},launch:{gain:.5,vary:.06,skin:true,sway:.3},torpedo:{gain:.7,vary:.03,skin:true},pulse:{gain:.46,vary:.1,skin:true},
  impact:{gain:.55,vary:.12,skin:true},boom:{take:'detonation',gain:.8,vary:.05,skin:true},detonate:{take:'detonation',gain:.62,rate:.86,vary:.04,skin:true},hit:{gain:.85,vary:.08},rupture:{gain:.62,vary:.06},
  blast:{gain:.8,vary:.06},crash:{gain:.8,vary:.06},groan:{gain:.8,vary:.06},glass:{gain:.8,vary:.06},powerdown:{gain:.8,vary:.06},firefront:{gain:.8,vary:.06},
- rail:{gain:.9,vary:.03,skin:true},thunder:{gain:.9,vary:.12,skin:true},
+ rail:{gain:.9,vary:.03,skin:true},thunder:{gain:.9,vary:.12,skin:true},roll:{gain:.8,vary:.1,skin:true},
  collapse:{gain:.95,vary:.06,skin:true},rubble:{gain:.7,vary:.12,skin:true},plume:{gain:.85,vary:.08,skin:true}
 }
 export const others=['chirps','arc','steps-carpet','steps-deck','steps-ground'],files={lifthall:'./assets/door.mp3',reactor:'./assets/engine.mp3'}

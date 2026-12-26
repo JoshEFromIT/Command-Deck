@@ -441,6 +441,13 @@ def thunder():
     tear = wide(1.1, 620, 7600, 413, .5)*(drift(1.1, 46, 414, 0, 1)**2)[:, None]*shape(count(1.1), [(0, 0), (.05, .5), (.34, .8), (.5, .2), (1.1, 0)])[:, None]
     return room(warm(lay(7.6, (tear, 0, .8), (roll, 0, 1), (take('booms-and-bass/boom-drop-strong', speed=.8), .3, .8), (take('sci-fi-sounds/lowFrequency_explosion_000', speed=.45), .36, .7)), 1.3), 3.4, .4, 1500)
 
+@cue(64, .9)
+def roll():
+    # The same from far away: no crack is left of it, only the sky moving furniture.
+    n = count(8.6)
+    deep = wide(8.6, 18, 150, 421, 1.7)*(drift(8.6, 2.6, 422, .12, 1)**1.5)[:, None]*shape(n, [(0, 0), (.7, .5), (1.6, 1), (3.1, .55), (4.6, .74), (6.6, .3), (8.6, 0)])[:, None]
+    return room(warm(lay(8.8, (deep, 0, 1), (band(take('opengameart/thunder-1', speed=.62), 24, 420), .5, .5), (take('sci-fi-sounds/lowFrequency_explosion_000', speed=.32), 1.1, .35)), 1.2), 4.2, .5, 700)
+
 # ---- Loops
 
 @loop(11)
@@ -563,6 +570,23 @@ def city():
     secs = 14
     cars = np.stack([cycle(band(take('freesound/traffic-'+k, 0, speed=.8), 90, 1700), secs, .9) for k in ('2', '4')], 1)
     return room(cars*.6+wide(secs, 60, 900, 371, 1.3)*drift(secs, .4, 372, .6, 1)[:, None]*.4, 2.4, .7, 1500)
+
+@loop(13, 64)
+def rain():
+    # Steady rain on open ground, with single drops close by on plating.
+    secs = 13
+    fall = np.stack([cycle(band(take('opengameart/rain-'+k, a), 180, 8200), secs, 1.1) for k, a in (('1', .4), ('2', .3))], 1)
+    drops = strew(secs, [band(take('impact-sounds/impactPlate_light_00'+str(i % 5), 0, .12, 1.5+.07*(i % 9)), 1600, 7800) for i in range(46)], 381, (.02, .1), .9)
+    return room(fall*.8+drops*.5+wide(secs, 90, 520, 382, 1.4)*.12, 1.2, .4, 3600)
+
+@loop(12, 64)
+def blaze():
+    # A big fire near by: the draught roaring through it, and wood cracking inside.
+    secs = 12
+    roar = wide(secs, 34, 520, 391, 1.5)*drift(secs, 3.2, 392, .5, 1)[:, None]
+    near = np.stack([cycle(band(take('opengameart/campfire-'+k), 160, 7600), secs, .8) for k in ('1', '2')], 1)
+    cracks = strew(secs, [band(take('freesound/matchstick-1', .1+.02*(i % 7), .06, .8), 1100, 6800) for i in range(38)]+[band(take('opengameart/twig_snap-'+str(1+i % 2), speed=.7+.05*(i % 5)), 300, 5200) for i in range(11)], 393, (.05, .3))
+    return warm(roar*.75+near*.55, 1.1)+cracks*.42
 
 # ---- Output
 
