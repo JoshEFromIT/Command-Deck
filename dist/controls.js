@@ -1,6 +1,6 @@
 import {clamp} from './ship.js'
 export const bindings=['accept','back','lock','systems','minus','plus','aim','fire','view','pause','torpedo','jump','boost','auto','deck','drill']
-export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'fold',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther'}
+export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'fold',Digit0:'goto',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther'}
 export function readPad(g,prev,dz){
  const axes=Array.from(g?.axes||[],v=>Math.abs(v)<=dz?0:Math.sign(v)*(Math.abs(v)-dz)/(1-dz))
  const held=Array.from(g?.buttons||[],b=>b.pressed||b.value>.35)

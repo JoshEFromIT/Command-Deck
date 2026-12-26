@@ -82,11 +82,12 @@ function plasma(hull){
    }
    const flare=halo(g,x,y,z+.11,3.16*r,3.16*r,0x68dfff)
    const streak=halo(g,x,y,z+.16,6*r,.32*r,0xabedff)
-   jets.push({q,flare,streak,r})
+   jets.push({x,q,flare,streak,r})
  }
  return (s,p,w)=>{
    const thrust=clamp(s.speedNow/100+(p.airborne?.24:0)+w*1.14+(p.trip&&p.trip.type!=='jump'?.24:0),0,1.48)
    u.power.value=(.26+.82*thrust)*s.hp.drive/100;u.t.value=s.t
+   for(const j of jets)j.q.visible=j.flare.visible=j.streak.visible=!s.frame.shed[j.x<0?'portPod':'starboardPod']
    for(let j of jets){
       j.q.scale.z=j.r*(.56+thrust*5.22+w*11.31)
       j.flare.material.opacity=u.power.value*.75+.04*Math.cos(s.t*12)

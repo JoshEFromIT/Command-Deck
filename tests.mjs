@@ -270,3 +270,22 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  assert.equal(classes.kestrel.capital,undefined);assert(battleSpool>2.4)
  console.log('Battle tactics, shield arcs, boarding, interdiction, escape and debriefs passed')
 }
+
+{
+ // The saucer is closed: every point inside the rim has hull above and below it.
+ const {thickness,deck,belly,ring,ringAt,frame,saucerAt}=await import('./dist/hullform.js'),{sections,sectionAt}=await import('./dist/structure.js')
+ for(let i=0;i<48;i++)for(const r of [.5,2,3.4,4.6,5.2,7,9])for(const t of [thickness(...saucerAt(i*Math.PI/24,r))])assert(t&&t[0]>t[1]+.25,'solid at '+i+' '+r)
+ assert.equal(thickness(0,9),null)
+ for(let i=0;i<12;i++)for(const v of [.3,.6,.9]){const u=i/12+.01;assert(frame(deck,u,v).n[1]>.3);assert(frame(belly,u,1-v).n[1]<-.3)}
+ for(const s of [deck,belly])for(let i=0;i<40;i++)assert(sections[sectionAt(s.point(i/40,.4))])
+ // The list of damaged places, and where the camera stands to see each one.
+ const {trouble,following,reachable,vantage,alarm}=await import('./dist/trouble.js'),{Ship}=await import('./dist/ship.js')
+ const s=new Ship();assert.deepEqual(trouble(s),[]);assert.equal(following([],''),null)
+ const p=ring.point(...ringAt(-1.6,.2));s.wreck(p,[0,1,0],80);s.wreck([3.1,-.48,-9.6],[0,-1,0],24)
+ const list=trouble(s);assert.equal(list[0].section,'port');assert.equal(list[0].label,'Open to space');assert(list.some(o=>o.system==='hull'))
+ const out=reachable(list,{walk:false,out:true});assert(out.length===2&&out.every(o=>o.p));assert.equal(reachable(list,{walk:true,out:false}).length,list.length)
+ let at='',seen=[];for(let i=0;i<out.length;i++){at=following(out,at).key;seen.push(at)};assert.equal(new Set(seen).size,out.length);assert.equal(following(out,at).key,seen[0])
+ for(const o of out)assert(vantage(o.p,o.n).reduce((t,v,k)=>t+v*o.n[k],0)>.6,'the camera faces the damage')
+ const e=alarm(s.frame,0);assert.equal(e.section,'port');assert.equal(alarm(s.frame,e.id),null)
+ console.log('Closed saucer, damage tour and camera positions passed')
+}

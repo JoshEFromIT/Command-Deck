@@ -9,6 +9,7 @@ import {probes} from './probe.js'
 import {fixtures} from './fixtures.js'
 import {volume} from './rooms.js'
 import {damageArt} from './faults.js'
+import {trouble,following,reachable,vantage,alarm} from './trouble.js'
 import {plan,endpoint,route,approachAngle,floorMap} from './passage.js'
 import {skyState,orbitHeight,motionState,viewDynamics,flySpace,smooth5,ease,zoomed,zoomBy} from './motion.js'
 import {startApproach,advance,atmosphericFX,meetAir,leaveAir,rise,clearance} from './approach.js'
@@ -36,9 +37,9 @@ const p={map:true,page:'flight',stand:null,officer:0,ambience:true,alarms:true,o
   instant:false,brisk:false,dim:false,scan:-100,coffee:-100,filter:-100,seat:null,route:null,out:true,walk:false,ground:false,deck:0,levelY:0,x:0,z:26.45,look:0,tilt:0,
   orbit:Math.atan2(home.x,home.z),elev:Math.asin(home.y),sector:'Vesper',planet:'Caldera',landed:false,trip:null,lift:null,
   menu:'',pad:false,graphics:'Adaptive',volume:.60,unlocked:false,choice:0,invert:true,burn:false,nav:navState(),sens:1,dz:.16,sound:true}
-p.motion=motionState(p);p.force=1;p.live=p.aim=false
+p.motion=motionState(p);p.follow=true;p.watch=null;p.watchMix=0;p.force=1;p.live=p.aim=false
 let checkpoint
-try{checkpoint=window.localStorage}catch{}
+try{checkpoint=window.localStorage;p.follow=checkpoint.getItem('meridian.follow')!=='off'}catch{}
 p.missions=new Missions(checkpoint)
 const audio=shipAudio(p),{sound,unlock}=audio
 const s=new Ship(sound)
@@ -64,7 +65,7 @@ const rescue=rescuePod(scene,inside)
 const scars=damageArt(inside,ship.hull),cinema=filmicFX(scene,ship,space)
 let vapor
 const fog=new T.FogExp2(0xf5d6c1,.0055)
-let shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0
+let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0
 // Lyra's world stands on the far side of the sky from Vesper's.
 function chart(){
  const {x,y,z}=planetDirection,side=p.sector==='Lyra'?-1:1
@@ -86,7 +87,9 @@ resize();addEventListener('resize',resize)
 try{p.livery=wear(checkpoint?.getItem('meridian.livery'))}catch{p.livery=wear()}
 const narrow=matchMedia('(max-width:710px) and (min-height:481px)'),tucked=folding(document.body,checkpoint,()=>narrow.matches)
 narrow.addEventListener('change',()=>tucked.refresh())
-function flip(show){if(p.out!==show)p.zoom=p.motion.zoom=1;p.out=show;p.aim=false;idle=0}
+// Taking the camera back leaves it where it is looking from, so the view does not jump.
+function leaveDamage(){p.watch=null}
+function flip(show){p.watch=null;if(p.out!==show)p.zoom=p.motion.zoom=1;p.out=show;p.aim=false;idle=0}
 function leaveChair(){
  if(p.walk||p.airborne||p.trip)return
  stopPath();flip(false);p.walk=true
@@ -261,6 +264,7 @@ function act(k){
      quality=p.graphics==='Performance'?.64:1;renderer.shadowMap.enabled=p.graphics!=='Performance'
      shadowKey=null;slow=0;fast=0;resize();drawMenu(s,p,true);return
    }
+   if(k==='follow'){p.follow=!p.follow;try{checkpoint?.setItem('meridian.follow',p.follow?'on':'off')}catch{};drawMenu(s,p,true);return}
    if(k==='livery'){p.livery=wear(next(p.livery));try{checkpoint?.setItem('meridian.livery',p.livery)}catch{};shadowKey=null;probe.off();drawMenu(s,p,true);return}
    if(k==='volume'){p.volume=p.volume>.98?.2:p.volume+.2;audio.volume();drawMenu(s,p,true);return}
    if(k==='sensitivity'||k==='zone'){
@@ -312,6 +316,7 @@ function act(k){
    }
    if(k.startsWith('trial')){trial(k);return}
    if(k==='structure'){menu('structure');return}
+   if(k==='goto'){menu('');toDamage();return}
    if(k==='battle-end'){menu('');s.stop();return}
    if(k.startsWith('battle-')){menu('');s.engage(k.slice(7));if(p.out||!p.walk)p.page='tactical';return}
    if(k.startsWith('attack-')){menu('');if(p.walk&&k==='attack-duel'){s.say('Return to the helm for the duel');return}startAttack(k.slice(7));return}
@@ -364,6 +369,7 @@ p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
  }
  if(k.startsWith('trial')){trial(k);return}
  if(k.startsWith('target-')||k.startsWith('order-')){order(k);return}
+ if(k==='goto'){toDamage();return}
  if(k==='structure'){menu('structure');return}
  if(k==='drill'){
    if(p.airborne||p.docked||p.landed){s.say('Return to orbit for attack drills');return}
@@ -415,14 +421,39 @@ p.brisk=!p.brisk;s.say(p.brisk?'Brisk pace':'Walking pace',1);return}
  if(k==='fire')s.fire()
  if(k==='torpedo')s.launchTorpedo()
 }
+// Goes to the damage: on foot by walking to the panel for it, otherwise with the outside camera.
+let lastWatched='',lastAlarm=0,watchedAt=-99
+function toDamage(list=trouble(s),stay=9){
+ // Outside there is only the hull to look at; faults aboard are reached on foot.
+ list=reachable(list,p)
+ const o=following(list,lastWatched);if(!o){s.say('No damage to visit');return}
+ if(p.walk&&!p.out){
+   const [,,,ax,az,angle,deck]=sites[o.zone]
+   lastWatched=o.key;beginWalk({point:[ax,az,angle,deck],name:systems[o.zone]});if(p.route)s.say('Walking to '+o.name+' · '+o.label,2);return
+ }
+ if(!o.p){lastWatched=o.key;menu('systems');p.channel=o.zone;drawConsole(s,p);return}
+ if(p.landed||p.docked||p.airborne){lastWatched=o.key;menu('structure');return}
+ if(!p.out)flip(true)
+ lastWatched=o.key;watchedAt=s.t;p.watch={...o,until:s.t+stay};s.say(o.name+' · '+o.label,2)
+}
+// With Follow damage on, new holes and failing sections call the camera, or you, to them.
+function followDamage(){
+ const e=alarm(s.frame,lastAlarm);if(!e)return
+ lastAlarm=e.id
+ const pause=s.battle?14:7,busy=p.menu||p.trip||p.lift||p.stand||p.route||p.watching||p.ground||s.perish||idle<2.5||p.force&&p.live
+ if(!p.follow||busy||s.t-watchedAt<pause)return
+ if(!p.out&&!p.walk)return   // at the helm the view belongs to the pilot: the button is enough
+ const list=trouble(s).filter(o=>o.section===e.section);if(!list.length)return
+ watchedAt=s.t;lastWatched='';toDamage(list,s.battle?4.5:6.5)
+}
 // Pinch, wheel or +/-: outside it moves the camera, inside it narrows the view.
 function zoom(factor){
  if(p.menu||p.lift||p.trip?.type==='jump')return
- idle=0;zoomBy(p,factor)
+ idle=0;if(p.watch)leaveDamage();zoomBy(p,factor)
 }
 function look(dx,dy){
  if(!(dx||dy)||p.menu||p.lift||p.stand||p.trip?.type==='jump')return
- p.gaze=null
+ p.gaze=null;if(p.watch)leaveDamage()
  idle=0
  if(p.out){p.orbit-=dx*p.sens;p.elev=clamp(p.elev+dy*p.sens,p.landed?.045:p.airborne?-.08:-1.3,1.37)}
  else{p.look-=dx*p.sens;p.tilt=clamp(p.tilt-dy*p.sens,-1.37,1.37)}
@@ -619,8 +650,9 @@ function lighting(exterior){
  if(exterior){
    sun.target.position.set(0,ship.hull.position.y,0)
    sun.position.copy(sun.target.position).add(V(-14,25,-29))
-   renderer.toneMappingExposure=.91;sun.intensity=p.landed?2.75:1.9;bounce.intensity=1.15;ambient.intensity=p.landed?1.15:.17
-   ambient.color.set(0xdce6ee);ambient.groundColor.set(0x667482)
+   renderer.toneMappingExposure=.91;sun.intensity=p.landed?2.75:2.5;bounce.intensity=1.15;ambient.intensity=p.landed?1.15:.62
+   // The planet below is a second, softer sky: it keeps the shaded side of the hull readable.
+   ambient.color.set(p.landed?0xdce6ee:0xc4d2e4);ambient.groundColor.set(p.landed?0x667482:0x86a2c6)
    shine.position.set(-3,ship.hull.position.y+2,-10)
    // In orbit the visible star rims the hull; the key light stands off the bow.
    if(p.landed||p.airborne)bounce.position.set(3,4,9)
@@ -756,6 +788,15 @@ function draw(dt){
       cam.position.copy(focus).add(V(Math.sin(m.az)*Math.cos(m.el),Math.sin(m.el),Math.cos(m.az)*Math.cos(m.el)).multiplyScalar(dist))
       cam.lookAt(focus)
    }
+   // Drawn off to a damaged place: the camera swings from its orbit to stand off the hole.
+   if(p.watch&&(s.t>p.watch.until||s.perish||berth))p.watch=null
+   const w=p.watch;p.watchMix+=((w?1:0)-p.watchMix)*(1-Math.exp(-dt*(w?2.6:2)));if(w)watching=w
+   if(watching&&p.watchMix>.003){
+     const live=s.frame.wounds.findLast(o=>o.section===watching.section&&o.deep),at=ship.hull.localToWorld(V(...(live?.p||watching.p))),sway=s.t*.05
+     const dir=V(...vantage(watching.p,watching.n)).applyAxisAngle(V(0,1,0),Math.sin(sway)*.35).applyQuaternion(ship.hull.quaternion)
+     const k=smooth(p.watchMix),from=cam.quaternion.clone();cam.position.lerp(at.clone().addScaledVector(dir,14.5/Math.min(1,cam.aspect)),k);cam.lookAt(at);cam.quaternion.slerpQuaternions(from,cam.quaternion.clone(),k)
+     cam.fov+=(36-cam.fov)*k
+   }
    cam.rotateZ(jitter-m.bank*.19)
  }else{
    cam.fov=(p.walk?(cam.aspect<1?84:69):(cam.aspect<1?61:49))*clamp(m.zoom,.38,1.12)+wave*12
@@ -785,7 +826,7 @@ function draw(dt){
    ambient.color.set(0xcfe2f5);ambient.groundColor.set(0x77715f)
    // Sunlight fades and turns blue-green with depth.
    if(diving){const light=Math.exp(-Math.max(0,sea-eye)/38);sun.intensity=.25+1.9*light;ambient.intensity=.32+.7*light;sun.color.set(0x9fe3e0);ambient.color.set(0x6fc3cf);ambient.groundColor.set(0x12333c)}
- }else sun.color.set(ext&&!p.landed?0xf0f4ff:0xfff2d8)
+ }else sun.color.set(ext&&!p.landed?0xfff6ea:0xfff2d8)
  // Stars begin to draw out while the drive spools.
  warp.update(phase,Math.max(wave,.2*p.nav.spool**3),!ext,p.graphics)
  fx.fx.visible=!planet&&!berth&&(!p.walk||ext||p.deck===0&&p.z<31)
@@ -893,6 +934,7 @@ function frame(ms){
  }
  if(!p.menu)p.missions.update(p,s,dt,ctrl)
  s.update(dt,!p.walk&&!p.trip&&!p.landed&&!p.airborne&&!p.docked&&ctrl.fire)
+ followDamage()
  // Cut to a slow outside camera when the ship is lost: her end should be seen, not read about.
  if(s.perish&&!p.watching){p.watching=true;menu('');helm();flip(true);p.orbit=2.3;p.elev=.42;p.zoom=p.motion.zoom=1.6}
  if(p.watching){if(s.perish){p.orbit+=dt*.055;p.motion.target=0}else p.watching=false}

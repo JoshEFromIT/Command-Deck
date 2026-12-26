@@ -4,7 +4,7 @@
 import {T,V,group,mesh,finish,lit,rng,screenColor} from './art.js'
 import {skin} from './skin.js'
 import {capacity,bend} from './structure.js'
-import {ring,ringAt} from './hullform.js'
+import {ring,ringAt,thickness,saucerAt} from './hullform.js'
 import {piece,copyMesh} from './breakup.js'
 
 const vec4s=()=>Array.from({length:capacity},()=>new T.Vector4())
@@ -69,50 +69,70 @@ export function woundable(material){
 }
 // What shows through a hole: one storey of compartments behind the skin, traced per pixel, so
 // a flat sheet has the depth of real rooms. Deck edges catch light; some rooms still have power.
-// With `cut` it draws the open end left by a break instead: every deck in cross-section.
-const inner=(only=0,cut=false)=>new T.ShaderMaterial({uniforms:{...shared,only:{value:only}},side:cut?T.DoubleSide:T.FrontSide,defines:cut?{CUT:1,GLOWING:'.07',LIT:'.24',EMBER:'.6'}:{GLOWING:'.4',LIT:'.3',EMBER:'.45'},
+const inner=(only=0)=>new T.ShaderMaterial({uniforms:{...shared,only:{value:only}},
  vertexShader:'varying vec2 at;varying vec3 eye,n,vWound;void main(){at=uv;vWound=position;vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*p;}',
   fragmentShader:pars+`varying vec2 at;varying vec3 eye,n,vWound;
   void main(){
     float reach=9.,heat=0.;
-    #ifdef CUT
-    reach=0.;heat=max(gone[0],max(gone[1],gone[2]))*.5;
-    #else
     int own=quarter(vWound,0.,0.);if(only>0?own!=only:broken(own)>0.)discard;
-    #endif
     for(int i=0;i<wounds;i++){float q=length(vWound-spot[i].xyz)/spot[i].w;if(q<reach){reach=q;heat=face[i].w;}}
     if(reach>1.6)discard;
     vec3 dx=dFdx(-eye),dy=dFdy(-eye);vec2 ux=dFdx(at),uy=dFdy(at);float det=ux.x*uy.y-ux.y*uy.x;
     vec3 t=normalize((dx*uy.y-dy*ux.y)*sign(det)),b=normalize((dy*ux.x-dx*uy.x)*sign(det)),v=normalize(-eye);
     vec3 ray=vec3(dot(v,t),dot(v,b),max(.06,dot(v,-normalize(n)*sign(dot(n,eye)))));
-    vec3 size=vec3(.46,.2,.62);vec2 spot0=at;
-    #ifdef CUT
-    // Whole decks seen end on: low, wide rooms of uneven width, with torn floors between them.
-    float deck=floor(at.y/.27),odd=fract(sin(deck*91.7)*437.5);size=vec3(.7+.9*odd,.27,1.5);spot0.x+=odd*3.7;
-    #endif
-    vec2 cell=floor(spot0/size.xy);vec3 from=vec3(spot0-cell*size.xy,0.);
+    vec3 size=vec3(.46,.2,.62);vec2 cell=floor(at/size.xy);vec3 from=vec3(at-cell*size.xy,0.);
     vec3 wall=(step(0.,ray)*size-from)/ray;float far=min(wall.x,min(wall.y,wall.z));vec3 hit=from+ray*far;
     float id=fract(sin(dot(cell,vec2(12.99,78.23)))*43758.5),id2=fract(id*37.7);
     vec3 c=far==wall.y?(ray.y<0.?vec3(.085,.09,.1):vec3(.045,.05,.06)):far==wall.x?vec3(.075,.085,.1):vec3(.06,.07,.085)*(.6+.8*step(.5,fract(hit.x*9.)));
     // Doors, conduits and shelving on the back and side walls.
     if(far==wall.z){c*=.55+.45*step(.012,abs(fract(hit.x*6.)-.5)/6.);c+=vec3(.02,.05,.08)*step(.8,fract(hit.y*21.+id));}
     float fade=exp(-hit.z*2.4);
-    #ifdef CUT
-    // Most rooms are dark. In the rest one lamp still burns at the back, so light falls off from it.
-    vec2 away=(hit.xy/size.xy-vec2(.2+.6*id2,.9))*size.xy;fade=exp(-dot(away,away)*9.-abs(hit.z-1.)*1.6);
-    c*=.55;
-    #endif
-    float lamp=id<LIT?1.:0.,flick=step(.35,fract(sin(floor(clock*11.+id*50.)*12.9)*437.));
-    vec3 glow=id2<GLOWING?vec3(1.5,.52,.12)*(.4+.6*flick)*heat:vec3(.62,.8,1.)*lamp*(.35+.65*flick)*.8;
+    float lamp=id<.3?1.:0.,flick=step(.35,fract(sin(floor(clock*11.+id*50.)*12.9)*437.));
+    vec3 glow=id2<.4?vec3(1.5,.52,.12)*(.4+.6*flick)*heat:vec3(.62,.8,1.)*lamp*(.35+.65*flick)*.8;
     c=c*(.05+.5*fade)+c*glow*3.4*(.4+fade)+glow*.12*step(size.y-.035,hit.y);
     // The cut edges of decks and frames.
     vec2 e=min(from.xy,size.xy-from.xy);float rim=smoothstep(.022,.008,min(e.x*.7,e.y));
-    #ifdef CUT
-    float torn=shred(vWound*14.)*.034;rim=max(smoothstep(.008,.0,e.y-torn),smoothstep(.006,.0,e.x-torn*.8));
-    // Broken services: bundles of duct and pipe between the decks.
-    float duct=step(.72,fract(sin(floor(spot0.x*17.)*7.7+deck*3.1)*437.))*step(from.y,.075);rim=max(rim,duct*.8);
-    #endif
-    c=mix(c,vec3(.075,.08,.088)*(.35+1.1*shred(vWound*30.)),rim);c+=vec3(2.6,.6,.1)*rim*heat*heat*smoothstep(EMBER,.82,shred(vWound*9.));
+    c=mix(c,vec3(.075,.08,.088)*(.35+1.1*shred(vWound*30.)),rim);c+=vec3(2.6,.6,.1)*rim*heat*heat*smoothstep(.45,.82,shred(vWound*9.));
+    gl_FragColor=vec4(c,1.);
+    #include <colorspace_fragment>
+  }`})
+// The open end left by a break: the whole ship in cross-section. Long decks run across it with
+// rooms of every width between them, seen in depth; most are dark and a few still have power.
+const cutaway=()=>new T.ShaderMaterial({uniforms:shared,side:T.DoubleSide,
+ vertexShader:'varying vec2 at;varying vec3 eye,n,where;void main(){at=uv;where=position;vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*p;}',
+ fragmentShader:pars+`varying vec2 at;varying vec3 eye,n,where;
+  float rnd(vec2 p){return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5);}
+  void main(){
+    float fresh=max(gone[0],max(gone[1],gone[2]));const float H=.235,D=1.7;
+    vec3 dx=dFdx(-eye),dy=dFdy(-eye);vec2 ux=dFdx(at),uy=dFdy(at);float det=ux.x*uy.y-ux.y*uy.x;
+    vec3 t=normalize((dx*uy.y-dy*ux.y)*sign(det)),b=normalize((dy*ux.x-dx*uy.x)*sign(det)),v=normalize(-eye);
+    vec3 ray=vec3(dot(v,t),dot(v,b),max(.08,dot(v,-n*sign(dot(n,eye)))));
+    // The break is not flat: bays are torn back by different depths.
+    float rough=shred(vec3(at*1.3,3.))*.55+shred(vec3(at*vec2(4.,7.),1.))*.3;vec2 q=at+ray.xy/ray.z*rough*.5;
+    float deck=floor(q.y/H),up=fract(q.y/H)*H;
+    // Bulkheads stand at uneven intervals, different on every deck.
+    float w=1.15+.9*rnd(vec2(deck,1.)),shift=rnd(vec2(deck,2.))*w,room=floor((q.x+shift)/w),x=q.x+shift-room*w;
+    vec3 far3=vec3((ray.x>0.?w-x:-x)/ray.x,(ray.y>0.?H-up:-up)/ray.y,D/ray.z);float d=min(far3.x,min(far3.y,far3.z));
+    vec3 hit=vec3(x,up,0.)+ray*d;float id=rnd(vec2(room,deck)),id2=rnd(vec2(room+7.,deck)),z=hit.z;
+    vec3 c;
+    if(d==far3.y)c=ray.y<0.?vec3(.1,.105,.11)*(.8+.2*step(.06,fract(z*3.))):vec3(.05,.055,.062)*(.7+.6*step(.75,fract(z*2.4)));
+    else if(d==far3.x)c=vec3(.085,.09,.1)*(.75+.35*step(.5,fract(z*2.2+id)));
+    else c=vec3(.07,.076,.086)*(.7+.5*step(.4,fract(hit.x*2.7+id)))*(hit.y<.05?.6:1.);
+    // Furniture and machinery: dark shapes standing on the back half of the deck.
+    float bulk=rnd(vec2(floor(hit.x*7.),deck+room*3.));if(d==far3.z&&hit.y<bulk*.15)c*=.3;
+    // One lamp in some rooms, failing; fire in a few. Light falls off through the room.
+    vec3 lampAt=vec3(w*(.25+.5*id2),H*.92,.45+.7*id),away=hit-lampAt;float near=1./(1.+dot(away,away)*34.);
+    float live=step(id,.2)*(.35+.65*id2),flick=.55+.45*step(.3,rnd(vec2(floor(clock*9.+id*40.),id)));
+    float burn=step(.86,id2)*fresh*(.6+.4*sin(clock*9.+id*30.)*sin(clock*5.3+id*11.));
+    vec3 light=vec3(.03,.036,.045)*exp(-z*1.6)+vec3(.75,.9,1.1)*live*flick*near*1.5+vec3(1.8,.6,.13)*burn*near*2.2;
+    c*=light*3.4;c+=vec3(.8,.95,1.1)*live*flick*smoothstep(.07,.0,abs(away.z))*smoothstep(.2,.15,abs(away.x))*step(H*.9,hit.y)*1.3;
+    // The cut edges: deck plates with their beams under them, and thinner bulkheads.
+    float fray=shred(vec3(at*vec2(9.,3.),5.)),slab=smoothstep(.03+.018*fray,.022,up)+smoothstep(.0,.006,up-H+.012);
+    float beam=step(up,.052)*step(.62,fract(q.x*5.3+deck*.37)),wall=smoothstep(.013,.007,x)*step(.25,id);
+    float metal=clamp(slab+beam*.8+wall,0.,1.);vec3 steel=vec3(.085,.09,.096)*(.45+.9*shred(vec3(at*21.,2.)));
+    c=mix(c,steel*(.55+.45*smoothstep(-.2,.6,n.y+.4)),metal);
+    float glow=smoothstep(.54,.78,shred(vec3(at*vec2(.8,1.7),9.)))*smoothstep(.35,.75,shred(vec3(at*17.,4.)));
+    c+=vec3(2.4,.5,.08)*metal*glow*fresh*fresh;
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
   }`})
@@ -129,26 +149,43 @@ function figure(){
  for(const [x,y,z,r,h,lean=0] of parts){const g=new T.CapsuleGeometry(r,h,3,8).toNonIndexed();g.rotateZ(lean);g.translate(x,y,z);pos.push(...g.attributes.position.array);nor.push(...g.attributes.normal.array)}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));return g
 }
-// The face left where the ring breaks at angle `a`: its cross-section, looking along the ring.
-function crossSection(a){
- const u=ringAt(a,0)[0],n=44,rim=Array.from({length:n},(_,j)=>ring.point(u,j/n)),mid=[0,1,2].map(k=>rim.reduce((t,p)=>t+p[k],0)/n)
- const pos=[...mid],uv=[Math.hypot(mid[0],(mid[2]+6.05)/.83),mid[1]],idx=[],out=[Math.cos(a),0,Math.sin(a)*.83]
- rim.forEach((p,i)=>{const q=p.map((v,k)=>mid[k]+(v-mid[k])*.97);pos.push(...q);uv.push(Math.hypot(q[0],(q[2]+6.05)/.83),q[1]);idx.push(0,i+1,(i+1)%n+1)})
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
- g.setAttribute('normal',new T.Float32BufferAttribute(Array.from({length:n+1},()=>out).flat(),3));g.setIndex(idx);return g
+// A cut through the saucer along a line in plan: an upright face from the lower skin to the upper.
+function section(line,inset=.03){
+ const pos=[],uv=[],nor=[],idx=[];let run=0,last
+ line.slice(1).forEach((to,i)=>{
+   const from=line[i],[dx,dz]=[to[0]-from[0],to[1]-from[1]],long=Math.hypot(dx,dz),n=Math.max(2,Math.ceil(long/.14));last=null
+   for(let j=0;j<=n;j++){
+     const x=from[0]+dx*j/n,z=from[1]+dz*j/n,t=thickness(x,z);if(!t){last=null;continue}
+     const k=pos.length/3;pos.push(x,t[0]-inset,z,x,t[1]+inset,z);uv.push(run+long*j/n,t[0],run+long*j/n,t[1]);nor.push(-dz/long,0,dx/long,-dz/long,0,dx/long)
+     if(last!==null)idx.push(last,last+1,k,k,last+1,k+1);last=k
+   }
+   run+=long
+ })
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));g.setIndex(idx);return g
 }
-// Ring quarters break away as real pieces of the hull. Each has a centre to turn about, a
-// heading, and the angles of the two faces it leaves open.
-const parts={bow:{k:1,at:[0,.9,-12.4],dir:[.05,.22,-1],spin:[-.05,.02,.07],faces:[-.64,.64]},port:{k:2,at:[-7.6,.9,-4],dir:[-1,.12,-.22],spin:[.03,.05,.09],faces:[-.8,-2.78]},starboard:{k:3,at:[7.6,.9,-4],dir:[1,-.1,-.3],spin:[.04,-.06,-.08],faces:[.8,2.78]}}
+// Where the saucer breaks, for one beam: across the ring between bow and flank, and along the
+// spine. `gap` moves the face to one side of the break or the other, clear of its ragged edge.
+const radial=(a,side)=>[saucerAt(side*a,9.36),saucerAt(side*a,2.5/Math.sin(a))]
+const flank=(x,side)=>[[side*x,-8.5],[side*x,1.5]],notch=(x,z,side)=>[[side*x,-8.3],[side*x,z],[0,z]]
+// Saucer quarters break away as real pieces of the hull. Each has a centre to turn about and a
+// heading; `from` is where wreckage scatters; `cuts` are the faces it leaves open.
+const parts={
+ bow:{k:1,at:[0,.9,-12.4],dir:[.05,.22,-1],spin:[-.05,.02,.07],from:[-.64,.64],cuts:[-1,1].flatMap(e=>[radial(.64,e),notch(2.72,-11.86,e)])},
+ port:{k:2,at:[-7.6,.9,-4],dir:[-1,.12,-.22],spin:[.03,.05,.09],from:[-.8,-2.78],cuts:[radial(.8,-1),flank(2.72,-1)]},
+ starboard:{k:3,at:[7.6,.9,-4],dir:[1,-.1,-.3],spin:[.04,-.06,-.08],from:[.8,2.78],cuts:[radial(.8,1),flank(2.72,1)]}}
 export function ringBreaks(hull){
- const open=inner(0,true),made={},fixed=[]
- for(const a of [-.8,.8,-.64,.64,-2.87,2.87]){const o=mesh(hull,crossSection(a),open);o.castShadow=o.receiveShadow=false;o.visible=false;fixed.push([a,o])}
+ const open=cutaway(),made={},fixed=[]
+ // What each break exposes on the hull that stays: [when it shows, face].
+ const expose=(when,line)=>{const o=mesh(hull,section(line),open);o.castShadow=o.receiveShadow=false;o.visible=false;fixed.push([when,o])}
+ for(const side of [-1,1]){
+   const me=side<0?1:2
+   expose(g=>g[0]&&!g[me],radial(.8,side));expose(g=>!g[0]&&g[me],radial(.64,side));expose(g=>g[me],flank(2.2,side));expose(g=>g[0],notch(2.2,-11.35,side))
+ }
  const build=name=>{
-   const {k,at,faces}=parts[name],g=group(hull),body=group(g);body.position.set(...at.map(v=>-v))
-   hull.traverse(o=>{if(o.isMesh&&o.material.userData.hull&&!o.material.isShaderMaterial&&!o.userData.shard&&!o.parent.userData.engine)(made.list??=[]).push(o)})
-   const paints=new Map(),list=made.list;delete made.list
+   const {k,at,cuts}=parts[name],g=group(hull),body=group(g),list=[],paints=new Map();body.position.set(...at.map(v=>-v))
+   hull.traverse(o=>{if(o.isMesh&&o.material.userData.hull&&!o.material.isShaderMaterial&&!o.userData.shard&&!o.parent.userData.engine)list.push(o)})
    for(const o of list){let m=paints.get(o.material);if(!m)paints.set(o.material,m=piece(o.material,k));const q=copyMesh(o,m);q.userData.shard=true;body.add(q)}
-   for(const a of faces){const o=mesh(body,crossSection(a),open);o.userData.shard=true;o.castShadow=false}
+   for(const line of cuts){const o=mesh(body,section(line),open);o.userData.shard=true;o.castShadow=false}
    return {g,paints}
  }
  return (frame)=>{
@@ -163,7 +200,7 @@ export function ringBreaks(hull){
      o.g.position.set(...centre.map((v,j)=>v+dir[j]*(.25*Math.min(1,since*2)+go*2.2)));o.g.rotation.set(spin[0]*t,spin[1]*t,spin[2]*t)
    })
    const gone=quarters.map(k=>!!frame.shed[k])
-   for(const [a,o] of fixed){const bow=Math.abs(a)<.72,side=a<0?1:2;o.visible=bow?!gone[0]&&gone[side]:Math.abs(a)<1?!gone[side]&&gone[0]:gone[side]}
+   for(const [when,o] of fixed)o.visible=!!when(gone)
  }
 }
 const GAS=1500,CHUNKS=150,PEOPLE=8,PETALS=13,tall=.052
@@ -234,7 +271,7 @@ export function wreckage(hull,shells){
    for(const event of frame.events)if(event.id>seen){
      seen=event.id;if(frame.t-event.t>1)continue
      const w=event.wound||event.p&&{p:event.p,n:event.n,r:.5*event.scale}
-     if(event.kind==='torn'&&parts[event.section])for(const a of parts[event.section].faces)throwOut(flying,CHUNKS,{p:ring.point(...ringAt(a,.25)),n:[0,.8,0],r:2.6},26,{speed:1.3,spin:4,size:.17,life:22})
+     if(event.kind==='torn'&&parts[event.section])for(const a of parts[event.section].from)throwOut(flying,CHUNKS,{p:ring.point(...ringAt(a,.25)),n:[0,.8,0],r:2.6},26,{speed:1.3,spin:4,size:.17,life:22})
      if(!w)continue
      if(event.kind==='blast')throwOut(flying,CHUNKS,w,7,{speed:2.1,spin:6,size:.07*event.scale,life:12})
      if(event.kind==='breach')throwOut(flying,CHUNKS,w,20,{speed:1.5,spin:5,size:.09*w.r+.02,life:16})

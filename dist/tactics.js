@@ -1,6 +1,7 @@
 // The battle panel: contacts, what is inbound, and the orders the captain can give. Rows are
 // built when the contacts change and only their values are touched after that.
 import {sections} from './structure.js'
+import {trouble,following,reachable} from './trouble.js'
 import {aims,modes,weapons,scenarios} from './battle.js'
 import {planCard,planSheet} from './hullplan.js'
 const $=id=>document.getElementById(id)
@@ -9,9 +10,13 @@ const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 let layout='',drawn=-1
 export function battleView(s,p){
  const b=s.battle,panel=$('battle');panel.hidden=!b||p.menu!==''
- const card=$('plan'),show=!p.menu&&!p.trip&&!p.ground&&(!!b||s.frame.wounds.length>0||s.frame.missing>0||Object.keys(s.frame.shed).length>0)
- card.hidden=!show
- if(show&&Math.abs(s.t-drawn)>.11){drawn=s.t;planCard(card.firstElementChild,s)}
+ const card=$('harm'),show=!p.menu&&!p.trip&&!p.ground&&(!!b||s.frame.wounds.length>0||s.frame.missing>0||Object.keys(s.frame.shed).length>0)
+ const list=p.menu||p.trip||p.ground||s.perish?[]:reachable(trouble(s),p),next=following(list,p.watch?.key)
+ card.hidden=!list.length&&!show;card.classList.toggle('quiet',!show)
+ const go=$('goto');go.hidden=!list.length;go.classList.toggle('on',!!p.watch)
+ if(next){const here=p.watch||next,word=p.walk&&!p.out?'Walk to damage':p.watch&&list.length>1?'Next damage':'Go to damage',where=(p.watch?here:next).name+' · '+(list.find(o=>o.key===here.key)||here).label
+   if(go.firstChild.textContent!==word)go.firstChild.textContent=word;if(go.lastChild.textContent!==where)go.lastChild.textContent=where}
+ if(show&&Math.abs(s.t-drawn)>.11){drawn=s.t;planCard($('plan').firstElementChild,s)}
  if(!b)return
  const contacts=b.live,key=contacts.map(h=>h.id).join()
  if(key!==layout){

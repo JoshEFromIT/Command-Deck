@@ -128,7 +128,7 @@ h1{font:26px/1.1 var(--title);margin:5px 0 0;text-transform:uppercase;letter-spa
 .pilot #stick{bottom:calc(var(--bt) + 70px)}
 .pilot #event{bottom:calc(var(--bt) + var(--buttonH) + min(15vw,23.8vh) + 94px)}
 .pilot #glass{bottom:calc(var(--bt) + 66px)}
-#plan{width:clamp(142px,17vw,201px);position:absolute;top:calc(var(--y) + 74px);left:var(--x);border:1px solid var(--line);border-radius:5px;opacity:.93}
+#harm{width:clamp(142px,17vw,201px);position:absolute;top:calc(var(--y) + 74px);left:var(--x)}
 .mapping #gauges,.pilot #gauges{display:none}
 .aboard #stick{bottom:calc(var(--bt) + 72px)}
 .aboard #event{bottom:calc(var(--bt) + 69px)}
@@ -153,7 +153,7 @@ h1{font:26px/1.1 var(--title);margin:5px 0 0;text-transform:uppercase;letter-spa
  .pilot #rack button,.aboard #rack button{min-height:36px;height:39px;padding:4px 9px}
  .pilot #glass{bottom:calc(var(--bt) + 56px);gap:8px}
  #glass .switches button{font-size:13px;min-height:33px}
- #plan{top:calc(var(--y) + 56px);width:min(29vh,155px)}
+ #harm{top:calc(var(--y) + 56px);width:min(29vh,155px)}
 }
 @media(max-width:790px),(max-height:480px){
  #compass{display:none}
@@ -203,7 +203,7 @@ h1{font:26px/1.1 var(--title);margin:5px 0 0;text-transform:uppercase;letter-spa
  .fold-engine #mfd-engine,.fold-flight #mfd-flight,.fold-tactical #mfd-tactical{order:-1}
  body:not(.fold-engine) #mfd-engine,body:not(.fold-flight) #mfd-flight,body:not(.fold-tactical) #mfd-tactical{flex:1 0 100%}
  .pilot #event,.pilot #stick{bottom:calc(var(--bt) + min(42vw,24.5vh) + 164px)}
- #plan{width:136px}
+ #harm{width:136px}
  .aboard #rack #accept{flex:1.85}
  .aboard #rack button,.pilot #rack button{padding:4px 2px;letter-spacing:0;font-size:14px}
  .aboard #event{bottom:calc(var(--bt) + 71px);max-width:55%}
@@ -215,7 +215,7 @@ h1{font:26px/1.1 var(--title);margin:5px 0 0;text-transform:uppercase;letter-spa
  .tools .key,#attack svg{display:none}
  .identity b{font-size:15px}
  #contact{top:calc(var(--y) + 156px)}
- #plan{top:calc(var(--y) + 58px)}
+ #harm{top:calc(var(--y) + 58px)}
  .pilot #contact{max-width:47%}
 }
 [data-zone]{cursor:pointer}.diagram g,.diagram path:not([data-zone]){pointer-events:none}.diagram [data-zone]:hover{opacity:1}.diagram canvas{margin:3px 0 8px}
@@ -495,10 +495,17 @@ body.aiming #world{cursor:crosshair}
 #content button.spent{opacity:.42;pointer-events:none}
 
 /* Hull damage card and the battle panel. */
-#plan{padding:6px 7px 4px;min-height:0;background:var(--pane);backdrop-filter:var(--veil);border:1px solid var(--edge);border-radius:12px 2px 12px 2px;width:206px;pointer-events:auto}
+#plan{display:block;padding:6px 7px 4px;min-height:0;background:var(--pane);backdrop-filter:var(--veil);border:1px solid var(--edge);border-radius:12px 2px 2px 2px;width:100%;pointer-events:auto}
+#harm{width:206px}
+#harm{z-index:3}
+#goto[hidden]{display:none!important}
+#goto{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;background:var(--pane);width:100%;margin-top:4px;padding:7px 11px;min-height:36px;font-size:13px;text-align:left;pointer-events:auto;border-radius:2px 2px 12px 2px}
+#goto b{font-weight:600;white-space:nowrap}#goto small{color:var(--amber,#f2ba65);font-size:11px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}#goto.on{border-color:#83d8f5}
+#harm.quiet #plan{display:none}#harm.quiet #goto{border-radius:12px 2px 12px 2px}
 #plan canvas{display:block;width:100%}
-body:not(.pilot) #plan{top:calc(var(--y) + 208px)}
-.mapping #plan,.fold-readings #plan,.travel #plan{display:none}
+body:not(.pilot) #harm{top:calc(var(--y) + 208px)}
+.fold-readings #harm,.travel #harm{display:none}
+.mapping #harm{top:auto;bottom:calc(var(--bt) + 84px)}
 #battle{position:absolute;right:var(--x);top:calc(var(--y) + 62px);width:236px;padding:9px 10px 10px;background:var(--pane);backdrop-filter:var(--veil);border:1px solid var(--edge);border-top:2px solid var(--red);border-radius:2px 2px 2px 14px;font:500 13px/1.3 var(--mono);pointer-events:auto}
 #battle header{position:static;display:flex;justify-content:space-between;padding:0;margin:0 0 6px}
 #battle strong{color:#ffb394}#clock{color:var(--muted)}
@@ -518,9 +525,9 @@ body:not(.pilot) #plan{top:calc(var(--y) + 208px)}
 .battle #compass{display:none}
 @media(max-width:1040px),(max-height:620px){
  #battle{top:calc(var(--y) + 50px);width:196px;padding:7px;font-size:12px}#contacts button{padding:4px 6px;font-size:12px}#contacts small{font-size:11px}
- #orders button{min-height:32px;font-size:12px}#plan{width:158px}body:not(.pilot) #plan{top:calc(var(--y) + 160px)}
+ #orders button{min-height:32px;font-size:12px}#harm{width:158px}body:not(.pilot) #harm{top:calc(var(--y) + 160px)}
 }
-@media(max-width:680px){#battle{width:174px}#plan{width:132px}body:not(.pilot) #plan{top:calc(var(--y) + 142px)}.battle #contact{display:none}}
-@media(max-height:480px) and (min-width:590px){#battle{width:186px;top:calc(var(--y) + 44px)}#contacts button:not(.on):not(.hot){display:none}#threat{margin:4px 1px}#plan{width:128px}}
+@media(max-width:680px){#battle{width:174px}#harm{width:132px}body:not(.pilot) #harm{top:calc(var(--y) + 142px)}.battle #contact{display:none}}
+@media(max-height:480px) and (min-width:590px){#battle{width:186px;top:calc(var(--y) + 44px)}#contacts button:not(.on):not(.hot){display:none}#threat{margin:4px 1px}#harm{width:128px}}
 /* While the ship is breaking up there is nothing left to operate: clear the view. */
 .perishing #hud>*{opacity:0!important;pointer-events:none!important;transition:opacity 1s}

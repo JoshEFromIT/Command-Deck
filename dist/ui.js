@@ -251,6 +251,7 @@ export function drawMenu(s,p,keep=false){
  case 'structure':
    title='Structural plan'
    html=sheet+(s.frame.missing?para(s.frame.missing+(s.frame.missing===1?' person has':' people have')+' been lost.'):'')+
+   row('goto','Go to damage',p.walk&&!p.out?'On foot':'Outside camera')+
    col(row('systems','Damage control','Repair systems'),row('trial','Damage trial','Strike the hull'))+row('close','Return to duty','','primary')
    break
  case 'debrief':
@@ -348,13 +349,13 @@ export function drawMenu(s,p,keep=false){
    para('Water · Level off low over the sea below 34% thrust and ease down. Push to dive, pull to surface. The hull is safe to about 770 m.')+
    para('Hyperspace · Push the lever past 100% into the Hyper gate, press J or tap Hyper. The drive spools for 2.4 s. Do it again to stand down.')+
    para('Pitch · Push forward to dive and pull back to climb. Change it under Flight pitch in settings.')+
-   para('Damage · Select a section in Systems. Repair uses a spare. Walk to the panel, isolate the fault, then fit a spare for a stronger repair. Flashing dots on the map mark damage.')+
+   para('Damage · Select a section in Systems. Repair uses a spare. Walk to the panel, isolate the fault, then fit a spare for a stronger repair. Flashing dots on the map mark damage. Go to damage, or 0, flies the outside camera to it, or walks you there on foot. Press again for the next place. Follow damage in settings does this by itself.')+
    para('Decks 04–06 house science, the shuttle hangar and tactical. Tap the floor to walk or steer with the stick. Walk through the Deck 01 airlock to board Haven.')+row('pause','Back to settings','','primary')
    break
  default:
    title='Command paused · v6'
    html=row('close','Resume','','primary')+(!p.trip&&!p.lift&&!p.walk?row('nav','Flight control',p.landed?'Launch':p.docked?'Undock':'Fly, land or dock'):'')+row('missions','Relief routes','Missions')+row('crew','Duty officers','8')+
-   row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
+   row('help','Controls','Xbox · Touch · Keys')+row('graphics','Graphics',p.graphics)+row('follow','Follow damage',p.follow?'On · Camera goes to new damage':'Off')+row('livery','Ship finish',p.livery+(p.livery==='Pearl'?' · Bright':' · Dark'))+row('sensitivity','Look sensitivity',p.sens.toFixed(2))+row('zone','Stick dead zone',p.dz.toFixed(2))+row('invert','Flight pitch',p.invert?'Inverted · Push to dive':'Standard · Push to climb')+
    col(row('audio','Sound',state(p.sound)),row('volume','Volume',Math.round(p.volume*100)+'%'))+row('credits','Asset credits')+col(row('ambience','Ambience',state(p.ambience)),row('alarms','Alarms',state(p.alarms)))+row('restart','New voyage','Start over')
  }
  text('#caption',title);text('#category','MERIDIAN  /  '+(['systems','trial','structure'].includes(menu)?'DAMAGE CONTROL':menu==='debrief'?'AFTER ACTION':'COMMAND'))

@@ -105,6 +105,7 @@ export function harbor(scene,hull){
  for(let i=0;i<10;i++)ring(coupling,i%3?ivory:ice,0,-.1*i,0,1.01,.044)
  bake(rotor);bake(core);bake(coupling)
  return {port,update(s,p){
+   socket.visible=!s.frame.shed.starboard
    const active=p.docked||portTrip(p.trip?.type)
    port.visible=active
    if(!active)return

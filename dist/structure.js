@@ -8,11 +8,11 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 // area: its plating in square units, measured from the hull surfaces.
 // tears: seconds from structural failure until the section breaks away, if it can.
 export const sections={
- bow:{name:'Bow ring',tears:14,zone:'guns',crew:6,area:64},
- port:{name:'Port ring',tears:14,zone:'hull',crew:10,area:133},
- starboard:{name:'Starboard ring',tears:14,zone:'air',crew:10,area:133},
- bridge:{name:'Bridge module',zone:'field',crew:8,area:198},
- engineering:{name:'Engineering hull',zone:'drive',crew:9,area:342},
+ bow:{name:'Forward saucer',tears:14,zone:'guns',crew:6,area:64},
+ port:{name:'Port saucer',tears:14,zone:'hull',crew:10,area:161},
+ starboard:{name:'Starboard saucer',tears:14,zone:'air',crew:10,area:161},
+ bridge:{name:'Bridge module',zone:'field',crew:8,area:236},
+ engineering:{name:'Engineering hull',zone:'drive',crew:9,area:378},
  spine:{name:'Engine struts',zone:'hull',crew:0,area:67},
  portPod:{name:'Port engine',zone:'drive',crew:0,area:111,sheds:-1,tears:9},
  starboardPod:{name:'Starboard engine',zone:'drive',crew:0,area:111,sheds:1,tears:9}

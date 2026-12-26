@@ -3,7 +3,7 @@
 // ship is doing: navigation, flight in air, combat, or a damage plan.
 import {T,group} from './art.js'
 import {tone,display,pad} from './holo.js'
-import {ring,truss,crown,drum,pod,strut,mirrored,hardpoints} from './hullform.js'
+import {ring,deck,belly,truss,crown,drum,pod,strut,mirrored,hardpoints} from './hullform.js'
 import {systems} from './ship.js'
 import {kilometres} from './helm.js'
 import {altitude,speedLabel} from './aero.js'
@@ -92,7 +92,8 @@ export function viewer(){
 export function wireShip(parent){
  const g=group(parent),pts=[]
  const run=(s,fixed,at,n,along)=>{for(let i=0;i<n;i++){const q=[i/n,(i+1)/n];for(const t of q)pts.push(...(along==='u'?s.point(t,at):s.point(at,t)))}}
- for(const v of [0,.07,.2,.34,.47,.62,.8,.95])run(ring,0,v,96,'u');for(let i=0;i<24;i++)run(ring,0,i/24,14,'v')
+ for(const v of [0,.07,.2,.34,.47,.62,.8,.95])run(ring,0,v,96,'u');for(let i=0;i<24;i++){run(ring,0,i/24,14,'v');if(i%2)for(const s of [deck,belly])run(s,0,i/24,8,'v')}
+ for(const v of [.12,.5])run(deck,0,v,72,'u');for(const v of [.5,.84])run(belly,0,v,72,'u')
  for(const s of [truss,crown,drum]){for(let i=0;i<8;i++)run(s,0,i/8,26,'u');for(let i=1;i<8;i++)run(s,0,i/8,22,'v')}
  for(const s of [pod,mirrored(pod)]){for(let i=0;i<8;i++)run(s,0,i/8,22,'u');for(let i=1;i<8;i++)run(s,0,i/8,20,'v')}
  for(const s of [strut,mirrored(strut)]){for(const v of [0,.25,.5,.75])run(s,0,v,14,'u');for(let i=1;i<5;i++)run(s,0,i/5,16,'v')}

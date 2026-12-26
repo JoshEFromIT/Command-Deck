@@ -32,7 +32,7 @@ float drift(vec2 p){
 }`
 // Pools of light thrown on the hull by its own floodlights: xyz is the centre in hull
 // space on the starboard side, mirrored to port, and w is the radius.
-const floods=[[0,1.2,-12.2,3.1],[6.6,1.3,-8.6,2.6],[5.6,1.3,-1.6,2.4],[0,2.3,-4,2.6],[7.42,3.9,6.2,2.7],[0,-2.9,-2.6,3.2]]
+const floods=[[0,1.2,-12.2,3.1],[6.6,1.3,-8.6,2.6],[5.6,1.3,-1.6,2.4],[0,2.3,-4,2.6],[7.42,3.9,6.2,2.7],[0,-2.9,-2.6,3.2],[3.4,1.6,-7,2.2],[3.6,-.6,-9.4,2.6],[6.4,-.3,-3.4,2.8],[2.6,-.9,-12.6,2.4]]
 const poolUniform={value:floods.map(p=>new T.Vector4(...p))}
 
 // `weave` interlocks plates that share a colour but not a polish, so the pattern appears and
@@ -79,7 +79,7 @@ export function plated({color=0xffffff,metalness=.12,roughness=.36,clearcoat=.55
         for(int i=0;i<POOLS;i++){
           vec3 d=vec3(abs(vHull.x),vHull.yz)-pools[i].xyz;
           float r=dot(d,d)/(pools[i].w*pools[i].w);
-          pool+=exp(-r*3.4);
+          pool+=exp(-r*3.4)*(pools[i].y<0.?1.7:1.);
         }
         totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.93,.82)*pool*lamps;`)
   }
@@ -96,8 +96,9 @@ export function intake(){
     void main(){
       float r=length(at),a=atan(at.y,at.x),face=clamp(dot(normalize(n),normalize(e)),0.,1.);
       float blades=pow(.5+.5*cos(a*9.+flow+r*2.6),3.),gas=v(vec2(a*2.6-flow*.5,r*4.5-flow*.35))*.6+v(vec2(a*6.+flow*.8,r*9.))*.4;
-      vec3 c=mix(vec3(.2,.022,.006),vec3(1.25,.3,.05),gas*gas*1.5)*(.35+.9*power);
-      c*=.45+.75*blades;c+=vec3(1.5,.75,.28)*exp(-r*r*7.)*(.3+power*.9);
+      // Red to the rim, hottest behind the hub, and bright enough to bloom.
+      vec3 c=mix(vec3(.5,.018,.012),vec3(2.3,.26,.07),gas*gas*1.7)*(.7+.8*power);
+      c*=.6+.6*blades;c+=vec3(2.4,.72,.3)*exp(-r*r*6.)*(.45+power*.8);
       float rim=pow(1.-face,3.);c=c*(.35+.65*face)+vec3(.32,.38,.44)*rim*.5;
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>

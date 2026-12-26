@@ -44,7 +44,8 @@ function body(stations,{edge=1,x:cx=0,y:base=0}={}){
   return {point,u:z=>(z-z0)/(z1-z0),at}
 }
 
-// Primary hull: an elliptical ring around two open bays, longer in beam than in length.
+// Primary hull: an elliptical saucer, longer in beam than in length. Its outer part is a ring;
+// `deck` and `belly` below close the middle.
 // u runs around the ring with the bow at .5, so the join is hidden under the truss aft.
 // v runs from the top edge of the rim trench, inward over the top, down the bay wall and
 // back out along the underside. The trench itself is the gap between v = 1 and v = 0.
@@ -62,6 +63,25 @@ export const ring={point(u,v){
 }}
 // The recessed band behind the rim, v from its lower to its upper edge.
 export const trench={point(u,v){return polar(2*PI*(u-.5),rimRadius-.13,.36+.5*v)}}
+
+// The middle of the saucer, as a fraction of the way out to the ring. Above, a plateau steps
+// down into a channel along the ring's inner edge; below, a shallow belly does the same.
+// v runs inward over the deck and outward over the belly, so both face out of the hull.
+const plateau=track([[0,1.04,1.02],[.06,.955,1.04],[.1,.925,1.16],[.17,.88,1.5],[.23,.82,1.6],[.5,.5,1.72],[1,.05,1.8]])
+const keelson=track([[0,.05,-.48],[.5,.5,-.48],[.72,.8,-.45],[.8,.87,-.38],[.88,.92,-.14],[.94,.96,-.08],[1,1.04,-.08]])
+const inboard=profile=>({point(u,v){const a=2*PI*(u-.5),[k,y]=profile(v);return polar(a,bay(a)*k,y)}})
+export const deck=inboard(plateau),belly=inboard(keelson)
+
+// Height of the saucer's upper and lower skin over a point, or null outside the rim.
+const height=(profile,a,b,k)=>{for(let i=0;i<22;i++){const m=(a+b)/2;if(profile(m)[0]>k)a=m;else b=m}return profile((a+b)/2)[1]}   // profile falls from a to b
+export function thickness(x,z){
+  const across=(z-ringCentre)/squash,r=hypot(x,across),inner=bay(Math.atan2(x,-across))
+  if(r>rimRadius)return null
+  if(r<inner)return [height(plateau,0,1,r/inner),height(q=>[-keelson(q)[0],keelson(q)[1]],0,1,-r/inner)]
+  const k=(r-inner)/(rimRadius-inner)
+  return [height(ringProfile,0,.46,k),height(q=>[-ringProfile(q)[0],ringProfile(q)[1]],.655,1,-k)]
+}
+export const saucerAt=(a,r)=>{const [x,,z]=polar(a,r,0);return [x,z]}
 
 // Lofted bodies: [station, half beam, dorsal height, ventral depth, waterline]
 export const truss=body([

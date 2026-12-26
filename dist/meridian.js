@@ -1,7 +1,7 @@
-// ESV-07 Meridian: a ring hull around two open bays, a bridge truss, and twin engine pods.
+// ESV-07 Meridian: a broad saucer with a bridge spine, an engineering hull and twin engine pods.
 // hullform.js owns the shape; this module chooses materials and fits the details.
 import {T,V,group,rng,paint,lit,finish,mesh,oval,box,cyl,ring as hoop,pipe,halo,ink,rim,silver,bake,PI,tau} from './art.js'
-import {ring,ringAt,trench,truss,crown,drum,fairing,pod,strut,mirrored,frame,hardpoints} from './hullform.js'
+import {ring,ringAt,deck,belly,trench,truss,crown,drum,fairing,pod,strut,mirrored,frame,hardpoints} from './hullform.js'
 import {skin,cap,decalGeometry} from './skin.js'
 import {plated,vanes,intake,dish} from './plating.js'
 import {coat} from './livery.js'
@@ -19,6 +19,25 @@ function windows(parent,sites,w,h){
     o.setColorAt(i,c.set(color).multiplyScalar(gain))
   })
   o.userData.keep=true;o.frustumCulled=false;parent.add(o);return o
+}
+// Tall slot windows in concentric bands. Most are dark: the pattern of lit cabins among unlit
+// ones is what gives a hull its size.
+function slots(){
+  const rand=rng(977),lit=[],dark=[],tone=[0xf4f8ff,0xffedd0,0xdcecff,0xffdca4]
+  const band=(s,v,n,a0,a1,share,cut=0)=>{
+    let on=rand()<share
+    for(let i=0;i<n;i++){
+      const a=a0+(a1-a0)*(i+.5)/n;if(i%9===8||rand()<cut)continue
+      if(rand()<.34)on=rand()<share
+      ;(on?lit:dark).push({s,u:a/tau+.5,v,color:on?tone[Math.floor(rand()*4)]:0x05080c,gain:on?.75+rand()*1.25:1,gap:.01})
+    }
+  }
+  // Underside: five bands on the ring and three on the belly. Topside: the shoulder and one row out.
+  for(const [v,n,k] of [[.755,150,.4],[.795,168,.46],[.835,186,.32],[.905,216,.42],[.935,226,.3]])band(ring,v,n,-PI,PI,k,.06)
+  for(const [v,n,k] of [[.6,64,.4],[.68,80,.5],[.755,96,.45]])for(const e of [0,1])band(belly,v,n/2,e*PI+.42,e*PI+PI-.42,k,.05)
+  for(const e of [0,1]){band(deck,.145,52,e*PI+.3,e*PI+PI-.3,.55,.04);band(deck,.3,30,e*PI+.45,e*PI+PI-.45,.35,.2)}
+  band(ring,.335,120,-2.7,2.7,.3,.25)
+  return [...lit,...dark]
 }
 function cabinLights(){
   const rand=rng(214),sites=[],warm=[0xffe2b0,0xfff1d6,0xffd394,0xcfe9ff]
@@ -53,9 +72,9 @@ export function cruiser(scene){
   const hull=group(scene),fixed=group(hull),jets=[],lamps=[],strobes=[]
   // Bare, dark metal by default: light belongs to the windows, the markings and the engines.
   const shell={metalness:.5,roughness:.5,clearcoat:.14}
-  const iron=coat(plated({...shell,contrast:.34,weave:.55}),0x2b323a,0x7b8794),slate=coat(plated({...shell,contrast:.34,scale:.86,weave:.5}),0x20262d,0x5d6874)
-  const saucer=coat(plated({...shell,contrast:.3,weave:.6,grid:true}),0x2d343c,0x828e9b),keel=coat(plated({...shell,metalness:.6,roughness:.4,contrast:.1,scale:.7}),0x16293f,0x21456f)
-  const edge=coat(plated({...shell,metalness:.6,roughness:.42,contrast:.2,scale:2}),0x4a545f,0x9aa6b3),bronze=finish(0x7d5a3c,.85,.38),nozzle=finish(0x9a927f,.4,.5)
+  const iron=coat(plated({...shell,contrast:.34,weave:.55}),0x454a50,0x7b8794),slate=coat(plated({...shell,contrast:.34,scale:.86,weave:.5}),0x4a5059,0x5d6874)
+  const saucer=coat(plated({...shell,contrast:.3,weave:.6,grid:true}),0x4b4f53,0x828e9b),keel=coat(plated({...shell,metalness:.6,roughness:.4,contrast:.1,scale:.7}),0x16293f,0x21456f)
+  const edge=coat(plated({...shell,metalness:.6,roughness:.42,contrast:.2,scale:2}),0x5d646b,0x9aa6b3),bronze=finish(0x7d5a3c,.85,.38),nozzle=finish(0x9a927f,.4,.5)
   const recess=finish(0x080c11,.5,.5),glass=finish(0x07111b,.7,.08),trim=coat(finish(0xffffff,.85,.38),0x6f7a86,0xb9c6d2),steel=coat(finish(0xffffff,.8,.42),0x252b32,0x4a545e)
   const channel=vanes(),domes=intake(),bowl=dish(),thrust=glowing(0x90ceff,1.6),seam=glowing(0x7fd0ff,1.1),amber=glowing(0xf2ba65,1.3),core=glowing(0xd9f4ff,2.4),impulse=glowing(0xff5a2a,1.2)
   for(const m of [iron,slate,saucer,keel,edge,bronze,nozzle,recess,glass,trim,steel,channel,domes,bowl,thrust,seam,amber,core,impulse])woundable(m)
@@ -65,9 +84,22 @@ export function cruiser(scene){
   const lay=(geo,mat,to=fixed)=>mesh(to,geo,mat)
   const stripe=(s,u,v,mat,nu=90)=>lay(skin(s,{u,v,nu,nv:1,gap:.009}),mat)
 
-  // Ring: upper and lower shells meet the dark rim trench, with open bays inside.
+  // Saucer: the ring's upper and lower shells meet at the dark rim trench; a raised deck and a
+  // shallow belly close the middle, each parted from the ring by a channel.
   lay(skin(ring,{v:[0,.5],nu:220,nv:46}),saucer)
   lay(skin(ring,{v:[.5,.635],nu:180,nv:8}),steel)
+  lay(skin(deck,{v:[.115,1],nu:200,nv:30}),saucer);lay(skin(deck,{v:[0,.115],nu:180,nv:6}),steel)
+  lay(skin(belly,{v:[0,.86],nu:180,nv:26}),slate);lay(skin(belly,{v:[.86,1],nu:180,nv:6}),steel)
+  stripe(deck,[0,1],[.118,.126],trim,180);stripe(belly,[0,1],[.838,.848],trim,180)
+  // Fittings on the deck: tapered recesses to either side of the spine, sensor blisters, hatches.
+  for(const side of [-1,1]){
+    const span=(a,b)=>[ringAt(side*(side>0?a:b),0)[0],ringAt(side*(side>0?b:a),0)[0]]
+    for(const [a,b,v0,v1,m] of [[.8,1.34,.44,.455,recess],[1.6,2.14,.44,.455,recess],[.66,.7,.2,.62,recess],[2.36,2.4,.2,.62,recess],[1.05,1.09,.24,.4,steel],[1.83,1.87,.24,.4,steel]])lay(skin(deck,{u:span(a,b),v:[v0,v1],nu:30,nv:8,gap:.014,lip:.03}),m)
+    for(const [s,a,v,r] of [[deck,1.46,.42,.24],[deck,.98,.62,.17],[deck,2.02,.64,.17],[belly,1.2,.45,.2],[belly,1.95,.45,.2]]){const {p,n}=frame(s,...ringAt(side*a,v)),o=oval(fixed,edge,...p,r,.07,r);o.quaternion.setFromUnitVectors(V(0,1,0),V(...n))}
+    for(let i=0;i<6;i++)lay(skin(belly,{u:span(.62+i*.32,.72+i*.32),v:[.2,.32],nu:5,nv:3,gap:.012,lip:.02}),i%2?bronze:recess)
+  }
+  // Lower sensor dome, a little ahead of the engineering hull.
+  oval(fixed,edge,0,-.46,-8.35,.74,.2,.66);oval(fixed,glass,0,-.56,-8.35,.5,.2,.45);mesh(fixed,new T.SphereGeometry(1,24,10),seam,0,-.755,-8.35).scale.set(.1,.03,.1)
   lay(skin(ring,{v:[.635,1],nu:200,nv:30}),slate)
   // The trench surface faces outward with v rising, opposite in sense to the ring.
   lay(skin({...trench,flip:true},{nu:200,nv:2}),recess)
@@ -145,7 +177,7 @@ export function cruiser(scene){
     bake(works)
   }
   bake(fixed)
-  const ports=windows(hull,cabinLights(),.082,.05)
+  const ports=windows(hull,cabinLights(),.082,.05),cabins=windows(hull,slots(),.05,.15)
   lifeboats(hull)
 
   // Ship's name across the bow, hull number on the flank of each pod.
@@ -175,7 +207,7 @@ export function cruiser(scene){
   })
   stance(0)
   const shield=deflector(hull)
-  const damage=wreckage(hull,[[ring,{v:[0,1],nu:150,nv:44}],[truss,{nu:70,nv:30}],[drum,{nu:80,nv:40}],[fairing,{nu:60,nv:28}],[crown,{nu:40,nv:20}],[strut,{nu:36,nv:30}],[mirrored(strut),{nu:36,nv:30}],
+  const damage=wreckage(hull,[[ring,{v:[0,1],nu:150,nv:44}],[deck,{nu:110,nv:24}],[belly,{nu:110,nv:24}],[truss,{nu:70,nv:30}],[drum,{nu:80,nv:40}],[fairing,{nu:60,nv:28}],[crown,{nu:40,nv:20}],[strut,{nu:36,nv:30}],[mirrored(strut),{nu:36,nv:30}],
     [pod,{nu:60,nv:36},engines.starboardPod],[mirrored(pod),{nu:60,nv:36},engines.portPod]])
   const breaks=ringBreaks(hull)
   // An engine that has been shot away tumbles aft and is left behind.
@@ -191,10 +223,10 @@ export function cruiser(scene){
       damage.update(s.frame,dt,height);part(s.frame,dt);breaks(s.frame)
       // The lights fail in stages when the ship is dying.
       const {dying}=s.frame,alive=!dying?1-.75*Math.min(1,s.blackout||0):dying>10.4?0:Math.sin(s.t*23)*Math.sin(s.t*7.3)>-.25+dying*.09?.8:.05
-      ports.material.color.setScalar(alive);seam.color.set(0x7fd0ff).multiplyScalar(1.1*alive)
+      ports.material.color.setScalar(alive);cabins.material.color.setScalar(alive);seam.color.set(0x7fd0ff).multiplyScalar(1.1*alive)
       shield.update(s)
       const flash=(offset,rate,sharp)=>Math.pow(Math.max(0,Math.cos(s.t*rate+offset)),sharp)
-      lamps.forEach((o,i)=>{o.material.opacity=.3+.7*flash(0,2.4,6);o.visible=!s.frame.shed[i?'starboard':'port']||s.frame.dying})
+      lamps.forEach((o,i)=>{o.material.opacity=.3+.7*flash(0,2.4,6);o.visible=!s.frame.shed[i?'port':'starboard']})
       strobes.forEach((o,i)=>o.material.opacity=flash(i*.5,3.1,60))
       channel.uniforms.power.value=(.28+s.speedNow*.0085)*drive
       channel.uniforms.flow.value=s.t*(1.5+s.speedNow*.03)

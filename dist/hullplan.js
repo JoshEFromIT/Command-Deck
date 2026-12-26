@@ -1,6 +1,6 @@
 // Live plan of the hull, traced from the same surfaces the ship is built from, with every wound
 // drawn where it really is. One drawing serves the small card on the HUD and the full view.
-import {ring,ringAt,truss,crown,drum,strut,pod,mirrored} from './hullform.js'
+import {ring,belly,saucerAt,truss,crown,drum,strut,pod,mirrored} from './hullform.js'
 import {sections} from './structure.js'
 import {arcs} from './battle.js'
 import {tone,kit} from './holo.js'
@@ -14,12 +14,16 @@ function silhouette(list,across,n=44){
  const at=i=>a+(b-a)*i/n,ok=[...lo.keys()].filter(i=>hi[i]>-1e8)
  return [...ok.map(i=>[at(i),hi[i]]),...ok.reverse().map(i=>[at(i),lo[i]])]
 }
-const sector=(a,b,n=26)=>[...Array(n+1).keys()].map(i=>ring.point(...ringAt(a+(b-a)*i/n,0))).concat([...Array(n+1).keys()].reverse().map(i=>ring.point(...ringAt(a+(b-a)*i/n,.5)))).map(p=>[p[2],p[0]])
+// The saucer in quarters, as it breaks: arcs of the rim closed along the spine.
+const rimArc=(a,b,n=30)=>Array.from({length:n+1},(_,i)=>saucerAt(a+(b-a)*i/n,9.42)),spine=2.45,front=-11.6,root=-8.37
+const flank=e=>[...rimArc(e*.72,e*2.87),[e*spine,1.4],[e*spine,root]].map(([x,z])=>[z,x])
+const bow=[...rimArc(-.72,.72),[spine,root],[spine,front],[-spine,front],[-spine,root]].map(([x,z])=>[z,x])
+const core=[[front,-spine],[1.4,-spine],[1.4,spine],[front,spine]]
 let shapes
 // Built on first use. Top: seen from above. Side: seen from port. Points are [station, across].
 const outlines=()=>shapes??={
- top:{engineering:silhouette([drum],0),spine:silhouette([strut,mirrored(strut)],0,30),port:sector(-Math.PI+.01,-.72),starboard:sector(.72,Math.PI-.01),bow:sector(-.72,.72),bridge:silhouette([truss,crown],0),portPod:silhouette([mirrored(pod)],0),starboardPod:silhouette([pod],0)},
- side:{engineering:silhouette([drum],1),spine:silhouette([strut],1,20),port:silhouette([ring],1),bridge:silhouette([truss,crown],1),portPod:silhouette([pod],1)}
+ top:{engineering:silhouette([drum],0),spine:silhouette([strut,mirrored(strut)],0,30),port:flank(-1),starboard:flank(1),bow,bridge:core,spire:silhouette([truss,crown],0),portPod:silhouette([mirrored(pod)],0),starboardPod:silhouette([pod],0)},
+ side:{engineering:silhouette([drum],1),spine:silhouette([strut],1,20),port:silhouette([ring,belly],1),bridge:silhouette([truss,crown],1),portPod:silhouette([pod],1)}
 }
 // The struts leave a hollow between them, so they are drawn as two bars, not one outline.
 const bars=k=>[[2.6,1.8*k],[7.2,2.9*k],[10,7.2*k],[7.6,7.2*k],[2.2,2.2*k]]
@@ -33,7 +37,8 @@ export function drawPlan({a,line,arc,dot,text},s,{x,y,scale,side=0,labels=false}
    if(!gone){a.fillStyle='rgba(5,14,26,.72)';a.fill();a.globalAlpha=f.hp[k]>99?.14:.16+.3*(1-f.hp[k]/100);a.fillStyle=c;a.fill();a.globalAlpha=1}
    a.strokeStyle=gone?'rgba(240,96,106,.7)':c;a.lineWidth=labels?2:1.6;a.stroke();a.setLineDash([])
  }
- for(const [k,pts] of Object.entries(shapes[side?'side':'top'])){if(k==='spine'&&!side){paint(k,bars(1));paint(k,bars(-1))}else paint(k,pts)}
+ for(const [k,pts] of Object.entries(shapes[side?'side':'top'])){if(k==='spire')paint('bridge',pts)
+   else if(k==='spine'&&!side){paint(k,bars(1));paint(k,bars(-1))}else paint(k,pts)}
  // Wounds: soot, open and venting, held by a field, or closed by bulkheads and plate.
  for(const w of f.wounds){
    if(side&&w.p[0]>1.5)continue
