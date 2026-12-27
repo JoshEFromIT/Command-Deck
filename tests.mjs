@@ -746,6 +746,13 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(let i=0;i<6;i++){status(calm,at({docked:true,tip:me.tip}),seen);me.tip={id:'docked'};status(calm,me,seen)}assert.equal(status(calm,me,seen).text,'','a tip seen '+tipLimit+' times stays away')
  calm.say('Hello',5);assert.equal(status(calm,me,seen).text,'Hello');const holed=ship();holed.hp.hull=20;assert.match(status(holed,at(),{}).warn,/breach/)
  assert.deepEqual(whereabouts(calm,at()),['Vesper','']);assert.equal(whereabouts(calm,at({walk:true,out:false}))[1],'Deck 01');assert.match(whereabouts(fight,at())[1],/\d:\d\d/)
+ // On a screen held upright the clamshell is offered after the tip about flying, twice at most, and not while it is in use.
+ const told={},held=at({halves:true,fingers:true}),said=ship(),later=(time,p)=>{said.t+=time;return status(said,p,told).text};said.until=0
+ for(const time of [1,2,3]){
+   assert.match(later(1,held),/planet/);assert.match(later(tipTime-1,held),/planet/,'flying comes first');assert.equal(/clamshell/.test(later(2,held)),time<3,'offered '+time+' times');assert.equal(later(tipTime+1,held),'')
+   const away=at({walk:true,out:false,tip:held.tip});later(1,away);held.tip=away.tip                       // up from the chair and back again
+ }
+ assert(!/clamshell/.test(status(said,at({clam:'console',halves:true,fingers:true,tip:{id:'space',since:-99}}),{}).text))
  // With the helm below the fold the console is always there. What has nothing to do is dark, and nothing lies over the picture.
  for(const clam of ['console','slim'])for(const display of settings){
    const n=needed(hit,at({clam,display}));assert.deepEqual(n.gauges,[true,true,true]);assert.equal(n.lever,true,clam+' '+display);assert(n.bar&&!n.glass)

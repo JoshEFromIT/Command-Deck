@@ -50,15 +50,17 @@ const tips=[
  [(s,p)=>atLift(p),()=>'Touch a deck on the wall display','lift'],
  [(s,p)=>p.docked&&!p.walk,(s)=>'Berth 07 · Airlock open','docked'],
  [(s,p)=>p.walk&&!p.out&&!p.ground,(s,p)=>p.pad?'A uses what is in front of you · D◀ map':p.fingers?'Tap the floor to walk there · Tap a console to use it':'E uses what is in front of you · M for the map','foot'],
+ // The second layout is offered twice at most, on a screen held upright, and not before the tip about flying has had its time.
+ [(s,p,seen)=>p.halves&&!p.clam&&p.fingers&&!p.walk&&!p.docked&&(p.tip?.id==='halves'||p.tip?.id==='space'&&s.t-p.tip.since>tipTime&&(seen.halves||0)<2),()=>'The clamshell key at the top right puts the helm below the picture','halves'],
  [(s,p)=>!p.walk&&!p.docked,(s,p)=>'Point her at the planet and add thrust'+(p.fingers?'':' · '+(p.pad?'D▶':'Tab')+' for orders'),'space']
 ]
 export const tipTime=8,tipLimit=3
-const pick=(rules,s,p)=>{for(const [when,say,id] of rules)if(when(s,p))return {text:say(s,p),id};return {text:'',id:''}}
+const pick=(rules,s,p,seen)=>{for(const [when,say,id] of rules)if(when(s,p,seen))return {text:say(s,p),id};return {text:'',id:''}}
 
 // `seen` counts how often each tip has been shown. It is kept by whoever calls this.
 export function status(s,p,seen={}){
  const warn=pick(warnings,s,p).text;let text=pick(words,s,p).text
- const {text:tip,id=tip.split(' · ')[0]}=pick(tips,s,p)
+ const {text:tip,id=tip.split(' · ')[0]}=pick(tips,s,p,seen)
  if(p.tip?.id!==id){p.tip={id,since:s.t};if(id)seen[id]=(seen[id]||0)+1}
  if(!text&&!warn&&tip&&s.t-p.tip.since<tipTime&&(seen[id]||0)<=tipLimit)text=tip
  return {warn,text}

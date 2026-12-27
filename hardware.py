@@ -134,11 +134,11 @@ def shoot(low, high, half, file=None):
 def save(image, name, quality=86, alpha=90):
     OUT.mkdir(exist_ok=True); file = OUT/(name+'.webp'); image.save(file, 'WEBP', quality=quality, alpha_quality=alpha, method=6)
     print(f'{name:10} {image.width} x {image.height}  {file.stat().st_size/1000:.1f} kB', flush=True)
-def faded(image, near, far):
-    """Lets the shadow of a round part end inside the picture: whole up to `near`, gone at `far`, in centimetres from the middle."""
+def faded(image, gone):
+    """Lets a shadow end inside the picture. `gone(x, y)` says how much of it has faded at a place, given in centimetres from the middle."""
     import numpy as np
     a = np.asarray(image.convert('RGBA')).astype(float); h, w = a.shape[:2]; y, x = np.mgrid[:h, :w]
-    k = np.clip((np.hypot(x-w/2, y-h/2)/DENSITY-near)/(far-near), 0, 1); a[..., 3] *= 1-k*k*(3-2*k)
+    k = np.clip(gone((x-w/2)/DENSITY, (y-h/2)/DENSITY), 0, 1); a[..., 3] *= 1-k*k*(3-2*k)
     return Image.fromarray(a.round().astype('uint8'), 'RGBA')
 flat = lambda v: v/cos(TILT)            # how long a stretch of the console must be to be seen as long as v
 
@@ -202,7 +202,8 @@ def lever():
     with tempfile.TemporaryDirectory() as folder:
         jobs = [subprocess.Popen([sys.executable, __file__, '--film', folder, *map(str, range(k, FRAMES, 4)), *(['--draft'] if DRAFT else [])], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for k in range(4)]
         if any(j.wait() for j in jobs): sys.exit('A picture of the lever failed')
-        pics = [Image.open(f'{folder}/{i}.png').convert('RGBA') for i in range(FRAMES)]
+        # The shadow runs on down the housing, past the end of the picture, so it is let go before it gets there.
+        pics = [faded(Image.open(f'{folder}/{i}.png'), lambda x, y: (y-1.95)/1.75) for i in range(FRAMES)]
     w, h = pics[0].size; strip = Image.new('RGBA', (w*ROW, h*math.ceil(FRAMES/ROW)))
     for i, p in enumerate(pics): strip.paste(p, (i % ROW*w, i//ROW*h))
     # A shadow is black and soft: neither its colour nor its grain is worth storing.
@@ -230,7 +231,7 @@ def dish():
              lathe('bowl', [(-2.1, .1), (-2.1, 3.62), (-.02, 3.62), (-.05, 3.4), (-.22, 2.9), (-.50, 2.3), (-.78, 1.75), (-.95, 1.35), (-1.0, 1.22), (-2, 1.22), (-2, .1)], M['dark'], upright=True, n=180),
              lathe('boot', [(-1.4, 1.3), (-1.02, 1.18), (-1.10, 1.05), (-.90, .98), (-1.0, .84), (-.78, .77), (-.86, .64), (-.6, .55), (-.5, .3)], M['rubber'], upright=True)]
     for o in parts: o.scale.y = 1/cos(TILT)
-    save(faded(shoot(-4.3, 4.3, 4.3), 3.99, 4.06), 'dish')          # the outside of the bowl would show below the ring
+    save(faded(shoot(-4.3, 4.3, 4.3), lambda x, y: ((x*x+y*y)**.5-3.99)/.07), 'dish')          # the outside of the bowl would show below the ring
 def cap():
     """The top of the stick, with the shadow it throws into the dish."""
     clean(); M = stock(); up = .95
@@ -241,7 +242,7 @@ def cap():
              lathe('top', [(-.3, .01), (-.3, 1.46), (.09, 1.46), (.12, 1.42), (.07, 1.15), (.02, .75), (.0, .4), (-.005, .01)], M['satin'], upright=True, n=160), lathe('stem', [(-3, .5), (-.5, .5)], M['steel'], upright=True)]
     for o in parts: o.scale.y = 1/cos(TILT); o.location.z = up
     floor = slab('floor', rounded(30, 30, 1), -.8, -.6, M['dark']); floor.is_shadow_catcher = True
-    v = up*sin(TILT); save(faded(shoot(v-3.9, v+3.9, 3.9), 2.1, 3.5), 'cap', alpha=80)
+    v = up*sin(TILT); save(faded(shoot(v-3.9, v+3.9, 3.9), lambda x, y: ((x*x+y*y)**.5-2.1)/1.4), 'cap', alpha=80)
 def hinge():
     """One knuckle between two caps: the page repeats it as often as the width asks for."""
     clean(); M = stock(); r = .52

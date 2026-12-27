@@ -25,7 +25,7 @@
 #hud #deck :is(#bar,#tools,#tabs) button,#hud #deck :is(#hyper,#burn){position:relative;overflow:visible;min-width:0;min-height:0;padding:0 4px;background:none;border:0 solid transparent;border-radius:0;border-image:url(helm/key.webp) 50 fill/15px stretch;color:#d9e8f3;text-shadow:0 1px 1px #000c;letter-spacing:-.01em}
 #hud #deck :is(#bar,#tools,#tabs) button:active,#hud #deck :is(#hyper,#burn):active{border-image-source:url(helm/key-down.webp);filter:none;transform:none}
 #hud #deck :is(#bar,#tabs) button{flex-direction:column;gap:3px;font-size:12px}
-#hud #deck #bar button{padding-top:4px}#hud #deck #bar span{white-space:normal;text-wrap:balance;line-height:1.02}
+#hud #deck #bar button{padding:4px 8px 0}#hud #deck #bar span{white-space:normal;text-wrap:balance;line-height:1.02}
 #hud #deck #bar button:after{content:'';position:absolute;top:7px;left:calc(50% - 8px);width:16px;height:2px;border-radius:2px;background:#0a0f13;box-shadow:0 1px 0 #ffffff1a}
 #hud #deck #bar .on:after{background:#8ff0c4;box-shadow:0 0 8px #8ff0c4}#hud #deck #bar .on svg{color:#8ff0c4}
 #hud #deck #bar .hot:after{background:var(--brass);box-shadow:0 0 8px var(--brass)}#hud #deck #bar .hot svg{color:var(--brass)}
@@ -96,7 +96,7 @@
 .slim #hud #deck #throttle{display:contents;--w:74px}.slim #hud #deck #throttle.off{filter:none}.slim #hud #deck #throttle.off>*{filter:saturate(.25) brightness(.62)}
 .slim #hud #deck #gate{grid-area:gate;width:var(--w)}.slim #hud #deck #hyper{grid-area:jump}.slim #hud #deck #burn{grid-area:burn}
 .slim #hud #deck :is(#hyper,#burn){width:auto;height:46px}
-.slim #hud #deck #bar{min-height:58px;gap:2px}.slim #hud #deck #bar button{font-size:11px;padding:3px 1px 0}.slim #hud #deck #bar .fire{flex:1 1 0;min-width:0!important}.slim #deck #bar svg{width:19px;height:19px}
+.slim #hud #deck #bar{min-height:58px;gap:2px}.slim #hud #deck #bar button{font-size:11px;padding:3px 4px 0}.slim #hud #deck #bar .fire{flex:1 1 0;min-width:0!important}.slim #deck #bar svg{width:19px;height:19px}
 .slim #deck #notes{flex-direction:column;min-height:0;gap:4px}.slim #hud #deck #notes>button{min-height:44px;flex:0 1 auto;font-size:13px;padding:4px 9px}
 .slim #deck #notes:before{font-size:8px!important;letter-spacing:.2em!important}
 /* An instrument needs the place of the jump key too. In the air and on foot there is nowhere to jump. */

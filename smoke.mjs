@@ -46,10 +46,12 @@ try{
  await press('v');for(const now of ['clear','full','quiet']){await press('i');await becomes('display',now)}
  await press('Tab');await wheel('visible');await press('r');await press('Tab');await wheel('hidden')
  // The lever goes where the hand takes it: into a notch, over the stop into the hyperdrive gate, and out again.
+ // In the gate the drive jumps after 2.4 seconds, and here that can be four pictures. So the game's clock all but stands still while the hand is on the lever.
+ const slowly=on=>page.evaluate(on=>{const real=window.unhurried||=requestAnimationFrame.bind(window);let shown=performance.now(),seen=shown;window.requestAnimationFrame=on?f=>real(ms=>{if(ms>seen){shown+=Math.min(10,ms-seen);seen=ms}f(shown)}):real},on)
  const scale=await page.locator('#travel').boundingBox(),centimetre=(await page.locator('#gate').boundingBox()).width/5.8
  const push=async(y,thrust,live)=>{await page.mouse.move(scale.x+scale.width/2,y,{steps:3});await page.waitForFunction(([thrust,live])=>+document.getElementById('gate').getAttribute('aria-valuenow')===thrust&&document.getElementById('hyper').classList.contains('live')===live,[thrust,live],{timeout:60000}).catch(()=>assert.fail('the lever does not reach '+thrust+(live?' and the gate':'')))}
- const at=v=>scale.y+scale.height*(1-v);await page.mouse.move(scale.x+scale.width/2,at(.02));await page.mouse.down()
- await push(at(.62),60,false);await push(scale.y-2.1*centimetre,100,true);await push(at(.48),50,false);await page.mouse.up();await push(at(.9),50,false);assert.deepEqual(faults,[])
+ const at=v=>scale.y+scale.height*(1-v);await slowly(true);await page.mouse.move(scale.x+scale.width/2,at(.02));await page.mouse.down()
+ await push(at(.62),60,false);await push(scale.y-2.1*centimetre,100,true);await push(at(.48),50,false);await page.mouse.up();await push(at(.9),50,false);await slowly(false);assert.deepEqual(faults,[])
  await press('b');await becomes('now','foot');for(const key of ['m','m','Escape','Escape','v'])await press(key)
  // A page that stands up can be shared: the picture above, the helm below. Every control goes down there and comes back to its place.
  const homes=()=>page.evaluate(()=>[...document.querySelectorAll('#hud [id]')].filter(e=>!e.closest('#deck')).map(e=>e.id).join(' ')),settled=async on=>{await page.waitForFunction(on=>document.body.classList.contains('clam')===on,on,{timeout:60000});await drawn(2);assert.deepEqual(faults,[],'while the layout changes')}
