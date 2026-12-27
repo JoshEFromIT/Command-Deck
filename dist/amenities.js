@@ -56,7 +56,7 @@ export function amenities(inside,station){
  const l=inside.levels
  const markers=[...local.map(([id,x,y,z,action,name,radius,at])=>({id,x,y,z,action,name,radius,at})),
    // A seat on the larger decks looks the way its furniture faces: benches front +z, chairs -z.
-   ...points.map(o=>{if(o.action!=='sofa')return o;const [kind,x,z,yaw=0]=plan[o.deck-FIRST].fit.filter(f=>/bench$|lounger|armchair/.test(f[0])).sort((a,b)=>Math.hypot(a[1]-o.x,a[2]-o.z)-Math.hypot(b[1]-o.x,b[2]-o.z))[0];return {...o,x,z,look:kind==='armchair'?yaw:kind==='lounger'?yaw+PI:yaw+PI,low:kind==='lounger'?.3:0}})]
+   ...points.map(o=>{if(o.action!=='sofa')return o;const [kind,x,z,yaw=0]=plan[o.deck-FIRST].fit.filter(f=>/bench$|lounger|armchair|settee/.test(f[0])).sort((a,b)=>Math.hypot(a[1]-o.x,a[2]-o.z)-Math.hypot(b[1]-o.x,b[2]-o.z))[0];return {...o,x,z,look:/armchair|settee/.test(kind)?yaw:kind==='lounger'?yaw+PI:yaw+PI,low:kind==='lounger'?.3:0}})]
  const spa=group(l[1])
  const counter=group(l[1],6,1.25,10)
  box(counter,rim,0,.59,-.25,1.14,1.05,.5)

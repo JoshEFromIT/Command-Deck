@@ -219,6 +219,8 @@ export function metropolis(scene,{lite=false}={}){
    for(const o of [lights,swarm])o.material.uniforms.tall.value=tall
    // From far off nobody can tell whether her traffic moves with every picture or every sixth.
    if(near>0||round++%6===0){soar(s.t);ride(s.t)}
+   // Nor whether she has trees: what is far less than a pixel is not drawn at all.
+   const far=near<=0;towers.away(far);for(const o of [wood,skiffs,cars,noses])o.visible=!far
    const hold=d?.clamp||0;arms.forEach((g,i)=>g.rotation.z=(1-smooth(hold))*1.05*(i?1:1));bridge.scale.x=.4+(abs(port-face)-.4)*smooth(d?.bridge||0)
    k.amber.color.set(hold>.98?0x62ffd2:0xffb35c)
    if(d){const near=abs(d.z-gate.z);field.material.uniforms.hull.value=max(0,1-near/30);field.material.uniforms.where.value.set(d.x,d.y);if(near<6&&ripple>4)ripple=0;ripple+=1/60;front.material.uniforms.ripple.value=back.material.uniforms.ripple.value=ripple>8?0:ripple}

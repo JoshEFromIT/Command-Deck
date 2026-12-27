@@ -373,6 +373,32 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  console.log('Eight larger decks, six city districts, residents, compartment orders and jettison passed')
 }
 {
+ // Eight homes from four plans: whichever way a plan is turned, everything in it stands inside the
+ // walls, its owner can get to it, and whoever lives there is where the plan says, facing what they do.
+ const {homes,planOf,onto,furnishing,residents,DEPTH}=await import('./dist/homes.js'),{rooms,free,footprint,deckOf,clear}=await import('./dist/floors.js'),{company,line}=await import('./dist/company.js'),{Ship}=await import('./dist/ship.js')
+ const cabins=rooms.filter(r=>r.home!==undefined),said=new Set();assert.equal(cabins.length,homes.length);assert.equal(new Set(homes.map(h=>h.who)).size,homes.length)
+ const doors=deckOf(cabins[0].deck).doors,folk=company(cabins[0].deck),s=new Ship();s.hab.morale=90
+ for(const c of cabins){
+   const k=c.home,h=homes[k],side=c.x[0]<0?-1:1,z0=c.z[0],things=furnishing(k,side,z0),{at,turn}=onto(h,side,z0),deck=c.deck,within=(x,z,a=0)=>x>c.x[0]-a&&x<c.x[1]+a&&z>c.z[0]-a&&z<c.z[1]+a
+   // Mirroring keeps every distance, and a quarter turn always means the window.
+   const [a,b,e]=[at(1,2),at(4,6),at(1+Math.sin(Math.PI/2),2)];assert(Math.abs(Math.hypot(a[0]-b[0],a[1]-b[1])-5)<1e-9);assert(Math.hypot(a[0]+Math.sin(turn(Math.PI/2))-e[0],a[1]+Math.cos(turn(Math.PI/2))-e[1])<1e-9,h.who+' looks out')
+   for(const f of things){const w=footprint(f)||[0,0];assert(within(f[1]-w[0]/2,f[2]-w[1]/2,.12)&&within(f[1]+w[0]/2,f[2]+w[1]/2,.12),h.who+': the '+f[0]+' is inside the cabin')}
+   // Walk in through the door and round the whole home.
+   const door=doors.find(d=>d[4]===k),land=new Set(),key=(x,z)=>Math.round(x*5)+','+Math.round(z*5),list=[[side*3.35,door[1]]];assert(clear(door)<1,'a home has a door of its own size')
+   while(list.length){const [x,z]=list.pop();if(land.has(key(x,z))||!within(x,z)||!free(x,z,deck))continue;land.add(key(x,z));for(const [i,j] of [[.2,0],[-.2,0],[0,.2],[0,-.2]])list.push([x+i,z+j])}
+   const near=(x,z,r)=>{for(let i=-r;i<=r;i+=.2)for(let j=-r;j<=r;j+=.2)if(Math.hypot(i,j)<=r&&land.has(key(x+i,z+j)))return true;return false}
+   assert(land.size>560,h.who+' has room to walk: '+(land.size/25).toFixed(1)+' m2');assert([3.6,5,6.4].some(b=>near(...at(DEPTH-.75,b),.8)),h.who+' can stand at the window')
+   for(const f of things)if(/^(berth|settee|galley|closet|dining|bureau|hooks|washroom)$/.test(f[0]))assert(near(f[1],f[2],2),h.who+' can reach the '+f[0])
+   for(const who of residents(k,side,z0)){
+     const seat=things.filter(f=>/^(chair|armchair)$/.test(f[0])).map(f=>Math.hypot(f[1]-who.x,f[2]-who.z)),ahead=things.some(f=>{const x=f[1]-who.x,z=f[2]-who.z,d=Math.hypot(x,z);return d>.3&&d<2.3&&(x*Math.sin(who.yaw)+z*Math.cos(who.yaw))/d>.45})
+     assert(who.sit?Math.min(...seat)<.42:near(who.x,who.z,.35),who.name+(who.sit?' sits on a chair':' stands on open floor'));assert(ahead||who.clip==='read',who.name+' has something in front of them')
+     const me=folk.find(([,x,z,,o])=>o.name===who.name&&x===who.x&&z===who.z);assert(me,who.name+' is at home');if(who.says)for(let i=0;i<4;i++){const l=line(me[4],s,deck);assert(who.says.includes(l));said.add(l)}
+   }
+   assert(!folk.some(([,x,z,,o])=>within(x,z)&&!o.name),'nobody else sits at '+h.who+'’s')
+ }
+ assert(said.size>20,'and they have things to say');console.log('Eight homes, their owners and the way through them passed')
+}
+{
  // Concord: the lane, the gate, the berth, and hands on or off all the way in.
  const {cityState,closeCity,setSail,passage,breakOff,distance,course,harbour}=await import('./dist/harbourmaster.js')
  const {berth,gate}=await import('./dist/concord.js'),{room}=await import('./dist/docking.js')

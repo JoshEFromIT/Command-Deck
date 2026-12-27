@@ -13,9 +13,14 @@ function wick(root){root.traverse(o=>{const m=o.material;if(m&&/lamp.*glass/.tes
 export const furnished=()=>waiting===0
 // Black leather swallows the light of a whole room. This one is dyed the brown of a saddle.
 const dyed={'furniture/couch':[8.2,3.2,1.3]}
+// And terracotta becomes stoneware: the light and dark of the picture stay, its colour goes.
+function fired(m){
+ const i=m.map.image,c=document.createElement('canvas'),a=c.getContext('2d');c.width=i.width;c.height=i.height;a.drawImage(i,0,0);a.globalCompositeOperation='color';a.fillStyle='#8d877d';a.fillRect(0,0,c.width,c.height)
+ const map=new T.CanvasTexture(c);map.flipY=m.map.flipY;map.colorSpace=m.map.colorSpace;map.wrapS=m.map.wrapS;map.wrapT=m.map.wrapT;map.anisotropy=m.map.anisotropy;m.map.dispose();m.map=map;m.color.setScalar(1.55)
+}
 // `size` fits a model to a space; without it the scan keeps its real dimensions.
 function instance(parent,name,x,y,z,{size,scale=1,yaw=0,part=''}={}){
- if(!cache.has(name))cache.set(name,loader.loadAsync('assets/'+name+'.glb').then(g=>{if(!/plant|tree|herb/.test(name))slim(g.scene,512);wick(g.scene);if(dyed[name])g.scene.traverse(o=>o.material?.color.setRGB(...dyed[name]));return g}))
+ if(!cache.has(name))cache.set(name,loader.loadAsync('assets/'+name+'.glb').then(g=>{if(!/plant|tree|herb/.test(name))slim(g.scene,512);wick(g.scene);if(dyed[name])g.scene.traverse(o=>o.material?.color.setRGB(...dyed[name]));g.scene.traverse(o=>{if(/_pot$/.test(o.material?.name))fired(o.material)});return g}))
  waiting++
  return cache.get(name).then(({scene})=>{
    const object=(part?scene.getObjectByName('modular_industrial_pipes_01_'+part):scene).clone(true)

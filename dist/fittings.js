@@ -1,7 +1,7 @@
 // The ship's joinery: viewports, pocket doors, control plates, service hatches and lockers.
 // Detail is let into a surface rather than stuck on it, which is what makes it look built.
 import {T,PI,group,mesh,box,rounded,creased,cyl,ring,pipe,panel,sign,lit,paint,molded,ivory,ink,rim,trim,silver} from './art.js'
-import {doorM,mapped} from './materials.js'
+import {doorM,mapped,bulb} from './materials.js'
 import {coat} from './livery.js'
 
 const smoked=new T.MeshStandardMaterial({color:0x070c12,roughness:.08,metalness:.2}),white=coat(molded(0xffffff,.36),0xc8ccd0,0xe4e7ea),rubber=molded(0x1b2229,.62)
@@ -74,6 +74,33 @@ export function locker(p,x,z,yaw,title){
  rounded(g,rubber,0,0,-.02,.86,1.5,.08,.05);rounded(g,white,0,0,.01,.8,1.44,.07,.06);rounded(g,trim,0,-.3,.03,.6,.62,.05,.04)
  rounded(g,smoked,0,.36,.025,.52,.42,.05,.05);box(g,silver,.33,-.02,.06,.03,.2,.03);box(g,amber,-.33,.36,.048,.012,.36,.006)
  sign(g,title,0,.64,.05,.56,.075,0,'#33475c','#c3ccd5')
+}
+// The front door of a home: one leaf of a size to match, in a panel as high as the wall, with the
+// number, the name and a lamp beside it. Its outer face looks toward +z.
+export const slim={half:.6,high:2.34,travel:1.26}
+// Follows an opening with round upper corners, from its left foot to its right.
+const arched=(path,a,h,r)=>{path.lineTo(-a,0);path.lineTo(-a,h-r);path.absarc(r-a,h-r,r,PI,PI/2,true);path.lineTo(a-r,h);path.absarc(a-r,h-r,r,PI/2,0,true);path.lineTo(a,0);return path}
+const card=(number,name,work)=>lit(0xffffff,{map:paint(256,360,(c,w,h)=>{
+ c.fillStyle='#070d14';c.fillRect(0,0,w,h);c.fillStyle='#eef6fc';c.font='44px Michroma, sans-serif';c.fillText(number,22,78);c.fillStyle='#5fb8ff';c.fillRect(22,104,w-44,3)
+ c.fillStyle='#cfdde9';c.font='500 25px "Inter Tight", sans-serif';name.split(' and ').forEach((t,i,all)=>c.fillText(i<all.length-1?t+' and':t,22,146+i*30));c.fillStyle='#7f98ae';c.font='400 21px "Inter Tight", sans-serif';c.fillText(work,22,name.includes(' and ')?208:178)
+ c.strokeStyle='#7cc7ff';c.lineWidth=4;c.beginPath();c.arc(56,290,30,0,7);c.stroke();c.fillStyle='#7cc7ff';c.beginPath();c.arc(56,290,9,0,7);c.fill();for(let i=0;i<3;i++){c.fillStyle=i?'#24425c':'#7fe0b0';c.fillRect(116,268+i*18,i?[0,70,92][i]:112,6)}
+})})
+const pane=bulb(0xffd9a8,2.6,{map:paint(64,512,(a,w,h)=>{const g=a.createLinearGradient(0,0,0,h);g.addColorStop(0,'#b98d5e');g.addColorStop(.35,'#f4d6ab');g.addColorStop(.7,'#e3bd8c');g.addColorStop(1,'#8f6a45');a.fillStyle=g;a.fillRect(0,0,w,h);for(let x=0;x<w;x+=8){a.fillStyle='rgba(60,34,14,.22)';a.fillRect(x,0,3,h)}})}),eave=bulb(0xfff0da,20)
+export function doorset(g,light,{number,name,work}){
+ const {half:a,high:h}=slim
+ mesh(g,framed('doorset',()=>{const s=new T.Shape();s.moveTo(-1.21,0);arched(s,a,h,.13);s.lineTo(1.21,0);s.lineTo(1.21,4.6);s.lineTo(-1.21,4.6);s.closePath();return extrude(s,.27,.012,2)}),white)
+ for(const f of [-1,1]){mesh(g,framed('architrave',()=>{const s=new T.Shape();s.moveTo(-a-.085,0);arched(s,a,h,.13);s.lineTo(a+.085,0);s.lineTo(a+.085,h-.05);s.absarc(a-.05,h-.05,.135,0,PI/2);s.lineTo(.05-a,h+.085);s.absarc(.05-a,h-.05,.135,PI/2,PI);s.closePath();return extrude(s,.05,.012,3)}),rim,0,0,f*.143);box(g,silver,0,.012,f*.09,2*a,.022,.09)}
+ box(g,ink,0,.006,0,2*a,.012,.07);box(g,light,0,h+.112,.139,1.36,.008,.006)
+ const at=group(g,.93,1.52,.14);rounded(at,trim,0,0,0,.31,.43,.026,.011);rounded(at,smoked,0,0,.006,.28,.4,.024,.01);panel(at,card(number,name,work),0,0,.0186,.256,.36)
+ rounded(g,rim,0,2.66,.22,.62,.05,.17,.016);box(g,eave,0,2.632,.23,.52,.008,.07)
+}
+// Its leaf: a flush board with a reeded pane that shows whether anybody has a light on.
+export function flush(o){
+ const h=slim.high
+ rounded(o,white,0,h/2+.012,0,1.26,h+.02,.062,.012)
+ for(const f of [-1,1]){rounded(o,rubber,.05,h/2+.01,.0265*f,.98,h-.2,.012,.005);mapped(o,doorM,.05,h/2+.01,.0335*f,.95,h-.23,.6,.72).rotation.y=f>0?0:PI
+   rounded(o,rubber,-.3,1.36,.034*f,.13,1.36,.012,.005);panel(o,pane,-.3,1.36,.0406*f,.1,1.33).rotation.y=f>0?0:PI
+   rounded(o,rubber,-.53,1.08,.031*f,.055,.34,.012,.005);box(o,silver,-.53,1.08,.037*f,.018,.27,.008)}
 }
 // Portal lining: jambs and head that the door slides out of, a lit reveal, and the track.
 export function portal(g,light){

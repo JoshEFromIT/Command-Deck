@@ -1,6 +1,6 @@
 // The shape and character of every enclosed space, in one table. Light probes, ceiling
 // fixtures and anything else that needs to know where a room ends read it from here.
-import {rooms as larger} from './floors.js'
+import {rooms as larger,ashore} from './floors.js'
 export const HEIGHT=4.44
 const wing=(left,fore)=>({x:left?[-15,-2.75]:[2.75,15],z:fore?[7,23]:[23,39]})
 const hall=start=>({x:[-2.75,2.75],z:[start,39],lamp:.42,tone:0xf3f5f8})
@@ -14,6 +14,8 @@ export const volumes={
  9:{x:[-2.75,2.75],z:[39,44]},11:{x:[2.75,18],z:[33,37]},12:{x:[18,34],z:[26,44],eye:[24.4,2.4,35]},
  ...Object.fromEntries(larger.map(r=>[r.id,{x:r.x,z:r.z,h:r.h,tone:r.tone,lamp:r.lamp,eye:r.eye||[(r.x[0]+r.x[1])/2,r.h>6?3.4:2.3,(r.z[0]+r.z[1])/2+(r.h>6?1.7:0)]}]))
 }
+// Rooms aboard without a window, nor one at the end of the passage: nothing of the world outside can be seen there.
+export const windowless=new Set([6,8,16,18,19,...larger.filter(r=>!ashore(r.deck)&&!r.view&&!(r.passage&&[20,24,29,47].includes(r.id))).map(r=>r.id)])
 export function volume(id,level=0){
  const v=volumes[id];if(!v)return null
  const eye=v.eye||[(v.x[0]+v.x[1])/2,2.3,(v.z[0]+v.z[1])/2]

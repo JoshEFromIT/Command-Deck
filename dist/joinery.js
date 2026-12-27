@@ -1,6 +1,6 @@
 // The ship's joinery: seats, consoles, floors, walls and frames that every deck is built from.
 import {potted,furnish} from './dress.js'
-import {veneer,upholsteryM,mapped,bulkhead,headliner,floorM,cloth,pile} from './materials.js'
+import {veneer,upholsteryM,mapped,bulkhead,headliner,floorM,cloth,pile,bulb} from './materials.js'
 import {viewport} from './fittings.js'
 import {coat} from './livery.js'
 import {zones} from './rooms.js'
@@ -10,8 +10,9 @@ export const upholstery=upholsteryM,pearl=coat(molded(0xffffff,.36),0xc7cbcf,0xe
 export const deckSurface=floorM
 export const walnut=veneer
 // What the main lights and the marker lines look like; `gain` is how much more light they give than that.
-export const lightStrip=lit(0xf4faff),glowLine=lit(0x62b6ff),lampshade=lit(0xffd3a0)
-lightStrip.userData.gain=7;glowLine.userData.gain=1.6;lampshade.userData.gain=12
+export const lightStrip=lit(0xf4faff),glowLine=lit(0x62b6ff)
+lightStrip.userData.gain=7;glowLine.userData.gain=1.6
+export const lampshade=bulb(0xffd3a0,12)
 // Every room has its own white, from candle to daylight, and what stands in it colours the light
 // further, so it is kept near to white. `tint` gives the strips in what has just
 // been built the white of the room they hang in, `shine` switches all of them.
@@ -106,7 +107,8 @@ export function desk(p,x,z,yaw,screen){
  rounded(g,gloss,0,1.76,-.44,2.14,1.08,.05,.024).rotation.x=-.12
  panel(g,screen,0,1.76,-.409,2.04,1.0,-.12)
 }
-export function ground(p,x,z,w,d,y=0,surface=deckSurface){
+// `dark` leaves the lamps out of the ceiling, for rooms that bring their own.
+export function ground(p,x,z,w,d,y=0,surface=deckSurface,dark=false){
  // A perimeter contact shadow anchors the room trims and floor panels.
  const corners=paint(256,256,(a,w,h)=>{
    for(let j=0;j<4;j++){
@@ -125,20 +127,20 @@ export function ground(p,x,z,w,d,y=0,surface=deckSurface){
  mapped(p,headliner,x,4.56,z,w,d,Math.max(1,Math.round(w/3.6)),Math.max(1,Math.round(d/3.6)),PI/2)
  for(let sign of [-1,1])box(p,trim,x+sign*(w*.5-.36),.012,z,.018,.028,d)
  for(let s of [-1,1]){
-   box(p,pearl,x+s*w*.36,4.51,z,.6,.12,d)
-   box(p,lightStrip,x+s*w*.36,4.446,z,.2,.02,d)
+   if(!dark){box(p,pearl,x+s*w*.36,4.51,z,.6,.12,d);box(p,lightStrip,x+s*w*.36,4.446,z,.2,.02,d)}
    box(p,ink,x+s*(w*.5-.13),.009,z,.135,.012,d)
  }
 }
-export function wall(p,x,z,w,yaw=0,window=false){
+// `bare` names the face that a room lines itself: 1, -1, or 2 for both.
+export function wall(p,x,z,w,yaw=0,window=false,bare=0){
  const q=group(p,x,0,z);q.rotation.y=yaw
  if(!window){
    box(q,pearl,0,2.31,0,w,4.62,.18)
    const times=Math.max(1,Math.round(w/3.5))
-   mapped(q,bulkhead,0,2.14,.103,w,4.28,times,1)
-   mapped(q,bulkhead,0,2.14,-.103,w,4.28,times,1).rotation.y=PI
-   // Handrail on stand-offs.
    for(let side of [-1,1]){
+     if(bare===2||bare===side)continue
+     mapped(q,bulkhead,0,2.14,.103*side,w,4.28,times,1).rotation.y=side>0?0:PI
+     // Handrail on stand-offs.
      box(q,trim,0,1.19,.165*side,w,.06,.03);box(q,silver,0,1.145,.158*side,w,.012,.02)
      for(let k=0;k<times*2;k++)box(q,silver,w*((k+.5)/times/2-.5),1.19,.125*side,.05,.035,.06)
    }

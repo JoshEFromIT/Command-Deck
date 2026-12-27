@@ -3,13 +3,14 @@
 // Collision, the map, the lift, the walls, the lighting and the crew all read this one table,
 // so adding a room is one more row. Nothing here needs a renderer, which keeps it testable.
 import {districts,feet} from './districts.js'
+import {homes,furnishing,onto,planOf} from './homes.js'
 const {PI,abs,min,max,hypot,sin,cos}=Math,q=PI/2
 export const FIRST=6,BASE=20            // first deck and first room number described here
 
 // x and z are the extents; h the ceiling. `view` names the glazed sides: f fore, a aft, p port,
 // s starboard, r roof. `part` is the section of the hull a hit must strike to be felt here.
 const passage=(name,fore,more)=>({name,x:[-2.75,2.75],z:[fore,39],lamp:.45,tone:0xf3f5f8,passage:true,...more})
-const cabins=[29,19,9,-1].flatMap((z,i)=>[-1,1].map(s=>({name:'Cabin 10-'+String(i*2+(s<0?1:2)).padStart(2,'0'),use:'cabin',style:(i*2+(s>0?1:0)*3)%4,x:s<0?[-12.5,-2.75]:[2.75,12.5],z:[z,z+10],view:s<0?'p':'s',tone:0xffe6cc,lamp:.6,part:s<0?'port':'starboard'})))
+const cabins=[29,19,9,-1].flatMap((z,i)=>[-1,1].map(s=>{const k=i*2+(s<0?0:1);return {name:'Cabin 10-0'+(k+1),use:'cabin',home:k,floor:homes[k].floor,x:s<0?[-12.5,-2.75]:[2.75,12.5],z:[z,z+10],view:s<0?'p':'s',tone:0xffe6cc,lamp:.6,part:s<0?'port':'starboard',eye:(([x,at])=>[x,1.9,at])(onto(homes[k],s,z).at(...planOf(homes[k]).eye))}}))
 const ship=[
  {name:'Operations',tone:'cool',rooms:[
   passage('Operations corridor',29,{part:'bridge'}),
@@ -56,15 +57,10 @@ const ship=[
  points:[['sofa',-3.3,.9,24.4,'Sit down',2.4],['sofa',3.4,.9,12.6,'Sit down',2.4],['sofa',-3.4,.9,2.6,'Sit down',2.4],['sofa',0,.9,-7.9,'Sit down',2.6,1.2],['drink',-11.9,1.2,35.2,'Pour tea',3.4],['harvest',8.2,1.6,37.8,'Check the seedlings',3.6]]},
 
  {name:'Quarters',tone:'warm',rooms:[passage('Quarters corridor',-1,{view:'f',part:'port'}),...cabins],
- doors:cabins.map(c=>[c.x[0]<0?-2.75:2.75,c.z[0]+5,1,c.name.toUpperCase()]),
- // Each cabin is drawn facing its window and turned to suit the side it is on.
- fit:cabins.flatMap(({x,z,style})=>{const s=x[0]<0?-1:1,at=(a,b,kind,yaw=0,more)=>[kind,s*(2.75+a),z[0]+b,s*yaw,more];return [
-   [at(7.4,1.55,'bed',PI),at(6.2,.75,'nightstand'),at(4.2,8.9,'wardrobe',PI),at(8.2,7.6,'armchair',.7*PI),at(6.9,8.8,'side'),at(1.9,1.2,'plant',0,{size:1.3})],
-   [at(7.6,1.55,'bed',PI),at(7.6,8.45,'bed'),at(3.4,1,'wardrobe'),at(3.4,9,'wardrobe',PI),at(8.6,5,'side')],
-   [at(7.4,8.45,'bed'),at(4,9,'shelves',PI,{n:1}),at(6.7,1.3,'workdesk'),at(6.7,2.6,'chair',0),at(1.8,8.9,'plant',0,{size:1.4}),at(2.7,1,'wardrobe')],
-   [at(7.4,1.5,'couch',PI),at(7.3,3.1,'lowtable'),at(7.6,8.45,'bed'),at(3.6,9,'wardrobe',PI),at(2.6,1.2,'plant',0,{size:1.5})]
- ][style]}),
- points:cabins.map(({x,z},i)=>['rest',(x[0]<0?-1:1)*10.3,1,z[0]+[2.4,7.6,7.6,7.6][cabins[i].style],'Rest',4])},
+ // A home has a door of its own size, not one that a stretcher and a cargo sled have to pass at once.
+ doors:cabins.map(c=>[c.x[0]<0?-2.75:2.75,c.z[0]+5,1,c.name.toUpperCase(),c.home]),
+ fit:cabins.flatMap(({home,x,z})=>furnishing(home,x[0]<0?-1:1,z[0])),
+ points:cabins.flatMap(c=>{const own=furnishing(c.home,c.x[0]<0?-1:1,c.z[0]),bed=own.find(f=>f[0]==='berth'),sofa=own.find(f=>f[0]==='settee');return [['rest',bed[1],1,bed[2],'Rest',3.4],...sofa?[['sofa',sofa[1],.9,sofa[2],'Sit down',2.6]]:[]]})},
 
  {name:'Medical and research',tone:'cool',rooms:[
   passage('Research corridor',9,{view:'f',part:'starboard'}),
@@ -123,7 +119,11 @@ export const ashore=deck=>deck>=ASHORE
 const foot={desk:[2.4,1.2],seat:null,chair:null,plant:([,,,,o])=>[.75*o.size,.75*o.size],tree:([,,,,o])=>o.ground?[.9,.9]:[2.6,2.6],holotable:[5.6,5.6],corecolumn:[2.8,2.8],rack:[1.6,.9],boardtable:[2.2,7],
  fountain:[6.4,6.4],bench:[2.2,.6],kiosk:[2.6,1.7],pillarsign:[.8,.8],cafe:[1.9,1.9],bar:([,,,,o])=>[o.long,1.1],stalls:[6.6,1],stage:[15,3.8],shelves:([,,,,o])=>[o.n*1.25,.7],armchair:[1,1],lowtable:[1.2,.8],rail:[2,.7],counter:[2.6,.9],mirror:[1,.5],mannequin:[.6,.6],
  pond:[8.6,8],pavilion:null,teatable:[1.5,1.5],growrack:[2.4,.9],'bench-lab':[3.4,1.3],bed:[1.5,2.6],nightstand:[.6,.6],wardrobe:[1.9,.8],side:[.6,.6],workdesk:[1.9,.8],couch:[1.9,1],
- biobed:[1.3,2.7],island:[3.6,1.6],cabinetry:[3.2,.8],optable:[1.3,2.7],column:[1.4,1.4],containment:[3,3],tank:[2.8,1.7],treadmill:[1.1,2.2],weights:[3,.8],pressbench:[1.4,1.7],mat:null,ringframe:null,lockers:[3,.7],lightpost:[.6,.6],
+ biobed:[1.3,2.7],island:[3.6,1.6],cabinetry:[3.2,.8],optable:[1.3,2.7],column:[1.4,1.4],containment:[3,3],tank:[2.8,1.7],treadmill:[1.1,2.2],
+ // What stands in a home.
+ washroom:[2.9,2.84],closet:([,,,,o])=>[o.long,.66],hooks:[.95,.4],galley:([,,,,o])=>[o.long,.68],dining:([,,,,o])=>o.seats>2?[1.9,1.9]:[2,1],screen:([,,,,o])=>[o.long,o.as==='shelf'?.38:.16],berth:([,,,,o])=>[o.w+.34,2.5],settee:([,,,,o])=>[o.long,.95],solid:([,,,,o])=>o.size,
+ floorlamp:[.34,.34],arclamp:[.34,.34],bureau:([,,,,o])=>[o.long,.72],greenery:([,,,,o])=>[o.long,.5],cello:[.7,.7],spyglass:[.9,.9],chess:[.8,.8],easel:[.8,.8],paints:[.7,.5],canvases:[1.3,.4],craftbench:([,,,,o])=>[o.long,.75],training:null,
+ weights:[3,.8],pressbench:[1.4,1.7],mat:null,ringframe:null,lockers:[3,.7],lightpost:[.6,.6],
  water:[11.4,22.4],lounger:[.9,2.1],towels:[2.2,.7],stack:[6.2,2.6],loader:[2.2,3.6],pallet:[1.4,1.4],cargodesk:[2.4,1.2],'tank-large':[3,3],crates:[1.8,1.2],workbench:[4,1],toolchest:[1.6,.8],press:[1.7,1.5],core:[7,7],tower:[3,3],'tower-small':[2.4,2.4],...feet}
 export function footprint(item){
  const f=foot[item[0]],[w,d]=(typeof f==='function'?f([...item.slice(0,4),item[4]||{}]):f)||[0,0];if(!w)return null
@@ -136,6 +136,8 @@ export const names=ship.map(d=>d.name)
 export const rooms=plan.flatMap((d,i)=>d.rooms.map(r=>({h:4.44,view:'',tone:0xeef5ff,...r,deck:FIRST+i})))
 rooms.forEach((r,i)=>r.id=BASE+i)
 export const deckOf=deck=>plan[deck-FIRST]
+// Half the clear width of a door: a home has a narrow one.
+export const clear=door=>door[4]===undefined?1.31:.6
 const inside=(r,x,z)=>x>=r.x[0]&&x<r.x[1]&&z>=r.z[0]&&z<r.z[1]
 export const roomAt=(x,z,deck)=>rooms.find(r=>r.deck===deck&&inside(r,x,z))?.id??-1
 // Where to stand on arriving: a pace inside the door, facing the room.
@@ -158,7 +160,7 @@ export function free(x,z,deck){
  const d=deckOf(deck);if(!d)return false
  const r=rooms.find(r=>r.deck===deck&&inside(r,x,z));if(!r)return false
  const gap=min(x-r.x[0],r.x[1]-x,z-r.z[0],r.z[1]-z)
- if(gap<.46&&!d.doors.some(([a,b,turned])=>turned?abs(x-a)<.6&&abs(z-b)<1.31:abs(z-b)<.6&&abs(x-a)<1.31)&&!(r.passage&&39-z<.6&&abs(x)<1.34))return false
+ if(gap<.46&&!d.doors.some(o=>o[2]?abs(x-o[0])<.6&&abs(z-o[1])<clear(o):abs(z-o[1])<.6&&abs(x-o[0])<clear(o))&&!(r.passage&&39-z<.6&&abs(x)<1.34))return false
  const h=rise(x,z,deck);if(d.rises)for(const [a,b] of [[.28,0],[-.28,0],[0,.28],[0,-.28]])if(abs(rise(x+a,z+b,deck)-h)>.3&&inside(r,x+a,z+b))return false
  return !byDeck.get(deck).some(([,cx,cz,w,k])=>abs(cx-x)<w&&abs(cz-z)<k)
 }
@@ -169,7 +171,7 @@ export function walls(deck){
  const add=(axis,at,a,b,r,side)=>{const k=axis+at.toFixed(2);if(!lines.has(k))lines.set(k,{axis,at,edges:[]});lines.get(k).edges.push({a,b,r,side})}
  for(const r of list){add('x',r.z[0],...r.x,r,'f');add('x',r.z[1],...r.x,r,'a');add('z',r.x[0],...r.z,r,'p');add('z',r.x[1],...r.z,r,'s')}
  for(const {axis,at,edges} of lines.values()){
-   const cuts=deckOf(deck).doors.filter(d=>abs((d[2]?d[0]:d[1])-at)<.01&&(axis==='z')===!!d[2]).map(d=>{const m=d[2]?d[1]:d[0];return [m-1.92,m+1.92]})
+   const cuts=deckOf(deck).doors.filter(d=>abs((d[2]?d[0]:d[1])-at)<.01&&(axis==='z')===!!d[2]).map(d=>{const m=d[2]?d[1]:d[0],w=clear(d)+.61;return [m-w,m+w]})
    if(axis==='x'&&abs(at-39)<.01)cuts.push([-1.92,1.92])
    const marks=[...new Set([...edges.flatMap(e=>[e.a,e.b]),...cuts.flat()])].sort((a,b)=>a-b);let last=null
    for(let i=0;i<marks.length-1;i++){

@@ -1,12 +1,14 @@
 import {dress,furnish,furnished,burn} from './dress.js'
-import {serviceDeck,mapped,doorM,wash} from './materials.js'
-import {leaf,portal,comm,crawlway,locker} from './fittings.js'
+import {serviceDeck,mapped,doorM,wash,glimmer} from './materials.js'
+import {leaf,portal,comm,crawlway,locker,doorset,flush,slim} from './fittings.js'
+import {homes} from './homes.js'
 import {populate} from './crew.js'
 import {annex} from './annex.js'
 import {bridge} from './bridge.js'
 import {T,PI,tau,group,rng,lit,finish,box,cyl,ring,pipe,halo,red,gold,ice,white,ivory,ink,rim,trim,silver,bake,rounded,sign,panel,dot} from './art.js'
 import {clamp,places,room,decks,levels as floors,number} from './ship.js'
 import {FIRST,free,ashore} from './floors.js'
+import {windowless} from './rooms.js'
 import {tint,shine,upholstery,deckSurface,walnut,lightStrip,glowLine,runner,plant,seat,sofa,bottle,arch,desk,ground,wall,instrument,shadow,shadowMat,pearl,alloy,ash,blanket,sheet,rugs} from './joinery.js'
 const rand=rng(135)
 const emergency=new T.Color(1.15,.07,.03)
@@ -26,8 +28,13 @@ export function interior(scene,screens){
  const levels=floors.map((_,i)=>group(root,0,-i*6,0))
  const rooms=[],obstacles=[],doors=[]
  const block=(d,x,z,w,h)=>obstacles.push([d,x,z,w/2+.28,h/2+.28])
- function gate(d,p,x,z,rot,str,lift=false){
-   const g=group(p,x,0,z);g.rotation.y=rot
+ // `home` makes it the front door of somebody's cabin, which opens only to those who walk up to it.
+ function gate(d,p,x,z,rot,str,lift=false,home){
+   const turned=Math.abs(Math.sin(rot))>.5,own=homes[home],g=group(p,x,0,z);g.rotation.y=own&&x>0?-rot:rot
+   if(own){
+     doorset(g,glowLine,{number:'10-0'+(home+1),name:own.who,work:own.work});const o=group(group(levels[d],x,0,z));o.parent.rotation.y=g.rotation.y;flush(o);bake(o)
+     doors.push({d,x,z,turned,home,leaves:[o],open:0,progress:0,reach:1.75});return
+   }
    portal(g,glowLine)
    for(let s of [-1,1]){
      box(g,pearl,0,4.1,s*.12,3.84,.98,.12);sign(g,str,0,3.98,.196*s,2.3,.24,s===1?0:PI)
@@ -35,7 +42,7 @@ export function interior(scene,screens){
    }
    const q=group(levels[d],x,0,z);q.rotation.y=rot;q.userData.loose=true
    const leaves=[-1,1].map(s=>{const o=group(q,s*.805,0,0);leaf(o,s,glowLine);bake(o);return o})
-   doors.push({d,x,z,lift,leaves,open:0,progress:0})
+   doors.push({d,x,z,turned,lift,leaves,open:0,progress:0,reach:x===0||d===0?3.9:2.05})
  }
  function end(p,d,z,w,title){
    for(let s of [-1,1])wall(p,s*(w/4+.89),z,(w-3.56)/2,PI)
@@ -367,6 +374,14 @@ export function interior(scene,screens){
  const built=new Map(),jobs=new Map(),fresh=[];let yard=null,crewed=null
  const yardReady=()=>yard??=import('./outfit.js').then(m=>{crewed=m;return m})
  function* construct(d){const made=yield*crewed.outfit(d,levels[d],{gate,screens});yield*people.staff(d);built.set(d,made);fresh.push(levels[d])}
+ // What can be seen from a room: the room itself, and every one that open doors lead to from there.
+ const sides=g=>g.sides??=[-.7,.7].map(k=>g.turned?room(g.x+k,g.z,g.d):room(g.x,g.z+k,g.d))
+ function inSight(id,deck){
+   const seen=new Set([id])
+   for(const at of seen)for(const g of doors)if(g.d===deck&&g.progress>0){const [a,b]=sides(g);if(a===at)seen.add(b);else if(b===at)seen.add(a)}
+   return seen
+ }
+ let outlook=true
  // Goes on with a deck for about `ms`, or until it stands. Gives the deck once it does.
  function prepare(d,ms=Infinity){
    if(d<FIRST||built.has(d)||!crewed)return built.get(d)
@@ -374,15 +389,18 @@ export function interior(scene,screens){
    const job=jobs.get(d),end=performance.now()+ms;let step;do step=job.next();while(!step.done&&performance.now()<end)
    if(step.done)jobs.delete(d);return built.get(d)
  }
- return {root,levels,cab,people,special,furnished,doors,buttons,blockers:obstacles,built,prepare,fetch:yardReady,
+ return {root,levels,cab,people,
+   // Whether any window is in sight. Without one, nothing of the world outside needs drawing.
+   get outlook(){return outlook},
+   special,furnished,doors,buttons,blockers:obstacles,built,prepare,fetch:yardReady,
    // Decks finished since the last time somebody asked.
    finished:()=>fresh.splice(0),
    canMove(x,z,d,docked=false,physical=false){
      if(physical)for(const door of doors){
        if(door.d!==d)continue
        let along=Math.abs(z-door.z),across=Math.abs(x-door.x)
-       if(door.x!==0)[across,along]=[along,across]
-       if(along<.26&&across<1.83&&across+.24>door.open*1.64)return false
+       if(door.turned)[across,along]=[along,across]
+       if(along<.26&&(door.home===undefined?across<1.83&&across+.24>door.open*1.64:across<.85&&door.open<.75))return false
      }
      if(d===0&&docked&&x>1.8&&(z>32.8||x>=17.6)){
        if(x>33.44||z<26.48||z>43.52)return false
@@ -414,17 +432,18 @@ export function interior(scene,screens){
      // The deck ahead goes up while the lift moves. Whatever is left is done when she stands on it.
      if(lift&&lift.to>=FIRST&&!built.has(lift.to)){yardReady();prepare(lift.to,5)}
      if(deck>=FIRST&&!built.has(deck)&&!(lift&&(lift.car||lift.seal>.5))){yardReady();prepare(deck)}
-     built.get(deck)?.update(s,p,dt)
+     const seen=inSight(room(x,z,deck),deck);outlook=!!lift||[...seen].some(id=>!windowless.has(id))
+     built.get(deck)?.update(s,p,dt,seen)
      // The ship's alarms do not colour the city's lights.
-     const visible=room(x,z,deck),alert=s.alert&&!ashore(deck)
+     const alert=s.alert&&!ashore(deck)
      lightStrip.color.set(alert?0xff6f4b:0xf9fbfb).multiplyScalar((alert?1.3:1.7)*(1-s.blackout*(.64+.27*Math.cos(s.t*23)))*(1-.94*(p.dark||0)))
      // With the main lights out the same strips carry a low red emergency light.
      if(p.dark>0)lightStrip.color.lerp(emergency,p.dark*.96)
-     shine(lightStrip.color,alert?0:1-(p.dark||0),id=>id===2&&p.dim?.05:1);burn((1-s.blackout*(.7+.3*Math.cos(s.t*19)))*(1-(p.dark||0))*(alert?.5:1))
+     shine(lightStrip.color,alert?0:1-(p.dark||0),id=>id===2&&p.dim?.05:1);const lamps=(1-s.blackout*(.7+.3*Math.cos(s.t*19)))*(1-(p.dark||0))*(alert?.5:1);burn(lamps);glimmer(lamps)
      glowLine.color.set(alert?0xff5726:0x62b6ff).multiplyScalar((alert?.71+.27*Math.cos(s.t*4.8):1)*(1-.8*(p.dark||0)));if(p.dark>0)glowLine.color.lerp(emergency,p.dark*.9)
      wash.cove.value.copy(lightStrip.color);wash.foot.value.copy(glowLine.color)
      for(let d=0;d<levels.length;d++)levels[d].visible=d===deck
-     for(let j=2;j<=5;j++)rooms[j].visible=deck===1&&(visible===j||visible===1||visible===9||Math.abs(x)<6)
+     for(let j=2;j<=5;j++)rooms[j].visible=deck===1&&seen.has(j)
      cab.visible=z>32;cab.position.y=p.levelY;const seal=lift?.seal??0
      seals.forEach((leaf,i)=>{leaf.visible=seal>0;leaf.position.x=(i?1:-1)*(.864+1.75*(1-seal))})
      indicators.forEach((o,i)=>o.material=Math.round(-p.levelY/6)===i?gold:rim)
@@ -450,15 +469,15 @@ export function interior(scene,screens){
      }
      pier.visible=!!p.docked
      command.update(s,p,dt)
-     people.update(deck,s,dt,p);special.update(s,p)
+     people.update(deck,s,dt,p,seen);special.update(s,p)
      for(let g of doors){
        if(g.d!==deck)continue
        if(g.station)g.leaves[0].parent.visible=!!p.docked
-       let near=(a,b)=>Math.hypot(a-g.x,b-g.z)<3.9
+       let near=(a,b)=>Math.hypot(a-g.x,b-g.z)<g.reach
        const open=!this.sealed&&(!g.berth||p.docked)&&(!lift||lift.seal<.99&&lift.to===deck)&&(near(x,z)||people.walkers.some(o=>o.d===deck&&near(o.g.position.x,o.g.position.z)))
        g.progress=clamp(g.progress+(open?2.15:-1.84)*dt,0,1)
        g.open=g.progress*g.progress*(3-2*g.progress)
-       g.leaves.forEach((leaf,i)=>leaf.position.x=(i?1:-1)*(.805+1.64*g.open))
+       g.leaves.forEach((leaf,i)=>leaf.position.x=g.home===undefined?(i?1:-1)*(.805+1.64*g.open):slim.travel*g.open)
      }
    }
  }

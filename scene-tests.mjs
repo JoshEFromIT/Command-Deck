@@ -56,8 +56,8 @@ for(let d=0;d<decks.length;d++){
 }
 {// What light finds on each deck of the ship. Rooms without a window are tight, a window shows the
  // sky, every room sees lamps, and its reflections are taken from a spot with air around it.
- const {survey}=await import('./dist/radiance.js'),{grid,fill,meet,cube,OUTSIDE}=await import('./dist/voxels.js'),{zones}=await import('./dist/rooms.js'),{rooms}=await import('./dist/floors.js')
- const glazed=new Set([0,2,3,4,5,14,...rooms.filter(r=>r.view&&!r.passage).map(r=>r.id)]),shut=new Set([6,8,16,18,19,21,22,26,44,46,49,51,52,53,54,55,56,57,58]),end=it=>{let r;do r=it.next();while(!r.done);return r.value}
+ const {survey}=await import('./dist/radiance.js'),{grid,fill,meet,cube,OUTSIDE}=await import('./dist/voxels.js'),{zones,windowless:shut}=await import('./dist/rooms.js'),{rooms}=await import('./dist/floors.js')
+ const glazed=new Set([0,2,3,4,5,14,...rooms.filter(r=>r.view&&!r.passage).map(r=>r.id)]),end=it=>{let r;do r=it.next();while(!r.done);return r.value}
  for(let d=0;d<decks.length;d++){
    const {parts,lamps}=end(survey([[inside.levels[d]],[inside.cab,-6*d-inside.cab.position.y]])),g=end(fill(grid(zones(d,false)),parts))
    for(const {id,eye} of zones(d,false)){
@@ -67,6 +67,14 @@ for(let d=0;d<decks.length;d++){
    }
  }
  console.log('Light reaches every room and leaks into none')
+}
+{// Only what open doors lead to is drawn: with her door shut a cabin is not there at all, and between
+ // walls without a window neither is the world outside.
+ const {entries}=await import('./dist/ship.js'),{FIRST}=await import('./dist/floors.js'),v=new Ship(),q={...p,out:false,lift:null,docked:false,levelY:-54,deck:9},wait=(x,z,t=2)=>{q.x=x;q.z=z;for(let i=0;i<t*30;i++)inside.update(v,q,1/30)}
+ const goods=[];inside.levels[9].traverse(o=>{if(o.userData.whole)goods.push(o)});assert.equal(goods.length,9,'every room of the deck keeps its own things together')
+ const shown=()=>goods.filter(o=>o.visible).length;wait(0,37);assert.equal(shown(),1,'from the corridor, only the corridor');wait(1.5,34);assert.equal(shown(),2,'a door opens onto one home');wait(7,34);assert.equal(shown(),1,'and shuts behind you');assert(inside.outlook)
+ for(const [id,out] of [[6,false],[22,false],[2,true],[34,true]]){const [x,z,,d]=entries[id];if(d>=FIRST&&!inside.built.has(d))continue;q.deck=d;q.levelY=-6*d;wait(x+Math.sign(x)*2.5,z);assert.equal(inside.outlook,out,'room '+id+(out?' has a window':' has none'))}
+ console.log('Rooms behind shut doors are left out')
 }
 // Damage seen from inside: every opening can be reached on foot, cuts the walls it is in,
 // drags people toward it, and gives the walls back when the ship is whole again.

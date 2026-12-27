@@ -85,8 +85,8 @@ function dyed(material,k){
  m.customProgramCacheKey=()=>'dyed';worn.set(key,m);return m
 }
 class Actor{
- constructor(level,[d,x,z,id,{clip='idle',yaw=0,round=null,sit=false,calls=null,civil=false,coat=0,y=0}],random){
-   Object.assign(this,{d,id,path:round,duck:0,rest:clip,sit,i:0,wait:0,pace:0,turn:0,nod:0,adrift:0,name:roster[id][0],home:[x,z,yaw],calls,civil,coat,up:y})
+ constructor(level,[d,x,z,id,{clip='idle',yaw=0,round=null,sit=false,calls=null,civil=false,coat=0,y=0,name,says}],random){
+   Object.assign(this,{d,id,path:round,duck:0,rest:clip,sit,i:0,wait:0,pace:0,turn:0,nod:0,adrift:0,name:roster[id][0],home:[x,z,yaw],calls,civil,coat,says,up:y,own:!!name});if(name)this.name=name
    // Stands on the deck wherever the deck happens to be; everything else is relative to that.
    this.stand=group(level,0,rise(x,z,d)+y,0);this.g=group(this.stand,x,0,z);this.g.rotation.y=yaw
    this.g.scale.setScalar(.985+random()*.03)
@@ -134,7 +134,7 @@ class Actor{
  settleIn(dt,s,p,prox){
    const deck=s.hab.list[this.d],at=this.g.position
    if(deck.air<24&&!this.down&&!this.adrift&&!this.air&&!this.away&&!this.gone){this.gasp=(this.gasp||0)+dt;if(this.gasp>1+this.offset*.6){this.drop(deck.air<12,(this.offset*.37)%1);this.gasp=0}return false}
-   const want=this.civil?deck.civil>(this.coat%7+.5)*3&&!deck.clear:deck.people>4&&!deck.clear
+   const want=this.own?!deck.clear:this.civil?deck.civil>(this.coat%7+.5)*3&&!deck.clear:deck.people>4&&!deck.clear
    if(this.gone){this.g.visible=false;if(want&&prox>9&&(this.gone+=dt)>4){this.gone=0;at.set(this.home[0],0,this.home[1]);this.g.rotation.y=this.home[2];this.sit=this.wasSit;this.path=this.wasPath||null;this.i=0}return true}
    if(!want&&!this.leaving&&!this.down&&!this.adrift&&!this.air){this.hurry=(this.hurry||0)+dt;if(this.hurry>this.offset*.7){this.hurry=0;const way=open(at.x,at.z,this.d)?[at.x,at.z]:[...Array(12)].map((_,i)=>[at.x+Math.sin(i*.52)*1.1,at.z+Math.cos(i*.52)*1.1]).find(q=>open(q[0],q[1],this.d))
      const out=way&&plan((a,b)=>open(a,b,this.d),...way,0,38.6);this.wasSit=this.sit;this.wasPath=this.path
@@ -204,7 +204,7 @@ class Actor{
    if(at.y<=0&&v.y<0&&g>.5){at.y=0;this.air=null;this.drop(o.dead,o.k);const face=o.pitch<0?-1:1;Object.assign(this.down,{t:.75*clamp(Math.abs(o.pitch)/1.57,.25,1),face})}
    this.g.rotation.set(o.pitch,this.g.rotation.y,g<.5?.25*Math.sin(t*.5+this.offset):0,'YXZ')
  }
- update(dt,s,p,deck){
+ update(dt,s,p,deck,seen){
    if(this.adrift&&!this.lost)this.swept(dt)
    const at=this.g.position,dx=p.x-at.x,dz=p.z-at.z,prox=Math.hypot(dx,dz)
    if(this.lost){this.g.visible=false;return}
@@ -212,7 +212,9 @@ class Actor{
    if(this.calls&&!this.path&&!(this.search=(this.search||0)-dt>0?this.search-dt:0))this.survey()
    if(this.d>=FIRST&&!ashore(this.d)&&this.settleIn(dt,s,p,prox))return
    this.duck+=(clamp((p.trembling||0)*1.4-.15,0,1)-this.duck)*-Math.expm1(-dt*(p.trembling>.3?9:2.2))
-   this.g.visible=prox>.62||this.adrift>0
+   // Nobody sees who is behind a shut door. They go on with their round, but nothing is drawn or posed.
+   const unseen=seen&&!seen.has(room(at.x,at.z,deck))&&!this.adrift&&!this.air
+   this.g.visible=!unseen&&(prox>.62||this.adrift>0)
    let speed=0,near=false,turn=0
    if(!this.adrift&&!this.down&&!this.air){
      near=prox<3.5&&p.walk&&room(p.x,p.z,deck)===room(at.x,at.z,deck)
@@ -220,7 +222,7 @@ class Actor{
      turn=Math.atan2(Math.sin(face),Math.cos(face))
      if(this.path)speed=this.walk(dt,s,prox,near&&Math.abs(turn)<1.6)
    }
-   if(!this.mixer)return
+   if(!this.mixer||unseen&&!this.down)return
    const talking=p.menu==='officer'&&p.officer===this.id&&prox<4.5
    const name=this.adrift||this.down||this.air?'idle':speed>.05?walkClip(speed):talking?'talk':this.path?(near?'listen':'look'):s.alert&&this.rest==='idle'?'look':this.rest
    this.play(name)
@@ -239,7 +241,7 @@ export function populate(levels){
  const walkers=all.filter(a=>a.path)
  const figures=all.map(a=>a.g)
  return {all,walkers,figures,// The people of one of the larger decks, taken on when it is first opened.
- *staff(d){for(const post of company(d)){const a=new Actor(levels[d],post,random);if(d>=FIRST)a.name=nameOf(a.coat);all.push(a);if(a.calls)walkers.push(a);figures.push(a.g);yield}},
+ *staff(d){for(const post of company(d)){const a=new Actor(levels[d],post,random);if(d>=FIRST&&!post[4].name)a.name=nameOf(a.coat);all.push(a);if(a.calls)walkers.push(a);figures.push(a.g);yield}},
  // `n` people go out through a hole. Those in the compartment are taken first; if the captain
  // is there to see it and the room was empty, someone who was working by the wall is.
  sweep(hole,n,seen){
@@ -319,12 +321,12 @@ export function populate(levels){
      if(rank<score){score=rank;best={action:a.d>=FIRST?'chat':'officer',who:a,id:room(x,z,p.deck),officer:a.id,name:'Talk to '+a.name.split(' ')[0],active:true,u:(at.x+1)*.5,v:(1-at.y)*.5}}
    }
    return best
- },update(deck,s,dt,p){
+ },update(deck,s,dt,p,seen){
    for(const a of all){
      if(a.d!==deck)continue
      // Haven's people are only there while the ship is alongside.
      if(a.d===0&&a.g.position.x>17&&!p.docked){a.g.visible=false;continue}
-     a.update(dt,s,p,deck)
+     a.update(dt,s,p,deck,seen)
    }
  }}
 }

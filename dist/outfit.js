@@ -2,17 +2,21 @@
 // A builder draws at the origin with its front toward +z, except seats and desks, which face -z.
 import {T,V,PI,tau,group,mesh,box,rounded,cyl,ring,pipe,oval,panel,halo,lit,finish,ivory,ink,rim,trim,silver,gold,red,creased,sign,bake,baking,rng,dot} from './art.js'
 import {furnish,potted} from './dress.js'
-import {serviceDeck,cloth} from './materials.js'
+import {serviceDeck,cloth,hide} from './materials.js'
 import {tint,seat,desk,bottle,walnut,pearl,ash,gloss,glowLine,lightStrip,lampshade,shadow,shadowMat,blanket,sheet} from './joinery.js'
 import {build,glassPane,stone,springing} from './shells.js'
 import {tree,meadow,bed,clearance,water,soil,air} from './flora.js'
-import {rooms,deckOf,footprint,rise,FIRST,ashore} from './floors.js'
+import {rooms,roomAt,deckOf,footprint,rise,FIRST,ashore} from './floors.js'
 import {boards} from './boards.js'
 import {lightroom} from './lightroom.js'
 import {linen,navy,tan,rubber,brass,paintY,steel,crateM,jade,warm,glass,gravel,lathe,curve,screenOn,planter,paints} from './props.js'
 import {civicFit,civicTrims} from './civics.js'
 import {whitewash} from './whitewash.js'
 import {dress,garment} from './gallery.js'
+import {homeFit,cabin} from './quarters.js'
+import {chair,dyed} from './soft.js'
+import {bookrow,bookpile} from './books.js'
+import {homes} from './homes.js'
 const {sin,cos,abs,max,min,round}=Math,q=PI/2
 // Cargo containers: corrugated sides with corner castings, in four company colours.
 function container(p,y,m,turn=0){
@@ -20,9 +24,9 @@ function container(p,y,m,turn=0){
  for(const s of [-1,1]){for(let i=0;i<19;i++)box(g,m,-2.7+i*.3,1.22,1.17*s,.15,2.1,.06);for(let i=0;i<7;i++)box(g,m,2.97*s,1.22,-.9+i*.3,.06,2.1,.15);for(const t of [-1,1]){box(g,rim,2.93*s,1.22,1.13*t,.16,2.44,.16);for(const y of [.06,2.38])box(g,steel,2.94*s,y,1.14*t,.2,.14,.2)}for(const y of [.06,2.38]){box(g,rim,0,y,1.14*s,5.9,.12,.14);box(g,rim,2.94*s,y,0,.14,.12,2.3)}}
  for(const z of [-.4,.4]){pipe(g,steel,[3.03,.15,z],[3.03,2.3,z],.025);box(g,steel,3.04,1.05,z,.05,.05,.3)}
 }
-const fit={...civicFit,
+const fit={...civicFit,...homeFit,
  desk(p,o,c){desk(p,0,0,0,c.pick())},
- seat(p){seat(p,0,0,0)},chair(p){furnish(p,'chair',0,0,0)},armchair(p){furnish(p,'armchair',0,0,0)},couch(p){furnish(p,'couch',0,0,0)},lowtable(p){furnish(p,'lowtable',0,0,q);furnish(p,'books',.2,0,.4,.8,.41)},side(p){furnish(p,'side',0,0,0);furnish(p,'herb',0,0,1,.9,.57)},
+ seat(p){seat(p,0,0,0)},chair(p,o){const h=homes[o.home];chair(p,{pad:h?dyed(h.fabric):saddle,star:o.star,soft:o.soft})},armchair(p){furnish(p,'armchair',0,0,0)},couch(p){furnish(p,'couch',0,0,0)},lowtable(p,o){furnish(p,'lowtable',0,0,q);const n=(o.home??1)%3,h=bookpile(p,.2,.402,.03,2+n,{seed:n+4,yaw:.25});if(n)oval(p,n>1?brass:jade,.2,.402+h+.032,.03,.05,.034,.05);furnish(p,'vase',-.24,-.02,n,.8,.4)},side(p){furnish(p,'side',0,0,0);furnish(p,'herb',0,0,1,.9,.57)},
  plant(p,o){shadow(p,0,0,1.5*o.size,1.5*o.size,shadowMat);potted(p,0,0,o.size)},
  holotable(p,o,c){
   lathe(p,pearl,[[0,0],[2.1,0],[1.7,.12],[1.55,.6],[2.3,.86],[2.42,.94],[2.42,1],[2.2,1.02],[0,1.02]],0,0,0,72);cyl(p,gloss,0,1.02,0,2.1,2.1,.02,72);ring(p,glowLine,0,1.035,0,2.13,.018);ring(p,glowLine,0,.5,0,1.6,.014);ring(p,silver,0,.96,0,2.44,.03)
@@ -46,7 +50,7 @@ const fit={...civicFit,
  bench(p){for(const x of [-.85,.85])rounded(p,ivory,x,.22,0,.12,.44,.5,.04);for(let i=0;i<5;i++)box(p,walnut,0,.46,-.2+i*.1,2.1,.035,.082);for(let i=0;i<4;i++)box(p,walnut,0,.62+i*.1,-.28-i*.02,2.1,.08,.03,-.18);for(const x of [-.85,.85])pipe(p,silver,[x,.42,-.24],[x,.98,-.36],.018);box(p,glowLine,0,.03,0,1.8,.012,.012)},
  kiosk(p,o,c){rounded(p,walnut,0,.55,0,2.5,1.1,1.5,.1);rounded(p,pearl,0,1.12,0,2.6,.06,1.6,.025);for(const s of [-1,1]){pipe(p,silver,[s*1.1,1.1,-.6],[s*1.1,2.7,-.6],.03);pipe(p,silver,[s*1.1,1.1,.6],[s*1.1,2.7,.6],.03)}rounded(p,pearl,0,2.78,0,3,.14,2,.06);box(p,warm,0,2.7,0,2.7,.02,1.7);machine(p,-.5,1.15,-.2);for(let i=0;i<8;i++)cyl(p,pearl,.3+i%4*.14,1.2+(i>3?.09:0),-.35,.042,.032,.09,16);furnish(p,'herb',.95,.3,1,1,1.15);sign(p,'COFFEE',0,2.95,1.02,1.5,.22)},
  pillarsign(p,o,c){rounded(p,rim,0,1.4,0,.78,2.8,.3,.06);for(const s of [0,PI]){const g=group(p);g.rotation.y=s;panel(g,c.boards.notices.material,0,1.5,.155,.66,1.02)};box(p,glowLine,0,.06,0,.8,.02,.32);box(p,lightStrip,0,2.82,0,.6,.02,.16)},
- cafe(p){lathe(p,walnut,[[0,.72],[.48,.72],[.5,.735],[.48,.75],[0,.75]]);lathe(p,silver,[[.27,0],[.26,.02],[.05,.06],[.035,.7],[.1,.72]]);for(let i=0;i<3;i++){const a=i*tau/3+.4;furnish(p,'chair',sin(a)*.78,cos(a)*.78,a)}for(const a of [.4,2.6]){cyl(p,pearl,sin(a)*.26,.8,cos(a)*.26,.04,.03,.08,18);cyl(p,pearl,sin(a)*.26,.755,cos(a)*.26,.075,.07,.012,20)}furnish(p,'herb',0,0,0,.7,.75);shadow(p,0,0,2.6,2.6,shadowMat)},
+ cafe(p){lathe(p,walnut,[[0,.72],[.48,.72],[.5,.735],[.48,.75],[0,.75]]);lathe(p,silver,[[.27,0],[.26,.02],[.05,.06],[.035,.7],[.1,.72]]);for(let i=0;i<3;i++){const a=i*tau/3+.4;const g=group(p,sin(a)*.78,0,cos(a)*.78);g.rotation.y=a;chair(g,{pad:saddle})}for(const a of [.4,2.6]){cyl(p,pearl,sin(a)*.26,.8,cos(a)*.26,.04,.03,.08,18);cyl(p,pearl,sin(a)*.26,.755,cos(a)*.26,.075,.07,.012,20)}furnish(p,'herb',0,0,0,.7,.75);shadow(p,0,0,2.6,2.6,shadowMat)},
  bar(p,o){const w=o.long;rounded(p,ash,0,.54,0,w,1.08,.7,.06);for(let i=0;i<w*9;i++)box(p,walnut,-w/2+.06+i*.111,.56,.36,.06,1,.03);rounded(p,walnut,0,1.12,.04,w+.14,.08,.9,.035);box(p,glowLine,0,1.05,.42,w,.014,.012);rounded(p,rim,0,1.6,-1.02,w,3.2,.1,.03);for(let i=0;i<4;i++){box(p,walnut,0,1.2+i*.44,-.86,w-.2,.04,.3);box(p,warm,0,1.19+i*.44,-.98,w-.3,.012,.02);for(let k=0;k<w*2.6;k++)bottle(p,-w/2+.3+k*.37,1.22+i*.44,-.86,(k*5+i*3)%4,.8+((k*7+i)%5)*.05)}for(let i=0;i<w-.6;i++)furnish(p,'stool',-w/2+.7+i*1.05,.95,(i%3-1)*.2);machine(p,w*.3,1.16,-.05);for(let i=0;i<3;i++)pendant(p,-w/3+i*w/3,2.5,.1)},
  stalls(p){for(let i=0;i<9;i++){const g=group(p,(i-4)*.72,0,(i-4)**2*.022);g.rotation.y=(i-4)*.045;rounded(g,navy,0,.48,.05,.58,.16,.56,.07);const b=rounded(g,navy,0,.86,.32,.58,.86,.14,.07);b.rotation.x=.16;rounded(g,walnut,-.35,.66,.05,.07,.05,.5,.02);rounded(g,rim,-.35,.32,.05,.05,.64,.4,.02);if(i===8){rounded(g,walnut,.35,.66,.05,.07,.05,.5,.02);rounded(g,rim,.35,.32,.05,.05,.64,.4,.02)}}box(p,glowLine,0,.02,-.42,6.4,.012,.012)},
  stage(p,o,c){rounded(p,walnut,0,.28,0,15,.56,3.6,.05);box(p,lightStrip,0,.5,1.83,14.6,.02,.02);for(const s of [-1,1])for(let i=0;i<9;i++)cyl(p,drape,s*(5.9+i*.2),3.5,-1.1+(i%2)*.16,.13,.15,6.9,10);for(let i=0;i<60;i++)cyl(p,drape,-7.3+i*.25,6.7,-1+(i%2)*.1,.14,.13,1,8);panel(p,c.boards.show.material,0,3.55,-1.62,11,4.95);for(let i=0;i<6;i++){const g=group(p,-5+i*2,6.6,1.5);g.rotation.x=-.7;cyl(g,rubber,0,0,0,.12,.17,.36,18);cyl(g,warm,0,-.19,0,.14,.14,.01,18)}},
@@ -102,8 +106,12 @@ const fit={...civicFit,
 }
 const garments=[0x35506e,0x7d8a97,0x4c5f52,0x8b3f38,0xb9a88b,0x2b323c].map(c=>cloth(c,2)),drape=cloth(0x5a1f2b,1),mirrorM=finish(0xdfe8ee,1,.03),sprout=lit(0xffe9f4),lily=finish(0x3f6b2f,0,.6,{side:T.DoubleSide}),rockM=finish(0x7a7f80,0,.92),crystal=finish(0x8fa6ff,.1,.15,{emissive:0x3350c8,emissiveIntensity:.8}),frond=finish(0x2f7a55,0,.6,{emissive:0x0a2a1c}),coral=finish(0xc26a5a,0,.7,{emissive:0x2a0d0a}),aqua=lit(0x49b4d8,{transparent:true,opacity:.13,depthWrite:false}),frost=finish(0xcfeaf5,.1,.75,{emissive:0x2c6f8c,emissiveIntensity:.35})
 const rockShape=(()=>{const g=new T.IcosahedronGeometry(1,2),v=g.attributes.position,r=x=>sin(x*12.9898)*.5;for(let i=0;i<v.count;i++){const x=v.getX(i),y=v.getY(i),z=v.getZ(i),k=1+.12*r(round(x*3)+round(y*3)*3.1+round(z*3)*7.7)+.08*sin(x*4+y*3);v.setXYZ(i,x*k,y*k,z*k)}g.computeVertexNormals();return g})()
-function books(g,y,seed){const r=rng(17+seed*31);let x=-.54;while(x<.5){const w=.022+r()*.035,h=.24+r()*.14;if(r()<.08){x+=.12;continue}const lean=r()<.07?.14:0;box(g,spines[Math.floor(r()*spines.length)],x+w/2,y+h/2,.04,w,h,.2+r()*.06,0,0,lean);x+=w+.003}}
-const spines=[0x2f3f55,0x6b2f2a,0x4a5a44,0xa39070,0x1f2630,0x7a5a3a,0x8f99a3].map(c=>finish(c,.02,.7))
+// A shelf 1.2 m wide: books from end to end, or some books and something that was brought home.
+function books(g,y,seed){
+ const k=(seed*3)%7;bookrow(g,-.57,y+.018,.19,k===2?.62:k===5?.5:1.13,{seed,high:.42,deep:.24});if(k===2){bookpile(g,.32,y+.018,.02,4,{seed});oval(g,brass,.31,y+.2,.02,.05,.055,.05)}
+ else if(k===5){lathe(g,pearl,[[0,0],[.07,0],[.12,.09],[.07,.22],[.035,.28],[.05,.3]],.12,y+.018,0,26);lathe(g,jade,[[0,0],[.05,0],[.09,.06],[.06,.13],[.045,.14]],.38,y+.018,.02,26)}
+}
+const saddle=hide(0x5d3322,3)
 function machine(p,x,y,z){rounded(p,silver,x,y+.2,z,.62,.4,.4,.05);rounded(p,rim,x,y+.02,z+.12,.56,.03,.4,.01);for(const s of [-.14,.14]){cyl(p,rubber,x+s,y+.2,z+.24,.03,.04,.06,14);pipe(p,rubber,[x+s,y+.2,z+.25],[x+s,y+.18,z+.4],.014)}pipe(p,steel,[x+.34,y+.3,z+.1],[x+.36,y+.08,z+.2],.01)}
 function pendant(p,x,y,z){pipe(p,rim,[x,y+.2,z],[x,4.4,z],.008);lathe(p,brass,[[.02,.2],[.06,.18],[.16,.02],[.17,0]],x,y,z,28);oval(p,warm,x,y+.02,z,.07,.05,.07)}
 function microscope(p,x,y,z){const g=group(p,x,y,z);rounded(g,rim,0,.03,0,.24,.06,.32,.02);curve(g,pearl,[[0,.05,-.12],[0,.24,-.16],[0,.4,-.1],[0,.44,0]],.035);cyl(g,pearl,0,.36,.04,.035,.045,.24,16);cyl(g,steel,0,.2,.04,.018,.026,.1,14);box(g,ink,0,.14,.03,.16,.015,.16)}
@@ -173,7 +181,7 @@ const trims={...civicTrims,
  library(p,r){dress(p,r,[[-1,.52,'slats',5.6],[-1,.36,0,1],[-1,.52,1,1],[-1,.68,3,1]])},
  shop(p,r){dress(p,r,[[-1,.5,'slats',7],[-1,.36,1,1],[-1,.62,2,1]])},
  tea(p,r){dress(p,r,[[-1,.45,'slats',6.4],[1,.45,'slats',6.4],[-1,.45,0,1],[1,.3,1,1],[1,.6,0,1]])},
- cabin(p,r){const s=r.style;dress(p,r,r.x[0]<0?[[-1,.26,'slats',3.6],[1,.26,'slats',3.6],[s===3||s===0?1:-1,.5,s,1],[-1,.8,s+1,0]]:[[-1,.74,'slats',3.6],[1,.74,'slats',3.6],[s===3||s===0?1:-1,.5,s,1],[-1,.2,s+1,0]])},
+ cabin,
  briefing(p,r,c){dress(p,r,[[1,.5,'slats',6],[1,.36,3,1],[1,.62,0,1]]);screenOn(p,c.boards.status.material,-8.6,2.35,29.32,3.8,2)},
  computer(p,r,c){screenOn(p,c.boards.status.material,13.75,2.3,34,3.4,1.8,-q)},
  sickbay(p,r,c){screenOn(p,c.boards.medical.material,-3.1,2.4,35.2,3.3,1.6,-q)},surgery(p,r,c){screenOn(p,c.boards.medical.material,-3.1,2.4,11.8,3.3,1.6,-q)},
@@ -185,7 +193,7 @@ const trims={...civicTrims,
 }
 const shopLight=lit(0xffc98a,{transparent:true,opacity:.2,depthWrite:false,blending:T.AdditiveBlending}),stripe=lit(0x9b7a2a),banner=cloth(0x37608f,1)
 function shopfront(g,w,name,k){
- const goods=[tan,...spines.slice(0,3),jade,garments[4],paints[1],liquids[1]]
+ const goods=[tan,garments[0],garments[3],garments[2],jade,garments[4],paints[1],liquids[1]]
  box(g,stone,0,.16,.02,w,.32,.3);for(const s of [-1,1]){rounded(g,ivory,s*(w/2-.16),1.86,.05,.34,3.7,.5,.08);box(g,glowLine,s*(w/2-.38),1.86,.31,.014,3.3,.01)}
  rounded(g,walnut,0,3.14,.06,w-.6,.5,.34,.05);sign(g,name,0,3.14,.245,min(3.2,w-1.6),.3);box(g,warm,0,2.86,.02,w-.8,.02,.2)
  // Shallow interior: back wall, floor, shelves and goods under warm light.
@@ -210,16 +218,19 @@ function doorway(p){for(const s of [-1,1]){rounded(p,rim,s*7.4,4.4,-18.6,1.2,8.8
 
 // A deck goes up in many short steps, so that it can be done while the lift is on its way.
 export function* outfit(deck,level,{gate,screens}){
- const list=boards(),plan=deckOf(deck),shell=yield*build(deck,level,gate),p=shell.p,goods=group(level),live=[],keep=[],waters=[],used=['flight','engine','tactical','habitat'];let n=0
- const c={screens,boards:list,keep,live,pick:()=>screens[used[n++%4]],water:w=>waters.push(w)};yield
- for(const [i,[kind,x,z,yaw=0,o={}]] of plan.fit.entries()){const g=group(goods,x,rise(x,z,deck),z);g.rotation.y=yaw;const before=footprint([kind,x,z,yaw,o]);if(before&&!/tree|plant|pond|water|fountain|stage|stack|cafe|bed|biobed|loader|optable/.test(kind)){const f=footprint([kind,x,z,0,o]);if(f[0]<5&&f[1]<5)shadow(g,0,0,f[0]*1.35,f[1]*1.5,shadowMat)}fit[kind](g,{...o,i},c);yield}
- for(const r of rooms)if(r.deck===deck){const more=trims[r.use]?.(goods,r,c);if(more?.next)yield*more;yield}
+ const list=boards(),plan=deckOf(deck),shell=yield*build(deck,level,gate),p=shell.p,live=[],used=['flight','engine','tactical','habitat']
+ // Everything in a room hangs together, so that it can be left out while no door to it is open.
+ const mine=rooms.filter(r=>r.deck===deck),goods=new Map(mine.map(r=>{const g=group(level);g.userData.whole=true;return [r.id,g]})),moving=[],waters=[];let n=0,here
+ const c={screens,boards:list,keep:{push:k=>moving.push([here,k])},live,pick:()=>screens[used[n++%4]],water:w=>waters.push([here,w])};yield
+ for(const [i,[kind,x,z,yaw=0,o={}]] of plan.fit.entries()){here=roomAt(x,z,deck);if(here<0)here=mine[0].id;const g=group(goods.get(here),x,rise(x,z,deck),z);g.rotation.y=yaw;const before=footprint([kind,x,z,yaw,o]);if(before&&!/tree|plant|pond|water|fountain|stage|stack|cafe|bed|biobed|loader|optable/.test(kind)){const f=footprint([kind,x,z,0,o]);if(f[0]<5&&f[1]<5)shadow(g,0,0,f[0]*1.35,f[1]*1.5,shadowMat)}fit[kind](g,{...o,i},c);yield}
+ for(const r of mine){here=r.id;const more=trims[r.use]?.(goods.get(here),r,c);if(more?.next)yield*more;yield}
  if(ashore(deck))whitewash(level)
  tint(level,deck)
- yield*baking(p);yield*baking(goods);level.updateMatrixWorld(true);waters.forEach(w=>w.place())
+ yield*baking(p);for(const g of goods.values())yield*baking(g);level.updateMatrixWorld(true);for(const [,w] of waters)w.place()
  let last=-1
- return {boards:list,update(s,at,dt){
-   air(s.t);for(const k of keep)k.update(s,at,dt);for(const w of waters)w.uniforms.glow.value=(1-s.blackout*.8)*(1-.9*(at.dark||0))
+ return {boards:list,update(s,at,dt,seen){
+   for(const [id,g] of goods)g.visible=seen.has(id)
+   air(s.t);for(const [id,k] of moving)if(seen.has(id))k.update(s,at,dt);for(const [,w] of waters)w.uniforms.glow.value=(1-s.blackout*.8)*(1-.9*(at.dark||0))
    // Boards are redrawn six times a second, one after another, and only those the plan uses.
    if(s.t-last>.17||s.t<last){last=s.t;const seen=Object.values(list);for(const b of seen)if(b.used??=uses(level,b.material))b.update(s,at)}
  }}

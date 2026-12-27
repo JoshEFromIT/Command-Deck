@@ -1,6 +1,7 @@
 // Who is where on the larger decks. Posts come from the deck plan itself: a chair with a console
 // in front of it wants an operator, a bench wants someone to sit on it. Plain data, no renderer.
-import {plan,FIRST,ashore} from './floors.js'
+import {plan,rooms,FIRST,ashore} from './floors.js'
+import {residents} from './homes.js'
 const {sin,cos,PI,hypot,round}=Math
 // The most people drawn on one deck. The rest of the ship's company is counted, not drawn.
 export const CROWD=14
@@ -15,14 +16,17 @@ const rounds={
  12:[[[0,30],[0,-14],[4,-6],[5,24]],[[-9,28],[-14,24],[-14,-17],[-9,-12]],[[16.6,30],[17.6,-5],[17.6,20]],[[-5,36.6],[-9,36]]],
  13:[[[0,26],[-6,24],[-7,8],[7,8],[6,24]],[[-14,18],[-14,1],[0,-3.4],[14,1],[14,18]],[[5,34],[8.6,34]],[[-4.4,34],[-8.6,33]]]
 }
-const seats=/^(bench|armchair|couch|cafe|stalls|lounger)$/
-// Everyone on a deck: [deck, x, z, body, {clip, yaw, sit, calls, civil, coat}].
+const seats=/^(bench|armchair|couch|settee|cafe|stalls|lounger)$/
+// Everyone on a deck: [deck, x, z, body, {clip, yaw, sit, calls, civil, coat, name, says}].
 export function company(deck){
  const d=plan[deck-FIRST],out=[],turn=(yaw,x,z)=>[x*cos(yaw)+z*sin(yaw),z*cos(yaw)-x*sin(yaw)];let n=deck*3
- const add=(x,z,more)=>{const i=n++;out.push([deck,x,z,(i*5+deck)%8,{clip:'idle',yaw:0,coat:i,...more}])}
+ const add=(x,z,more)=>{const i=n++;out.push([deck,x,z,more.body??(i*5+deck)%8,{clip:'idle',yaw:0,coat:i,...more}])}
  for(const [i,calls] of (d.rounds||rounds[deck]||[]).entries()){const [x,z]=calls[0];add(x,z,{calls,civil:!!d.civil&&i!==2})}
+ // Those who live here are at home, and nobody else sits on their chairs.
+ for(const r of rooms)if(r.deck===deck&&r.home!=null)for(const {x,z,...who} of residents(r.home,r.x[0]<0?-1:1,r.z[0]))add(x,z,{...who,civil:true})
  let sat=0
  for(const [kind,x,z,yaw=0,o={}] of d.fit){
+   if(o.home!=null)continue
    if(kind==='seat'){if(sat++%2===0)add(x,z,{clip:'work',yaw:yaw+PI,sit:true});continue}
    if(kind==='desk'&&!d.fit.some(f=>f[0]==='seat'&&hypot(f[1]-x,f[2]-z)<2.4)){const [a,b]=turn(yaw,0,1.2);if(sat++%2===0)add(x+a,z+b,{clip:'work',yaw:yaw+PI});continue}
    if(kind==='treadmill'){add(x,z,{clip:'run',yaw:yaw+PI,y:.24,civil:true});continue}
@@ -33,7 +37,7 @@ export function company(deck){
    }
  }
  // Keep the walkers, then a fair share of everyone else.
- const walkers=out.filter(p=>p[4].calls),still=out.filter(p=>!p[4].calls),room=(d.crowd||CROWD)-walkers.length,step=Math.max(1,still.length/room)
+ const walkers=out.filter(p=>p[4].calls||p[4].name),still=out.filter(p=>!p[4].calls&&!p[4].name),room=(d.crowd||CROWD)-walkers.length,step=Math.max(1,still.length/room)
  return [...walkers,...still.filter((_,i)=>Math.floor(i/step)!==Math.floor((i-1)/step)).slice(0,room)]
 }
 const first=['Ilse','Tomas','Priya','Kofi','Lena','Rafael','Yuna','Marcus','Amara','Pavel','Ines','Samir','Greta','Oren','Nadia','Theo','Zuri','Anton','Mei','Caleb'],last=['Ward','Novak','Rao','Mensah','Brandt','Silva','Seo','Reid','Diallo','Orlov','Costa','Haddad','Lund','Katz','Petrova','Marsh','Nkosi','Weiss','Lin','Boone']
@@ -47,6 +51,7 @@ export function line(who,s,deck){
  if(s.alert)return who.civil?['Is it safe to stay here?','They told us deck 10. I’m going.','I can hear it through the deck plates.','Just get us through this.'][k]:['At my post, Captain.','Damage teams are standing by.','We’re ready.','Holding together down here.'][k]
  if(h.dead>4)return who.civil?['I knew some of them.','People are frightened, Captain.','The arboretum has candles by the pond. You should see it.','How many more?'][k]:['We’ll carry on. We have to.','The memorial is at 18:00.','Half my watch is gone.','It’s quiet down here now.'][k]
  if(h.morale<45)return ['We’ve had better weeks.','A show would help. Anything would.','Nobody tells us what is going on.','Do you have good news?'][k]
+ if(who.says){who.told=(who.told??who.coat)+1;return who.says[who.told%who.says.length]}
  const day=h.hour<6?'Couldn’t sleep either?':h.hour<11?'Morning, Captain.':h.hour>20?'Good evening, Captain.':'Good to see you down here.'
  if(who.civil)return day+' '+[['The bakery does a rye on Tuesdays.','They water the oaks at four. It smells like rain.','I’ve lived aboard six years. Still not used to the view.','The pool is warmest after midnight.'],['Have you seen Tidal Light yet?','My shop is the one with the blue awning.','Best coffee is up on the terrace.','I teach here. Navigation, mostly.']][deck%2][k]
  return [['Everything is in the green.','Core is running sweet at '+Math.round(s.heat)+' degrees.','We could use a spare or two next time we dock.','Shift change in an hour.'],['Nothing to report. I like it that way.','Stores are at '+Math.round(h.food)+' per cent on food.','Replaced two relays this morning.','She’s a good ship, Captain.']][deck%2][k]

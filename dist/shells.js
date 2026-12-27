@@ -18,6 +18,8 @@ const terrazzo=finish(0x9ea4a8,.04,.36,{map:paint(1024,1024,(a,w,h)=>{
 })})
 terrazzo.map.wrapS=terrazzo.map.wrapT=T.RepeatWrapping
 const parquet=finish(0xffffff,.02,1,{map:tile('parquet-color',true),normalMap:tile('parquet-nor'),roughnessMap:tile('parquet-rough')})
+// Oak in broad boards, as it comes, smoked, and limed.
+const boards=color=>finish(color,.0,1,{map:tile('planks-color',true),normalMap:tile('planks-nor'),roughnessMap:tile('planks-arm')}),oak=boards(0xffffff),smoked=boards(new T.Color(.34,.3,.27)),limed=boards(new T.Color(1.12,1.2,1.32))
 const wet=finish(0xbfd0d8,.03,.3,{map:paint(512,512,(a,w)=>{a.fillStyle='#7c8b95';a.fillRect(0,0,w,w);for(let i=0;i<8;i++)for(let j=0;j<8;j++){const v=206+((i*37+j*61)%23);a.fillStyle='rgb('+v+','+(v+6)+','+(v+9)+')';a.fillRect(i*64+1.5,j*64+1.5,61,61)}})})
 wet.map.wrapS=wet.map.wrapT=T.RepeatWrapping
 const slate=finish(0x11161d,.4,.28)
@@ -31,9 +33,9 @@ const courses=(base,tones,joint,flecks)=>paint(1024,1024,(a,w,h)=>{
 })
 const paving=finish(0xc4c9cc,.02,.34,{map:courses('#c9ccca',['#cfd1ce','#c6cac9','#d3d3ce','#c0c6c8'],'#9aa1a4',['#e6e5df','#aab0b2','#b8ab98','#8f989d'])}),night=finish(0xffffff,.12,.22,{map:courses('#1a2331',['#1b2534','#182130','#1e2938','#161f2c'],'#3b4656',['#33465e','#0e151f','#7a684a','#526a86'])})
 for(const m of [paving,night])m.map.wrapS=m.map.wrapT=T.RepeatWrapping
-const plush=pile(0x3b2a35,1.4),quiet=pile(0x4c5a6b,1.4),sand=pile(0x7f776c,1.4)
+const plush=pile(0x3b2a35,1.4),quiet=pile(0x4c5a6b,1.4),sand=pile(0x7f776c,1.4),felt=pile(0x626b74,1.6)
 // Floor and the size of one repeat of it, by what a room is for.
-const surfaces={promenade:[terrazzo,2.4],theatre:[plush,2],library:[parquet,2.6],shop:[parquet,2.6],garden:[lawn,3.4],tea:[parquet,2.6],botany:[wet,1.6],cabin:[sand,2],gym:[parquet,2.6],pool:[wet,1.6],lightroom:[slate,2],cargo:[serviceDeck,2.4],stores:[serviceDeck,2.4],workshop:[serviceDeck,2.4],reactor:[serviceDeck,2.4],coolant:[serviceDeck,2.4],surgery:[wet,1.6],sickbay:[wet,1.6],lab:[wet,1.6],operations:[quiet,2],briefing:[quiet,2],
+const surfaces={promenade:[terrazzo,2.4],theatre:[plush,2],library:[parquet,2.6],shop:[parquet,2.6],oak:[oak,2.4],smoked:[smoked,2.4],limed:[limed,2.4],garden:[lawn,3.4],tea:[parquet,2.6],botany:[wet,1.6],cabin:[sand,2],felt:[felt,2],gym:[parquet,2.6],pool:[wet,1.6],lightroom:[slate,2],cargo:[serviceDeck,2.4],stores:[serviceDeck,2.4],workshop:[serviceDeck,2.4],reactor:[serviceDeck,2.4],coolant:[serviceDeck,2.4],surgery:[wet,1.6],sickbay:[wet,1.6],lab:[wet,1.6],operations:[quiet,2],briefing:[quiet,2],
  concourse:[paving,3],atrium:[paving,3],fleet:[night,3],dome:[night,3],registry:[quiet,2],personnel:[quiet,2],drydock:[quiet,2],council:[parquet,2.6],archive:[parquet,2.6],lounge:[parquet,2.6],inn:[parquet,2.6],family:[parquet,2.6],yard:[serviceDeck,2.4],ward:[wet,1.6],theatres:[wet,1.6],pharmacy:[wet,1.6],park:[lawn,3.4]}
 export const stone=terrazzo,wood=parquet
 const plain=(p,m,x,y,z,w,d,size)=>{const g=new T.PlaneGeometry(w,d),uv=g.attributes.uv;for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*w/size,uv.getY(i)*d/size);const o=mesh(p,g,m,x,y,z);o.rotation.x=-PI/2;return o}
@@ -97,8 +99,8 @@ function flight(p,s){
 export function* build(deck,level,gate){
  const plan=deckOf(deck),list=rooms.filter(r=>r.deck===deck),p=group(level),sun=lit(0xfff0d2),roofs=[]
  for(const r of list){
-   yield;const cx=(r.x[0]+r.x[1])/2,cz=(r.z[0]+r.z[1])/2,w=r.x[1]-r.x[0],d=r.z[1]-r.z[0],[surface,size]=surfaces[r.use]||[plan.tone==='work'?serviceDeck:floorM,2]
-   if(r.h<5){ground(p,cx,cz,w,d,0,surface);if(r.passage&&plan.tone!=='work')box(p,runner,0,.006,cz,2.9,.012,d);if(r.passage)for(const s of [-1,1])box(p,glowLine,1.52*s,.004,cz,.02,.01,d);continue}
+   yield;const cx=(r.x[0]+r.x[1])/2,cz=(r.z[0]+r.z[1])/2,w=r.x[1]-r.x[0],d=r.z[1]-r.z[0],[surface,size]=surfaces[r.floor||r.use]||[plan.tone==='work'?serviceDeck:floorM,2]
+   if(r.h<5){ground(p,cx,cz,w,d,0,surface,r.use==='cabin');if(r.passage&&plan.tone!=='work')box(p,runner,0,.006,cz,2.9,.012,d);if(r.passage)for(const s of [-1,1])box(p,glowLine,1.52*s,.004,cz,.02,.01,d);continue}
    plain(p,surface,cx,0,cz,w,d,size)
    if(r.use!=='garden'&&r.use!=='park')for(const s of [-1,1])box(p,ink,cx+s*(w/2-.13),.009,cz,.135,.012,d)
    if(r.view.includes('r')){vault(p,r,r.use==='garden'||r.use==='park'?sun:null);roofs.push(r)}else if(r.use!=='lightroom')overhead(p,r,plan.tone==='work')
@@ -112,19 +114,21 @@ export function* build(deck,level,gate){
      continue
    }
    if(owners.some(r=>r.use==='lightroom')&&owners.length===1)continue
-   wall(p,x,z,len,yaw,w.glass)
+   // People at home line their own walls.
+   const own=owners.filter(r=>r.use==='cabin').map(r=>Math.sign((turned?r.x[0]+r.x[1]:r.z[0]+r.z[1])/2-w.at))
+   wall(p,x,z,len,yaw,w.glass,own.length>1?2:own[0])
    if(tall>5){const sides=owners.length===1?[{p:1,s:-1,f:1,a:-1}[w.side]]:owners.map(r=>r.h>5?Math.sign(((turned?(r.x[0]+r.x[1]):(r.z[0]+r.z[1]))/2-w.at)):0).filter(Boolean);upper(p,w.axis,w.at,w.a,w.b,tall,sides)}
  }
- for(const [x,z,turned,label] of plan.doors){
-   yield;gate(deck,p,x,z,turned?PI/2:0,label)
+ for(const [x,z,turned,label,home] of plan.doors){
+   yield;gate(deck,p,x,z,turned?PI/2:0,label,false,home)
    const near=list.filter(r=>x>=r.x[0]-.1&&x<=r.x[1]+.1&&z>=r.z[0]-.1&&z<=r.z[1]+.1),tall=Math.max(...near.map(r=>r.h))
    if(tall>5&&!near.every(r=>r.use==='lightroom'||r.h<5))upper(p,turned?'z':'x',turned?x:z,(turned?z:x)-1.92,(turned?z:x)+1.92,near.some(r=>r.view.includes('r')&&turned)?springing(near.find(r=>r.h===tall)):tall,near.filter(r=>r.h>5).map(r=>Math.sign((turned?(r.x[0]+r.x[1]):(r.z[0]+r.z[1]))/2-(turned?x:z))))
  }
  gate(deck,p,0,39,0,ashore(deck)?'TRANSIT':'LIFT    /    '+String(deck+1).padStart(2,'0'),true)
  // Service points along the passage, between its frames and clear of its doors.
- const hall=list[0],clear=(z,s)=>!plan.doors.some(([x,dz,t])=>t&&Math.sign(x)===s&&Math.abs(dz-z)<2.7)
+ const hall=list[0],clear=(z,s,room=1.9)=>!plan.doors.some(([x,dz,t,,home])=>t&&Math.sign(x)===s&&Math.abs(dz-z)<(home===undefined?2.7:room))
  for(const s of [-1,1]){
-   yield;for(let z=38.4;z>hall.z[0]+.4;z-=4)if(clear(z,s))arch(p,ivory,s,{z,half:2.72,wide:.3,deep:.46})
+   yield;for(let z=38.4;z>hall.z[0]+.4;z-=4)if(clear(z,s,1.5))arch(p,ivory,s,{z,half:2.72,wide:.3,deep:.46})
    for(let z=36.4,k=0;z>hall.z[0]+1;z-=4,k++){if(!clear(z,s))continue;const yaw=-s*PI/2,x=s*2.62;if((k+deck+(s>0?1:0))%3===0)crawlway(p,x-s*.03,z,yaw,String(deck+1).padStart(2,'0')+'-'+(20+k*2+(s>0?1:0)));else if((k+deck)%3===1)comm(p,x-s*.02,1.62,z,yaw);else locker(p,x-s*.02,z,yaw,k%2?'EMERGENCY SUIT':'FIRE CONTROL')}
  }
  if(hall.view.includes('f'))sign(p,String(deck+1).padStart(2,'0')+'    •    '+plan.name.toUpperCase(),0,3.98,hall.z[0]+.26,4,.4)

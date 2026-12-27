@@ -218,7 +218,37 @@ def wool(): cloth('wool', .5, .93)
 def leather(): cloth('leather', .55, .52)
 def linen(): cloth('linen', .8, .85)
 
+def planks():
+    """Oak floor, 2.4 m tile: twelve boards of 20 cm, oiled and a little uneven, grain from a scan of veneer."""
+    n, rows = 1024, 12
+    x, y = grid(n, n)
+    grain = np.asarray(Image.open('dist/assets/walnut_veneer-Diffuse.jpg').convert('L').rotate(90), float)
+    grain = (grain-grain.mean())/grain.std()
+    rng, row = np.random.default_rng(61), np.minimum((y*rows).astype(int), rows-1)
+    fibre = noise((n, n), 500, 62, stretch=(34., 1.), slope=.9)
+    tone, streak, joint = np.zeros((n, n)), np.zeros((n, n)), np.full((n, n), 9.)
+    for r in range(rows):
+        here, start = row == r, rng.random()
+        long = np.abs((x-start+.5) % 1-.5)
+        joint = np.where(here, np.minimum(long, np.minimum(y*rows % 1, 1-y*rows % 1)/rows), joint)
+        half = (x-start) % 1 < .52
+        joint = np.where(here, np.minimum(joint, np.abs((x-start-.52+.5) % 1-.5)), joint)
+        for part in (half, ~half):
+            on = here & part
+            dx, dy, flip = rng.integers(512), rng.integers(512), rng.choice([-1, 1])
+            j, i = np.nonzero(on)
+            streak[on] = grain[(j*2*flip+dy) % 512, (i//2+dx) % 512]
+            tone[on] = rng.normal()
+    seam = np.clip(1.3-joint/.0008, 0, 1)
+    pore = np.clip((.38-fibre)*5, 0, 1)
+    color = tint((.655, .545, .425), (np.clip(.5+.3*streak, 0, 1), (.735, .63, .505)), (pore*.24, (.46, .36, .26)))
+    color *= (1+.045*np.clip(tone, -2, 2)+.03*(noise((n, n), 4, 63)-.5))[..., None]
+    color[..., 2] *= 1-.012*np.clip(tone, -2, 2)
+    color = color*(1-seam[..., None]*.72)
+    height = np.clip(joint/.0016, 0, 1)**.5-.06*pore+.03*streak+.02*tone
+    bake('planks', height, color, .5+.05*streak*.5+.12*pore+.06*(noise((n, n), 6, 64)-.5)+.2*seam, 0., .0016, .6)
+
 if __name__ == '__main__':
-    every = {f.__name__: f for f in (wall, ceiling, deck, grip, door, brushed, satin, wool, leather, linen)}
+    every = {f.__name__: f for f in (wall, ceiling, deck, grip, door, brushed, satin, wool, leather, linen, planks)}
     for name in sys.argv[1:] or every:
         every[name]()

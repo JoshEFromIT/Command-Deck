@@ -1,4 +1,4 @@
-import {T,finish,mesh,tile,surfaced} from './art.js'
+import {T,finish,lit,mesh,tile,surfaced} from './art.js'
 import {coat} from './livery.js'
 
 // Architectural surfaces shared by every deck. surfaces.py bakes them from CC0 scans.
@@ -17,6 +17,11 @@ bulkhead.onBeforeCompile=shader=>{
    #endif
    totalEmissiveRadiance+=own*diffuseColor.rgb*(cove*(.3*exp((up-1.)*9.)+.1*exp((up-1.)*2.6))+foot*.3*exp(-up*34.));`)
 }
+// Lamps that people have of their own: shades, bulbs, lit glass. `gain` is how much more light one
+// gives than it looks like, and `glimmer` dims all of them together.
+const bulbs=[]
+export const bulb=(color,gain,more)=>{const m=lit(color,more);m.userData={gain,own:m.color.clone()};bulbs.push(m);return m}
+export const glimmer=k=>{for(const m of bulbs)m.color.copy(m.userData.own).multiplyScalar(k)}
 // Dyed cloth. The scans are neutral, so a colour here is the colour of the dye.
 const woven=(name,relief)=>(color,repeat=2,options)=>{
  const m=surfaced(name,{color,repeat,relief,...options});m.metalness=0;return m}
@@ -28,4 +33,4 @@ export function mapped(p,m,x,y,z,w,h,countX,countY,rx=0){
  const o=mesh(p,g,m,x,y,z);o.rotation.x=rx;return o
 }
 // The scan is of dark wood under dim light; the colour brings it back to what walnut reflects.
-export const veneer=finish(new T.Color(.74,.7,.7),.03,.6,{map:tile('walnut_veneer-Diffuse',true),normalMap:tile('walnut_veneer-nor_gl'),normalScale:new T.Vector2(.4,.4),roughnessMap:tile('walnut_veneer-arm')})
+export const veneer=finish(new T.Color(.68,.74,.8),.03,.6,{map:tile('walnut_veneer-Diffuse',true),normalMap:tile('walnut_veneer-nor_gl'),normalScale:new T.Vector2(.4,.4),roughnessMap:tile('walnut_veneer-arm')})

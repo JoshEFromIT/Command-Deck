@@ -920,7 +920,7 @@ function lighting(exterior){
  if(sunMode!==mode){
    sunMode=mode
    const r=exterior?22:17
-   Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:exterior?.1:1.9,far:exterior?142:5.4});sun.shadow.camera.updateProjectionMatrix()
+   Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:exterior?.1:1.98,far:exterior?142:5.4});sun.shadow.camera.updateProjectionMatrix()
  }
  // The light of the open sky, for as long as no picture of it can be taken.
  scene.environment=!exterior?rigs.cabin:p.graphics==='Performance'&&(p.landed||p.airborne&&p.air.h<430)?rigs.sky(lightAt(p.clime,p.air.h).sky):rigs.space
@@ -939,7 +939,7 @@ function lighting(exterior){
  }else{
    // The ceiling as one soft source: it starts below the coves, so the overhead structure
    // casts nothing and only people and furniture throw a shadow on the deck.
-   const deck=p.levelY,k=.5+.5*glow.on;sun.target.position.set(cam.position.x,deck,cam.position.z);sun.position.set(cam.position.x+.16,deck+4.5,cam.position.z-.2)
+   const deck=p.levelY,k=.5+.5*glow.on;sun.target.position.set(cam.position.x,deck,cam.position.z);sun.position.set(cam.position.x+.016,deck+4.5,cam.position.z-.02)
    const power=1-s.blackout*.85
    renderer.toneMappingExposure=1.16;sun.intensity=1.05*power*k;bounce.intensity=0;ambient.intensity=(.1+.3*power)*k
    ambient.color.set(0xeaf3ff);ambient.groundColor.set(0x8a9ab0)
@@ -1197,6 +1197,8 @@ if(p.film&&land){
  }
  cam.updateProjectionMatrix();cam.updateMatrixWorld();if(planet&&land&&!outside)sunlit(density,sky);blaze.update(s,p,dt,cam.position)
  city.update(s,p,cam,{tall:renderer.domElement.height,away:planet,ashore:view,inHall:!car&&!outside&&p.deck===ASHORE});if(view)city.berthed(ship.hull)
+ // Between walls without a window the world outside is left alone.
+ if(!outside&&!car&&!inside.outlook){space.sky.visible=false;if(city.shown)city.city.root.visible=false;if(land)land.land.visible=false}
  p.near=facilities.select(p,cam,cam.aspect)
  p.person=inside.people.closest(p,cam)
  if(p.person&&p.near?.action!=='helm'&&(!p.near||!p.near.active||Math.abs(p.person.u-.5)<.082)&&!/^(fault-|hull)/.test(p.near?.action||''))p.near=p.person

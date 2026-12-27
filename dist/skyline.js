@@ -13,6 +13,7 @@ const sail=(()=>{const a=[];for(let i=0;i<=8;i++){const t=i/8*2-1;a.push([.2*(1-
 
 // One storey block: an outline drawn up from y0 to y1, scaled and turned on the way, with a roof.
 export function block(out,shape,{y0,y1,from=1,to=from,x=0,z=0,turn=0,layers=turn||from!==to?6:1,roof=true,curve=1}){
+ if(out.sketch){const wide=k=>Math.max(...shape.map(v=>Math.abs(v[k])));out.sketch.push({shape,size:(y1-y0)*wide(0)*wide(1)*Math.max(from,to)**2,how:{y0,y1,from,to,x,z,turn}});return}
  const n=shape.length,edge=[0];for(let i=0;i<n;i++){const a=shape[i],b=shape[(i+1)%n];edge.push(edge[i]+hypot(a[0]-b[0],a[1]-b[1]))}
  const at=(i,k)=>{const f=k/layers,s=from+(to-from)*f**curve,q=turn*f,[px,pz]=shape[i%n];return [x+(px*cos(q)-pz*sin(q))*s,y0+(y1-y0)*f,z+(px*sin(q)+pz*cos(q))*s]}
  const own=i=>shape.smooth?[-1,edge[n]/3.2,y0,y1]:[edge[i]/3.2,(edge[i+1]-edge[i])/3.2,y0,y1]
@@ -48,20 +49,27 @@ export const forms=[
  // The great spires of the core.
  g=>{block(g,round(24,.7,.7),{y0:0,y1:.1,to:.72,curve:.6});block(g,round(24,.5,.5),{y0:.1,y1:.52,to:.72});for(const y of [.2,.34,.52])block(g,round(28,.62-y*.3,.62-y*.3),{y0:y-.014,y1:y});block(g,round(20,.3,.3),{y0:.52,y1:.78,to:.6});block(g,round(24,.27,.27),{y0:.765,y1:.78});block(g,round(12,.13,.13),{y0:.78,y1:1,to:.08})}
 ]
+// From kilometres away a tower is a few pixels wide: its two largest blocks, with six corners at most, stand for it.
+const rough=draw=>g=>{
+ const sketch=[];draw({sketch});sketch.sort((a,b)=>b.size-a.size)
+ for(const {shape,how} of sketch.slice(0,2)){const k=Math.ceil(shape.length/6);block(g,Object.assign(shape.filter((_,i)=>i%k===0),{smooth:shape.smooth}),{...how,layers:1})}
+}
+const modelled=draw=>{const out={p:[],n:[],u:[]},g=new T.BufferGeometry();draw(out);for(const [k,v,w] of [['position',out.p,3],['normal',out.n,3],['uv',out.u,2]])g.setAttribute(k,new T.Float32BufferAttribute(v,w));return g}
 export function skyline(parent){
- const material=civic(new T.MeshStandardMaterial({color:0xffffff}),'tower'),list=plots(),rand=dice(911),meshes=[]
+ const material=civic(new T.MeshStandardMaterial({color:0xffffff}),'tower'),list=plots(),rand=dice(911),meshes=[],distant=[]
  for(let i=list.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[list[i],list[j]]=[list[j],list[i]]}
  forms.forEach((draw,form)=>{
    const mine=list.filter(o=>o.form===form);if(!mine.length)return
-   const out={p:[],n:[],u:[]};draw(out)
-   const g=new T.BufferGeometry(),look=new Float32Array(mine.length*4);for(const [k,v,w] of [['position',out.p,3],['normal',out.n,3],['uv',out.u,2]])g.setAttribute(k,new T.Float32BufferAttribute(v,w))
-   const o=new T.InstancedMesh(g,material,mine.length),m=new T.Matrix4()
+   const g=modelled(draw),far=modelled(rough(draw)),look=new Float32Array(mine.length*4),o=new T.InstancedMesh(g,material,mine.length),m=new T.Matrix4()
    mine.forEach((b,i)=>{
      const e=m.elements;b.right.forEach((v,k)=>e[k]=v*b.w);b.up.forEach((v,k)=>e[4+k]=v*b.h);b.fwd.forEach((v,k)=>e[8+k]=v*b.d);b.o.forEach((v,k)=>e[12+k]=v);e[3]=e[7]=e[11]=0;e[15]=1
      o.setMatrixAt(i,m);look.set([b.seed,b.style,1.6*(b.w+b.d),b.h],i*4)
    })
-   g.setAttribute('look',new T.InstancedBufferAttribute(look,4))
-   o.frustumCulled=false;o.receiveShadow=false;o.userData.keep=true;o.userData.full=mine.length;parent.add(o);meshes.push(o)
+   const own=new T.InstancedBufferAttribute(look,4),away=new T.InstancedMesh(far,material,0);away.instanceMatrix=o.instanceMatrix;away.count=mine.length;away.visible=false
+   for(const q of [o,away]){q.geometry.setAttribute('look',own);q.frustumCulled=false;q.receiveShadow=false;q.userData.keep=true;q.userData.full=mine.length;parent.add(q)}
+   meshes.push(o);distant.push(away)
  })
- return {list,meshes,thin(share){for(const o of meshes)o.count=Math.ceil(o.userData.full*share)}}
+ return {list,meshes,thin(share){for(const o of [...meshes,...distant])o.count=Math.ceil(o.userData.full*share)},
+  // Seen from far off, or from among them.
+  away(far){for(const o of meshes)o.visible=!far;for(const o of distant)o.visible=far}}
 }
