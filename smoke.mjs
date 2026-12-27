@@ -9,12 +9,13 @@ import assert from 'node:assert/strict'
 const {chromium}=createRequire(import.meta.url)('playwright')
 const root=new URL('./dist/',import.meta.url),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.mp3':'audio/mpeg','.glb':'model/gltf-binary','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp','.txt':'text/plain','.webmanifest':'application/manifest+json'}
 // Served from a folder, not the root of a site, which is how GitHub Pages will do it.
-const base='/Command-Deck/',server=createServer(async(q,r)=>{
+// Under the other address the same files come from a stricter host, whose workers may not fetch anything.
+const base='/Command-Deck/',strict='/strict/',server=createServer(async(q,r)=>{
  const path=decodeURIComponent(new URL(q.url,'http://x').pathname)
  try{
-   assert.ok(path.startsWith(base)&&!path.includes('..'))
-   const name=path.slice(base.length)||'index.html',body=await readFile(new URL(name,root))
-   r.writeHead(200,{'content-type':types[extname(name)]||'application/octet-stream'}).end(body)
+   const from=[base,strict].find(b=>path.startsWith(b));assert.ok(from&&!path.includes('..'))
+   const name=path.slice(from.length)||'index.html',body=await readFile(new URL(name,root))
+   r.writeHead(200,{'content-type':types[extname(name)]||'application/octet-stream',...from===strict&&name==='unpack.js'&&{'content-security-policy':"connect-src 'none'"}}).end(body)
  }catch{r.writeHead(404).end()}
 }).listen(0,'127.0.0.1');await new Promise(done=>server.on('listening',done))
 const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}),faults=[]
@@ -44,4 +45,11 @@ try{
  await press('Tab');await wheel('visible');await press('r');await press('Tab');await wheel('hidden')
  await press('b');await becomes('now','foot');for(const key of ['m','m','Escape','Escape','v'])await press(key)
  console.log('The game starts, draws and answers in a browser')
+ // Pictures arrive all the same: unpacked by the worker if it is allowed to help at all, or by the browser.
+ for(const alone of [false,true]){
+   const other=await browser.newPage();if(alone)await other.addInitScript(()=>{delete window.Worker});await other.goto('http://127.0.0.1:'+server.address().port+strict+'credits.txt')
+   const got=await other.evaluate(async()=>{const {unpack}=await import(new URL('supply.js',location)),{image,mean}=await unpack({url:'assets/moon.jpg',flip:true});return {size:image.width,kind:image.constructor.name,mean:!!mean,none:await unpack({url:'assets/none.jpg'}).then(()=>false,()=>true)}})
+   assert.deepEqual(got,alone?{size:1280,kind:'HTMLImageElement',mean:false,none:true}:{size:1280,kind:'ImageBitmap',mean:true,none:true});await other.close()
+ }
+ console.log('Pictures arrive on a host that keeps its workers from fetching')
 }finally{await browser.close();server.close()}

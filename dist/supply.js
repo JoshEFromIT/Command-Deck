@@ -23,7 +23,7 @@ const hire=()=>clerk??=new Promise(ok=>{
  w.onerror=e=>{e.preventDefault?.();clerk=Promise.resolve(null);no()}
  w.onmessage=({data})=>{
    if('able' in data)return ok(data.able?w:null)
-   const q=asked.get(data.id);asked.delete(data.id);if(data.error)q?.no(Error(data.error));else q?.ok(data)
+   const q=asked.get(data.id);asked.delete(data.id);if(data.error)q?.no(Object.assign(Error(data.error),{lost:data.lost}));else q?.ok(data)
  }
  setTimeout(()=>ok(null),5000)
 })
@@ -39,9 +39,20 @@ const plain=({url,blob,most})=>new Promise((ok,no)=>{
  i.onerror=()=>{done();no(Error('No picture '+(url||'')))};i.src=src
 })
 // `flip` turns it upside down, as graphics chips like it, and `most` is the largest side a phone keeps.
+// Some hosts answer the page and not its worker. Then the page fetches, and the worker only unpacks.
+// If that fails as well, the browser gets the picture in its own way.
+let errands=true
+async function bring(job){
+ const r=await fetch(job.url,{priority:job.urgent?'high':'low'});if(!r.ok)throw Error(r.status+' '+job.url)
+ return {...job,url:'',blob:await r.blob(),wire:performance.getEntriesByName(r.url).at(-1)?.transferSize}
+}
 export async function unpack(job){
  const w=job.cut?null:await hire();if(!w)return plain(job)
- return ask(w,job).catch(e=>{if(clerk&&e.message!=='The worker left')throw e;return plain(job)})
+ try{return await ask(w,job.url&&!errands?await bring(job):job)}
+ catch(e){
+   if(e.lost)try{const parcel=await bring(job);errands=false;return await ask(w,parcel)}catch{}
+   return plain(job)
+ }
 }
 export const supply=stores(async(file,how,rank)=>{
  if(!how.raw){const got=await unpack({...how,url:file,urgent:rank<=soon.first});if(got.size)weigh(got.size,got.wire);return got}

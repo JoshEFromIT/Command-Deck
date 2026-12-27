@@ -18,10 +18,9 @@ function mean(image){
  for(let i=0;i<256;i+=4)for(let k=0;k<3;k++)sum[k]+=linear(data[i+k]/255)*data[i+3]/255/64
  return sum
 }
-onmessage=async({data:{id,url,blob,flip,most,urgent}})=>{
+onmessage=async({data:{id,url,blob,wire,flip,most,urgent}})=>{
  await tried
  try{
-   let wire
    if(url){
      const r=await fetch(url,{priority:urgent?'high':'low'});if(!r.ok)throw Error(r.status+' '+url);blob=await r.blob()
      wire=performance.getEntriesByName(url).at(-1)?.transferSize
@@ -33,5 +32,5 @@ onmessage=async({data:{id,url,blob,flip,most,urgent}})=>{
      a.imageSmoothingQuality='high';a.drawImage(image,0,0,w*k,h*k);image.close();image=c.transferToImageBitmap()
    }
    postMessage({id,image,mean:mean(image),size:blob.size,wire},[image])
- }catch(e){postMessage({id,error:String(e?.message||e)})}
+ }catch(e){postMessage({id,error:String(e?.message||e),lost:!blob})}
 }
