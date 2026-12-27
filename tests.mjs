@@ -702,8 +702,30 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  assert.ok(listen({landed:true,out:true,coast:1}).shore.gain>.3&&listen({landed:true,out:true,coast:0}).shore.gain===0,'surf only by the sea')
  assert.ok(listen({walk:true,deck:1}).hum.gain>.3&&listen({walk:true,deck:1,outage:1}).hum.gain<.05,'a dark deck is silent')
  assert.ok(listen({walk:true,deck:19}).park.gain>.5&&listen({walk:true,deck:16}).works.gain>.3)
- for(const r of [space,low,outside,under])for(const k in loops)assert.ok(r[k].gain>=0&&r[k].gain<1.2&&r[k].rate>.5&&r[k].rate<1.8&&r[k].cut>200,k+' in range')
+ // Cruising: the drive grows, rises and opens up with her speed, strains while she gathers way and settles after.
+ const way=(speed,set={})=>{const s=new Ship();s.speed=speed;const p={out:false,ground:false,walk:false,deck:0,motion:{target:speed},air:airState(),lever:0,...set};return surround(s,p)}
+ const slow=way(20),half=way(50),full=way(100),gathering=way(50,{motion:{target:100}})
+ for(const k of ['gain','rate','cut'])assert.ok(slow.drive[k]<half.drive[k]&&half.drive[k]<full.drive[k],'faster has more '+k)
+ assert.equal(half.surge.gain,0,'steady thrust is calm');assert.ok(gathering.surge.gain>.12&&way(100,{burn:true}).surge.gain>.12)
+ for(const v of [0,40,100])assert.ok(Math.abs(way(v).hum.rate-way(v).drive.rate)<1e-9,'the hum stays in tune with the drive')
+ assert.ok(way(0,{docked:true}).drive.gain<way(0).drive.gain/2&&way(60,{deck:16,walk:true}).drive.gain===0&&way(60,{outage:1}).drive.gain<.001,'at rest, ashore, without power')
+ for(const r of [space,low,outside,under,slow,full,gathering])for(const k in loops)assert.ok(r[k].gain>=0&&r[k].gain<1.2&&r[k].rate>.5&&r[k].rate<1.8&&r[k].cut>200,k+' in range')
  console.log('Hearing passed')
+}
+{// The thrust lever: the page draws the machine that hardware.py modelled, and the hand feels its notches and its stop.
+ const {housing,film,picture,lamp,notched,push,swing}=await import('./dist/lever.js'),{readFileSync}=await import('node:fs'),file=n=>readFileSync(new URL(n,import.meta.url)),near=(a,b,by=1e-6)=>Math.abs(a-b)<by
+ const model=file('./hardware.py').toString(),number=n=>Number(model.match(new RegExp('\\b'+n+' = ([\\d.]+)'))[1]),code=file('./dist/lever.js').toString(),css=file('./dist/hud.css').toString()
+ assert.match(model,/FACE, GRIP, LOW, HIGH = 10\.0, 13\.9, radians\(-30\), radians\(26\)/);assert.match(code,/face=10,arm=13\.9,low=-30\*degrees,high=26\*degrees,over=37\*degrees/);assert.match(model,/OVER = radians\(37\)/);assert.match(model,/TILT = radians\(28\)/)
+ assert.ok(model.includes('WIDE, LEG = '+housing.wide+',')&&model.includes('FRAMES, ROW = '+film.frames+', '+film.row)&&css.includes('--u)*'+housing.top+') 0 calc(var(--u)*'+housing.foot+')'),'model, code and page agree on the sizes')
+ // A WebP file says how big it is in bytes 24 to 29.
+ const strip=file('./dist/helm/lever.webp'),size=i=>1+strip.readUIntLE(i,3);assert.equal(strip.toString('latin1',12,16),'VP8X');assert.deepEqual([size(24),size(27)],[film.wide*50*film.row,film.high*50*film.frames/film.row],'every picture of the strip is where the page looks for it')
+ assert.deepEqual([0,.5,1,1.5,2,9,-1].map(picture),[0,10,20,22,24,24,0]);assert.ok(lamp(0)<.05&&lamp(20)>.6)
+ for(let i=0;i<=10;i++)assert.ok(near(notched(i/10),i/10),'a notch is a place to rest');assert.ok(notched(.13)<.115&&notched(.17)>.185,'and pulls the lever in');assert.ok(near(notched(.15+1e-9),.15,.001))
+ let at=push(1.4,true,false);assert.ok(!at.past&&at.at>1&&at.at<1.1,'the stop gives a little');at=push(1.9,true,false);assert.ok(at.past&&at.at===2);assert.ok(push(1.2,true,true).past&&!push(.8,true,true).past,'no chatter on the edge');assert.ok(!push(3,false,false).past,'a closed gate stays closed')
+ const run=(from,aim,loose,fps=60)=>{const l={at:from,v:0};let t=0,top=0;for(;t<4&&(l.at!==aim||l.v);t+=1/fps){swing(l,aim,1/fps,loose);top=Math.max(top,l.at)}return {t,top}}
+ for(const fps of [20,60,120]){const r=run(.4,.5,false,fps);assert.ok(r.t<.35&&r.top<.505,'settles in the notch at '+fps+' pictures a second')}
+ assert.ok(run(1,0,false).t<.5&&run(0,1,false).top<1.1);assert.ok(run(1,.5,true).t<2.5,'the sprung lever comes to rest')
+ console.log('Thrust lever passed')
 }
 {// The captain's display: quiet shows an instrument only while it matters.
  const {needed,overlays,closeWork,settings,turn,remembered}=await import('./dist/hud.js'),{status,whereabouts,tipLimit,tipTime}=await import('./dist/status.js')

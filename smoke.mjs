@@ -45,6 +45,11 @@ try{
  // Bridge, every display setting, the orders wheel, on foot, map, back to the chair, settings, exterior.
  await press('v');for(const now of ['clear','full','quiet']){await press('i');await becomes('display',now)}
  await press('Tab');await wheel('visible');await press('r');await press('Tab');await wheel('hidden')
+ // The lever goes where the hand takes it: into a notch, over the stop into the hyperdrive gate, and out again.
+ const scale=await page.locator('#travel').boundingBox(),centimetre=(await page.locator('#gate').boundingBox()).width/5.8
+ const push=async(y,thrust,live)=>{await page.mouse.move(scale.x+scale.width/2,y,{steps:3});await page.waitForFunction(([thrust,live])=>+document.getElementById('gate').getAttribute('aria-valuenow')===thrust&&document.getElementById('hyper').classList.contains('live')===live,[thrust,live],{timeout:60000}).catch(()=>assert.fail('the lever does not reach '+thrust+(live?' and the gate':'')))}
+ const at=v=>scale.y+scale.height*(1-v);await page.mouse.move(scale.x+scale.width/2,at(.02));await page.mouse.down()
+ await push(at(.62),60,false);await push(scale.y-2.1*centimetre,100,true);await push(at(.48),50,false);await page.mouse.up();await push(at(.9),50,false);assert.deepEqual(faults,[])
  await press('b');await becomes('now','foot');for(const key of ['m','m','Escape','Escape','v'])await press(key)
  console.log('The game starts, draws and answers in a browser')
  // Pictures arrive all the same: unpacked by the worker if it is allowed to help at all, or by the browser.

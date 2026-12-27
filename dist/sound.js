@@ -2,14 +2,13 @@
 // pass through the room the captain is standing in. The simulation never waits for any of it:
 // a sound that has not arrived yet is simply not heard.
 import {acoustics,loops,surround} from './hearing.js'
-import {ASHORE} from './floors.js'
 // The general alarm comes in several voices, each with the seconds from one call to the next.
 export const alarms={'Deep horn':['alarm-horn',6],'Rising sweep':['alarm-sweep',6],'Two-tone':['alarm-tones',5.4],'Gong':['alarm-gong',5.6],'Klaxon':['klaxon',7.2]}
 // One line per effect. `take` names the recording when it is not the effect's own; `of` picks one
 // of several takes on a strip [seconds apart, how many, seconds long]; `vary` is how far the pitch
 // may wander. What happens outside the hull is `skin`: aboard, it arrives through the plating.
 export const effects={
- tick:{of:[.3,4,.27],gain:.26},ok:{gain:.3},warn:{gain:.36},shift:{gain:.62,vary:.05},scan:{gain:.42},radio:{gain:.4},oxygen:{gain:.4},
+ tick:{of:[.3,4,.27],gain:.26},ok:{gain:.3},warn:{gain:.36},shift:{of:[.4,4,.38],gain:.6,vary:.04},latch:{gain:.72,vary:.03},scan:{gain:.42},radio:{gain:.4},oxygen:{gain:.4},
  door:{take:'slide',gain:.42,vary:.06,of:[0,1,1.44]},lift:{gain:.4},couple:{gain:.8,vary:.04},welder:{gain:.42,vary:.04},weld:{take:'welder',gain:.36,vary:.06},pour:{gain:.42},wind:{take:'gust',gain:.36,rate:1.5},
  transit:{gain:.5},transfer:{gain:.5},
  thrust:{gain:.5,vary:.04},ignite:{gain:.55,vary:.04},field:{take:'fieldon',gain:.5},fieldoff:{gain:.46},puff:{of:[.9,5,.86],gain:.4,vary:.08,skin:true},gear:{gain:.5},touch:{gain:.85,vary:.05},
@@ -35,8 +34,8 @@ export function shipAudio(p){
  const slide=(param,v,sec=.085)=>param.setTargetAtTime(v,ac.currentTime,sec)
  function load(key){
    return asked[key]??=fetch(files[key]||'./sound/'+key+'.mp3').then(r=>{if(!r.ok)throw Error('No recording');return r.arrayBuffer()}).then(b=>ac.decodeAudioData(b)).then(b=>{
-     // The engine recordings have no natural seam: fade the tail into the head, then loop past it.
-     if(key==='engine'||key==='reactor')for(let j=0;j<b.numberOfChannels;j++){
+     // The recording of the reactor has no natural seam: fade the tail into the head, then loop past it.
+     if(key==='reactor')for(let j=0;j<b.numberOfChannels;j++){
        const a=b.getChannelData(j),n=Math.floor(.58*b.sampleRate)
        for(let i=0;i<n;i++){const k=a.length-n+i,w=i/n*Math.PI*.5;a[k]=a[k]*Math.cos(w)+a[i]*Math.sin(w)}
      }
@@ -96,7 +95,7 @@ export function shipAudio(p){
    bus.connect(comp);comp.connect(ears);ears.connect(ac.destination)
    walls=space(.75,.5);hall=space(2.7,.34)
    static_=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=static_.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1
-   for(const key of new Set([...Object.entries(effects).map(([k,e])=>e.take||k),...Object.values(alarms).map(a=>a[0]),...others,'lifthall','engine','hum']))load(key)
+   for(const key of new Set([...Object.entries(effects).map(([k,e])=>e.take||k),...Object.values(alarms).map(a=>a[0]),...others,'lifthall','drive','surge','hum']))load(key)
  }
  function unlock(){
    if(!p.sound)return
@@ -161,8 +160,6 @@ export function shipAudio(p){
    const around=surround(s,p);for(const key in loops)hold(key,around[key])
    const core=inside&&p.deck===2?Math.max(0,1-Math.hypot(p.x,p.z-19.58)/20):inside&&p.deck===13?.7:0
    hold('reactor',{gain:core*(.26+.16*rate)*(s.ejected?0:1),rate:.83+rate*.28,cut:9000})
-   const jump=p.trip?.type==='jump'?Math.sin(p.trip.fraction*Math.PI)**2:0,parked=p.docked||p.landed||p.deck>=ASHORE&&inside
-   hold('engine',{gain:(inside?deck.engine:.3)*(parked?.2:1)+rate*.39+(p.burn?.12:0)+.38*jump,rate:.92+rate*.26+jump*.81+(p.trip?.17:0)+.018*Math.sin(t*.71),cut:inside?1500:6000})
  }
  return {sound,cue,audition,create,unlock,update,volume,pause(on){muted=on;volume()}}
 }

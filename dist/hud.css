@@ -30,28 +30,39 @@
 /* ---- Right: three small keys, and the lever */
 #tools{position:absolute;right:var(--r);top:var(--y);display:flex;gap:6px}
 #hud #tools button{width:38px;height:38px;padding:0;background:rgba(9,27,46,.3);border-color:transparent;color:#d5e6f3}#tools svg{width:19px;height:19px;filter:drop-shadow(0 1px 2px #000)}
-#throttle{position:absolute;right:var(--r);bottom:calc(var(--bt) + 2px);width:64px;height:clamp(190px,36vh,310px);display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:auto;touch-action:none;text-shadow:var(--glow);transition:opacity .5s}
-#gate{flex:1;width:100%;position:relative;cursor:grab;touch-action:none;border-radius:12px}#gate:active{cursor:grabbing}
-#travel{position:absolute;inset:14px 0}
-#rail{position:absolute;inset:-3px auto -3px 50%;width:5px;margin-left:-2.5px;border-radius:3px;background:linear-gradient(to top,#3fa9ee,#c3ecff) bottom/100% var(--actual,0%) no-repeat,linear-gradient(to top,rgba(81,157,224,.75) var(--setting,0%),rgba(190,220,245,.24) var(--setting,0%));box-shadow:0 0 6px #0008}
-#handle{position:absolute;left:50%;top:calc(100% - var(--setting,0%));width:30px;height:12px;margin:-6px 0 0 -15px;border-radius:6px;background:linear-gradient(#fff,#bfd0de);box-shadow:0 1px 6px #000b}
-#detents{position:absolute;inset:0;opacity:0;transition:opacity .25s;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
-#detents i{display:block;height:0;position:relative}#detents i:after{content:'';position:absolute;right:calc(50% + 9px);top:0;width:6px;height:1px;background:#a9c8dc}
-#detents span{position:absolute;right:calc(50% + 19px);transform:translateY(-50%);font:500 11px var(--mono);color:#c9dcea}
-#power{font:600 17px/1 var(--mono);color:#eaf4fb}#power.reduced{color:var(--brass)}
+/* The lever: housing, yoke and the light on them are pictures from hardware.py, drawn at --u points to the
+   centimetre. lever.js has the same sizes. The middle of the housing stretches to the height there is. */
+#throttle{--w:84px;--u:calc(var(--w)/5.8);--tone:#a9e1ff;--shine:#3fa9ee;position:absolute;right:var(--r);bottom:calc(var(--bt) + 4px);width:var(--w);height:clamp(266px,47vh,400px);display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:auto;touch-action:none;text-shadow:var(--glow);transition:opacity .5s}
+#throttle.lifting{--tone:#c4ffe4;--shine:#3fd693}#throttle.burning{--tone:#ffdca6;--shine:#ff8d2e}
+#gate{flex:1;width:100%;position:relative;cursor:grab;touch-action:none}#gate:active{cursor:grabbing}#gate:focus{outline:0}#gate:focus-visible:after{content:'';position:absolute;inset:-5px;border:2px solid var(--led);border-radius:16px}
+#gate:before{content:'';position:absolute;inset:calc(var(--u)*-.12) calc(var(--u)*-.12) calc(var(--u)*-.35);border:0 solid transparent;border-image:url(helm/quadrant.webp) 221 0 202 0 fill/calc(var(--u)*4.42) 0 calc(var(--u)*4.04) 0 stretch;mask:linear-gradient(to top,transparent,#000 calc(var(--u)*.34));filter:drop-shadow(0 5px 9px #0008)}
+#travel{position:absolute;inset:calc(var(--u)*4.1) 0 calc(var(--u)*3.95)}#handle{position:absolute;inset:calc(var(--u)*4.6) calc(var(--u)*.2) calc(var(--u)*1.45)}
+/* The light in the groove shows the thrust she really has, on its way to where the lever stands. */
+#rail{position:absolute;left:50%;top:calc(var(--u)*-.16);bottom:calc(var(--u)*-.16);width:calc(var(--u)*.5);margin-left:calc(var(--u)*-.25);border-radius:calc(var(--u)*.25);background:linear-gradient(90deg,#0009,transparent 32% 62%,#0009),linear-gradient(to top,var(--shine),var(--tone)) bottom/100% var(--actual,0%) no-repeat,#060c12b0}
+#rail:before{content:'';position:absolute;inset:0 calc(var(--u)*-1);background:radial-gradient(closest-side,var(--shine),transparent) bottom/100% 200%;clip-path:inset(calc(100% - var(--actual,0%)) 0 0);opacity:.3;mask:linear-gradient(90deg,transparent,#000,transparent)}
+#detents{position:absolute;inset:0;pointer-events:none;color:#b9d2e2}
+#detents i{position:absolute;left:calc(50% - var(--u)*.86);right:calc(50% - var(--u)*.86);height:1px;margin-top:-.5px;background:linear-gradient(90deg,currentColor calc(var(--u)*.36),transparent 0 calc(100% - var(--u)*.36),currentColor 0);opacity:.42}
+#detents i:nth-child(5n+1){left:calc(50% - var(--u)*1.16);right:calc(50% - var(--u)*1.16);background:linear-gradient(90deg,currentColor calc(var(--u)*.66),transparent 0 calc(100% - var(--u)*.66),currentColor 0);opacity:.85}
+#detents i:nth-child(2){top:10%}#detents i:nth-child(3){top:20%}#detents i:nth-child(4){top:30%}#detents i:nth-child(5){top:40%}#detents i:nth-child(6){top:50%}#detents i:nth-child(7){top:60%}#detents i:nth-child(8){top:70%}#detents i:nth-child(9){top:80%}#detents i:nth-child(10){top:90%}#detents i:nth-child(11){top:100%}
+#power{position:absolute;left:50%;bottom:calc(var(--u)*.47);width:calc(var(--u)*4.5);height:calc(var(--u)*1.42);transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:2px;font:600 calc(var(--u)*1.02)/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--tone);text-shadow:0 0 9px var(--shine);border-radius:calc(var(--u)*.3);background:linear-gradient(170deg,#cfe9ff12,transparent 46%)}#power.reduced{color:var(--brass);text-shadow:0 0 9px #d98b2c}
+/* The shadow of the lever stays inside the recess, and lets the light in the groove through. */
+#slot{position:absolute;inset:calc(var(--u)*-.5) calc(var(--u)*-.2) calc(var(--u)*2.5);clip-path:inset(0);pointer-events:none}
+#handle{will-change:transform}
+#handle b{position:absolute;left:50%;top:calc(var(--u)*-1.3);width:calc(var(--u)*6);height:calc(var(--u)*7.5);margin-left:calc(var(--u)*-3);background:url(helm/lever.webp) 0 0/500% 500%;mask:linear-gradient(#000 0 0) 0 0/100% calc(var(--u)*2.3) no-repeat,linear-gradient(90deg,#000 calc(50% - var(--u)*.26),#0002 0 calc(50% + var(--u)*.26),#000 0)}
+#handle i{position:absolute;left:calc(var(--u)*2.01);width:calc(var(--u)*1.98);height:calc(var(--u)*.16);top:calc(var(--u)*(1.22 - var(--lamp,0)));border-radius:3px;background:var(--tone);box-shadow:0 0 calc(var(--u)*.3) var(--shine),0 0 calc(var(--u)*.85) var(--shine);opacity:var(--beat,1)}
 #hud #hyper{position:relative;overflow:hidden;width:58px;height:34px;padding:0;gap:4px;font-size:11px;letter-spacing:0;background:rgba(9,27,46,.36)}
 #hyper i{position:absolute;inset:0;background:linear-gradient(90deg,#1c6fb0,#7fd4ff);clip-path:inset(0 calc(100% - var(--charge,0%)) 0 0);opacity:.85}#hyper svg{position:relative;width:18px;height:18px}
 #leap{position:relative;display:none}#hyper.live{border-color:#d7f1ff!important;box-shadow:0 0 18px #3fa9ee99}#hyper.live #leap{display:block}
 #hyper:disabled,#throttle.lifting #burn{visibility:hidden}
 #hud #burn{width:58px;height:30px;padding:0;font-size:12px;color:var(--brass);background:rgba(9,27,46,.36);border-color:rgba(242,186,101,.3)}#burn:disabled{opacity:.35}#hud #burn.live{background:#c9762c;color:#fff;box-shadow:0 0 14px #ff9b3d88}
 /* On the ground and in the hover the lever rests in the middle: up climbs, down sinks. */
-.lifting #handle{top:calc(100% - var(--lever,50%));background:linear-gradient(#dcfff0,#8ff0c4);transition:top .12s}
-.lifting #rail{background:linear-gradient(to top,rgba(190,220,245,.24) calc(50% - 1px),#8ff0c4 calc(50% - 1px) calc(50% + 1px),rgba(190,220,245,.24) calc(50% + 1px))}
-.lifting #travel:before,.lifting #travel:after{position:absolute;right:calc(50% + 14px);font:600 11px var(--mono);color:#8ff0c4}
-.lifting #travel:before{content:'Up';top:-7px}.lifting #travel:after{content:'Down';bottom:-7px}.lifting #detents{display:none}.lifting #power:after{content:' m/s';font-size:11px;color:var(--muted)}
+.lifting #rail{background:linear-gradient(90deg,#0009,transparent 32% 62%,#0009),linear-gradient(var(--shine) 0 0) 50% 50%/100% 3px no-repeat,#060c12b0}.lifting #rail:before,.lifting #detents{display:none}
+.lifting #travel:before,.lifting #travel:after{content:'';position:absolute;left:calc(50% - var(--u)*.42);width:calc(var(--u)*.84);height:calc(var(--u)*.5);background:var(--shine);filter:drop-shadow(0 0 4px var(--shine))}
+.lifting #travel:before{top:calc(var(--u)*-.1);clip-path:polygon(50% 0,100% 100%,0 100%)}.lifting #travel:after{bottom:calc(var(--u)*-.1);clip-path:polygon(0 0,100% 0,50% 100%)}
+.lifting #power:after{content:'m/s';font-size:.66em;opacity:.8}
 @media(pointer:fine){
- #throttle:not(:hover,:focus-within,.working) :is(#hyper,#burn){opacity:0}#throttle:is(:hover,:focus-within) #detents{opacity:1}
- #hyper,#burn{transition:opacity .25s}#hyper:hover #leap{display:block}.resting #throttle:not(:hover,:focus-within,.working){opacity:.5}
+ #throttle:not(:hover,:focus-within,.working) :is(#hyper,#burn){opacity:0}
+ #hyper,#burn{transition:opacity .25s}#hyper:hover #leap{display:block}
 }
 
 /* What it has cost, while there is something to count. Pressing it opens the report. */
@@ -149,7 +160,7 @@
 @media(max-width:760px){
  #foot{width:var(--free);max-width:none}#event{max-width:calc(100% - 200px);font-size:14px}#warn{font-size:14px;padding:5px 10px}
  #bar{width:min(100%,460px)}#bar:has(:nth-child(4)){width:100%}#bar button{flex:1;min-width:0;padding:0 8px;gap:6px;font-size:13px;height:44px}#bar kbd{display:none}#bar svg{width:17px;height:17px}
- #throttle{bottom:calc(var(--bt) + 62px);height:clamp(180px,30vh,250px)}#stick{bottom:calc(var(--bt) + 62px)}
+ #throttle{bottom:calc(var(--bt) + 62px);height:clamp(250px,42vh,380px)}#stick{bottom:calc(var(--bt) + 62px)}
  #corner{width:min(46vw,190px)}#compass{display:none}#where{gap:8px}
  #glass{width:var(--free);flex-wrap:wrap;gap:6px}#glass .holo{transform:none}#hud:has(#glass:not([hidden])) :is(#throttle,#stick){bottom:calc(var(--bt) + 62vw)}
  .fold-engine #mfd-engine,.fold-flight #mfd-flight,.fold-tactical #mfd-tactical{order:-1}body:not(.fold-engine) #mfd-engine,body:not(.fold-flight) #mfd-flight,body:not(.fold-tactical) #mfd-tactical{flex:1 0 100%}
@@ -162,21 +173,24 @@
 @media(max-height:480px){
  #tally{top:var(--y);right:calc(var(--r) + var(--keys)*44px + 4px);width:172px}#hud #toll{gap:3px;padding:7px 10px}
  #corner{gap:6px;width:170px}#place{font-size:15px}#gauges{width:128px;gap:6px}#harm{width:140px}
- #throttle{height:min(58vh,220px)}#bar button{height:38px}#foot{gap:7px}
+ /* No height to spare: the two keys stand beside the lever. */
+ #throttle{--w:78px;width:calc(var(--w) + 74px);height:min(66vh,290px);display:grid;grid-template:auto auto 1fr/68px var(--w);gap:6px;align-items:start;pointer-events:none}#throttle>*{pointer-events:auto}#gate{grid-area:1/2/4/3;align-self:stretch}
+ #bar button{height:38px}#foot{gap:7px}
  #wheel{gap:4px}.disc{width:min(80vh,94vw)}#wheel .how{display:none}
 }
 /* ---- Fingers. A tip covers some 44 points, so nothing to press is smaller than that. No keyboard, so no key caps. */
 @media(pointer:coarse){
  #hud kbd,.order>i{display:none}
  #hud #tools button{width:46px;height:44px}#meter{right:calc(var(--r) + var(--keys)*52px + 6px)}
- #throttle{width:68px;height:clamp(238px,40vh,350px)}#handle{width:40px;height:16px;margin:-8px 0 0 -20px;border-radius:8px}#rail{width:7px;margin-left:-3.5px}
- #hud :is(#hyper,#burn){width:66px;height:44px;font-size:13px}#hyper svg{width:21px;height:21px}
+ #throttle{height:clamp(300px,60vh,470px)}
+ #hud :is(#hyper,#burn){width:78px;height:44px;font-size:13px}#hyper svg{width:21px;height:21px}
  #hud #bar button{height:50px}#hud #bar .fire{flex-grow:1.5;min-width:84px}#hud #use{min-height:50px;padding-inline:20px}
  #hud :is(#goto,#core,#leg:not(.still)){min-height:46px}#hud .switches button{height:44px}#wheel .pages button{min-height:46px}
  #hud .gauge{min-height:44px}#gauges{gap:0}#hud #bar button{min-width:54px}#untally{overflow:hidden}
  #throttle{bottom:calc(var(--bt) + 62px)}
 }
-@media(pointer:coarse) and (max-width:760px){#event{max-width:calc(100% - 222px)}}
+@media(pointer:coarse) and (min-height:481px){#hud:has(#tally:not([hidden])) #throttle{max-height:calc(100vh - var(--y) - var(--bt) - 242px)}}
+@media(pointer:coarse) and (max-width:760px){#event{max-width:calc(100% - 238px)}}
 /* The wheel has the glass to itself while it is open. */
 @media(pointer:coarse){body:has(#wheel:not([hidden])) :is(#stick,#throttle,#tools,#foot,#corner,#tally){opacity:0}}
 /* Lying down there is no height to spare: the stick and the lever go into the corners and the orders between them. */
@@ -188,7 +202,7 @@
  /* The pages of the wheel stand beside it, so the ring gets the whole height. */
  #wheel{grid-auto-flow:column;align-items:center;gap:26px}#wheel .pages{flex-direction:column}#wheel .pages button{justify-content:flex-start;border-bottom:0;border-left:2px solid transparent;padding-inline:12px;min-width:118px}
  #wheel .pages [aria-selected=true]{border-color:var(--led)}#wheel .disc{width:min(93vh,58vw);font-size:clamp(11px,3.4vh,15px);margin-right:60px}
- #stick{bottom:calc(var(--bt) + 4px)}#throttle{bottom:var(--bt);height:calc(100vh - var(--y) - var(--bt) - 54px);max-height:300px}
+ #stick{bottom:calc(var(--bt) + 4px)}#throttle{bottom:calc(var(--bt) + 4px);height:calc(100vh - var(--y) - var(--bt) - 58px);max-height:320px}#hud :is(#hyper,#burn){width:68px}
  #tally{right:calc(var(--r) + var(--keys)*52px + 4px)}
 }
 /* Where there is no height to spare the gauges stand in a row, for the sign and the number say enough, and the map comes beside them. */
@@ -206,7 +220,7 @@
 /* The outer screen of a folding phone, or half of the inner one: six orders still fit, each as wide as its name. */
 @media(pointer:coarse) and (max-width:440px){
  #foot{grid-template-columns:minmax(0,1fr)}#hud #bar{gap:5px}#hud #bar button{flex:1 1 auto}#hud #bar:has(:nth-child(5)) button{min-width:0;padding:0 2px}#hud #bar .orders{min-width:45px!important}#hud #bar .fire{flex-grow:2;min-width:62px!important}
- #event{max-width:calc(100% - 196px);translate:17px}
+ #event{max-width:calc(100% - 206px);translate:9px}
 }
 /* With the whole screen on an iPad, Safari keeps a button of its own in the corner. It says how far down that reaches. */
 :root:fullscreen #corner{top:max(var(--y),env(fullscreen-inset-top,0px))}

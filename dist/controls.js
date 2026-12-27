@@ -1,5 +1,6 @@
 import {clamp} from './ship.js'
 import {taps,chooser,linger,under,deflect} from './touch.js'
+import {housing,push} from './lever.js'
 export const bindings=['accept','back','lock','systems','minus','plus','aim','fire','view','pause','torpedo','jump','boost','auto','deck','orders']
 export const padName=['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS','D▲','D▼','D◀','D▶']
 export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',Digit7:'floor-6',Digit8:'floor-7',Digit9:'floor-8',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Comma:'yawl',Period:'yawr',Semicolon:'rise',Slash:'sink',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'display',Digit0:'goto',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther',Tab:'orders',Backspace:'idle'}
@@ -19,23 +20,25 @@ export const gateSetting=(pos,top,height)=>10*Math.round(clamp((1-(pos-top)/heig
 const holds=['fire','missile','torpedo','minus','plus','burn','yawl','yawr','rise','sink'],triggers=['fire','missile','torpedo']
 export function controls(ui){
  let down={},prior=[],mouse=null,start=null,joy=[0,0],lastStep=0,mode=false,prevAxis=0,waiting=false
- const gate=document.getElementById('gate'),travel=document.getElementById('travel')
- const lane=document.getElementById('hyper')
+ const gate=document.getElementById('gate'),travel=document.getElementById('travel'),number=document.getElementById('power')
+ const drive=document.getElementById('hyper')
  let dragged=null,gated=false
  const touches=new Map();let spread=0
  // Fingers: what each one is tapping, and the one that is choosing on the wheel.
  const tapping=taps(),choice=chooser((x,y)=>ui.reach(x,y)),aiming=new Map();let brewing=null,rolled=-1e9
  const gap=()=>{const [a,b]=[...touches.values()];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
  function shift(e,fresh=false){
-   const b=travel.getBoundingClientRect(),limit=lane.getBoundingClientRect().bottom
-   if(!b.height)return
-   // Past the top stop the lever enters the hyperdrive gate; easing back out stands it down.
-   const past=lane.offsetHeight>0&&e.clientY<limit-4
+   const b=travel.getBoundingClientRect();if(!b.height)return
+   // Over the ridge above full thrust the lever enters the hyperdrive gate; easing it back out stands the drive down.
+   const up=(b.top-e.clientY)*housing.wide/gate.offsetWidth
+   if(fresh)gated=up>0&&ui.gated()
+   const {past,at}=push(up,!drive.disabled,gated)
    if(past!==gated){gated=past;ui.hyper(past)}
-   ui.lever(clamp(1-(e.clientY-b.top)/b.height,0,1),gateSetting(e.clientY,b.top,b.height),fresh)
+   ui.lever(clamp(1-(e.clientY-b.top)/b.height,0,1),gateSetting(e.clientY,b.top,b.height),{fresh,beyond:up>0?at:null})
  }
  gate.onpointerdown=e=>{
-   if(dragged!==null||ui.inMenu())return
+   // The number at the foot of the housing is there to be read.
+   if(dragged!==null||ui.inMenu()||e.clientY>number.getBoundingClientRect().top)return
    ui.unlock();dragged=e.pointerId;gate.setPointerCapture(dragged);shift(e,true)
    e.preventDefault()
  }

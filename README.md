@@ -38,7 +38,7 @@ Start with **Missions → Accept mission**, or fly straight at the planet.
 | Orders wheel: everything the ship can do | Tab |
 | Display: quiet, clear or full | I |
 | Steer or walk | W A S D |
-| Thrust down, up | Q, R, or the lever |
+| Thrust down, up | Q, R, or the lever. It rests in a notch every ten percent |
 | Burn past full thrust, full stop | Hold Shift, Backspace |
 | Bridge or exterior | V |
 | Leave the chair, use something | B, E |
@@ -67,6 +67,7 @@ Push to dive and pull to climb. Pause has a switch for that, along with the alar
 | --- | --- |
 | Steer or walk | The ring at the lower left. It comes to your thumb |
 | Thrust; in the hover, up and down | The lever on the right |
+| Hyperdrive | Push the lever over the striped stop. Pull it back out to stand down |
 | Give any order | Tap **Orders**, then tap an order or slide to it and let go. Or hold **Orders** and slide straight to it |
 | Walk somewhere, use something, aim, lock on | Tap it |
 | Look around, come closer | Drag, pinch |
@@ -105,10 +106,11 @@ Everything is plain ES modules in `dist/`. Fourteen ideas hold it together.
 12. **A home is data, and a shut door saves work.** `homes.js` describes eight homes as four floor plans, each with an owner, colours and a craft, and any plan can be mirrored. `floors.js` turns that into furniture with footprints, `quarters.js` builds it from a kit of parts, `soft.js` does the upholstery and `books.js` fills the shelves. `company.js` puts the owners where the plan says, and a test walks through every home to see that it works. What is behind a shut door is not drawn: from the room you stand in, `interior.js` follows the open doors and shows only the rooms it reaches. If none of them has a window, the world outside is left out as well.
 13. **Ask the browser, not the name of the device.** `fullscreen.js` looks at what a page may do here and picks one of four ways: a switch, the steps for an iPhone, a hint for a computer, or nothing because the game has the screen already. A new phone that allows more gets the switch without a change to the code. This is feature detection. The rules are plain functions with tests, and the one function that touches the page comes last. `marks.js` works the same way with the instruments: it measures where they stand and moves names and arrows out of their way, so no size of screen needs numbers of its own.
 14. **What is seen first travels first.** `stores.js` is a priority queue of files. Each picture and model is ordered with how soon it will be seen, and moves up when something asks for it sooner. How a file is fetched is handed in, so a test can lose one and watch it being sent for again. `supply.js` picks the smaller edition for a phone, and `unpack.js`, a web worker, decodes pictures beside the game. Until a picture is there, `pictures.js` puts its mean colour in its place. Decks, the land and Concord are generators that stop after every part, and `jobs.js` runs them a few milliseconds per frame. Whoever goes somewhere that is not ready keeps the last picture for a moment and is told why.
+15. **A machine on a page is a picture, a spring and one number.** `hardware.py` models the thrust lever in centimetres and photographs it at 25 angles. `lever.js` holds the same sizes and answers three questions: where the grip is seen, which picture shows it there, and what the hand feels. A notch, a stop and a gate are a few lines of arithmetic, so the tests push the lever without a page, and one test reads both files and fails when their sizes drift apart. `screen.js` only draws the answer, and the flight code only hears a thrust setting, so either side can change without the other.
 
 `grove.js` says where every plant stands, always the same ones, and `woods.js` draws them as pictures that `arbor.js` has taken of a few grown trees from all sides. `game.js` runs the frame loop and turns actions into calls. `lens.js` is the picture pipeline: ambient shadow, weather, bloom, then film response.
 
-`textures.py`, `surfaces.py` and `sounds.py` made the bundled textures and recordings from their sources. You only need them to change those files. Three more tools keep the download small, and `tests.mjs` says when one is due:
+`textures.py`, `surfaces.py`, `sounds.py` and `hardware.py` made the bundled textures, recordings and the helm's hardware. You only need them to change those files, and each says at its head what it needs. Three more tools keep the download small, and `tests.mjs` says when one is due:
 
 ```sh
 node links.mjs      # after adding a code file or an import: the page lists every file, so that all are fetched at once

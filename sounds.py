@@ -150,10 +150,19 @@ def warn():
     note = lambda f: bell(f, .3, .12, ((1, 1), (1.012, .8), (2, .4), (3, .22)), .01)
     return room(lay(1., *[(note(f), t, .6) for f, t in ((622, 0), (466, .15), (622, .36), (466, .51))]), .5, .2, 2600)
 
-@cue(48, .55, True)
+@cue(56, .55)
 def shift():
-    n = count(.3)
-    return room(lay(.4, (take('mechanical/mechanical-switch-heavy', speed=.7), 0, .8), (take('impacts/impact-light-soft', speed=.62), .012, .6), (voice(shape(n, [(0, 118), (.3, 74)]), .3, saw[:5])*shape(n, [(0, 0), (.03, .16), (.3, 0)]), .02, 1)), .24, .14, 2400)
+    # The lever falling into a notch: a dry steel click and the weight behind it. Four takes, for a hand that runs through several.
+    parts = []
+    for i, (fast, deep) in enumerate(((.92, .6), (.86, .56), (.97, .63), (.9, .53))):
+        parts += [(band(take('mechanical/mechanical-switch-heavy', speed=fast), 420, 6800), i*.4, .62), (band(take('mechanical/mechanical-latch-light', speed=fast*.8), 900, 7600), i*.4+.004, .26), (band(take('impacts/impact-light-soft', speed=deep), 60, 900), i*.4+.006, .8)]
+    return room(lay(1.6, *parts), .16, .1, 2800)
+
+@cue(56, .72)
+def latch():
+    # Over the ridge and home into the hyperdrive gate: the edge gives, then the lever lands on its stop.
+    ring = bell(312, .7, .16, ((1, 1), (2.76, .5), (5.4, .22)), .002)
+    return room(lay(1.1, (band(take('mechanical/mechanical-ratchet-heavy', secs=.12, speed=.8), 300, 6000), 0, .3), (band(take('mechanical/mechanical-lock-heavy', speed=.72), 120, 6500), .05, .9), (take('impacts/impact-medium-soft', speed=.55), .062, .95), (ring, .066, .05)), .34, .16, 2600)
 
 @cue(56, .5)
 def scan():
@@ -452,13 +461,41 @@ def roll():
 
 @loop(11)
 def hum():
-    # The ship herself: air through ducts, current in the walls, engines a long way aft.
+    # The ship herself: air through ducts, current in the walls, engines a long way aft. Her chord belongs to the
+    # note of the drive, and the player bends both by the same amount, so the two never rub against each other.
     secs, t = 11, np.arange(count(11))/SR
     turns = lambda f: round(f*secs)/secs
-    chord = np.stack([sum(a*np.sin(2*np.pi*turns(f+d*s/11)*t+k*1.7) for k, (f, a, d) in enumerate(((58, 1, 3), (87.3, .5, -4), (116.4, .42, 5), (174, .16, -6), (233, .07, 7)))) for s in (0, 1)], 1)
+    chord = np.stack([sum(a*np.sin(2*np.pi*turns(f+d*s/11)*t+k*1.7) for k, (f, a, d) in enumerate(((55.05, 1, 1), (73.4, .6, -1), (110.1, .4, 2), (146.8, .2, -2), (220.2, .1, 3)))) for s in (0, 1)], 1)
     ducts = wide(secs, 48, 420, 61, 1.3)*drift(secs, .3, 62, .75, 1)[:, None]
     vents = wide(secs, 500, 2600, 64, 1.1)*drift(secs, .2, 65, .7, 1)[:, None]
     return chord*.34+ducts*.5+vents*.085
+
+@loop(16, 64, .12)
+def drive():
+    # Cruising. One deep note, and enough of its overtones that a small speaker carries it as well; under it the
+    # weight of the drive, over it the rush of what she is burning. Nothing in it beats faster than a slow breath.
+    # The player raises the pitch and opens the top as she goes faster.
+    secs, t = 16, np.arange(count(16))/SR
+    turns = lambda f: round(f*secs)/secs
+    note = [sum(a*drift(secs, .13+.015*k, 300+40*side+k, .6, 1)*(np.sin(2*np.pi*turns(36.7*k)*t+1.3*k)+.6*np.sin(2*np.pi*turns(36.7*k*1.0032+.07*side)*t+2.1*k))
+                for k, a in ((1, .3), (2, 1), (3, .7), (4, .56), (5, .24), (6, .4), (8, .3), (9, .13), (10, .1), (12, .13), (16, .05))) for side in (0, 1)]
+    weight = wide(secs, 34, 260, 311, 1.7)*drift(secs, .3, 312, .82, 1)[:, None]
+    grain = cycle(band(take('sci-fi-sounds/spaceEngineLow_000', speed=.74), 70, 620), secs, 1.4)
+    rush = wide(secs, 260, 1500, 313, 1.7)*drift(secs, .22, 314, .72, 1)[:, None]
+    flow = wide(secs, 900, 5200, 315, 1.5)*drift(secs, .3, 316, .6, 1)[:, None]
+    breath = 1+.09*np.sin(2*np.pi*turns(.31)*t)
+    return (np.stack(note, 1)*.36+weight*.42+grain[:, None]*.34+rush*.3)*breath[:, None]+flow*.11
+
+@loop(10, 64, .12)
+def surge():
+    # The drive under load, while she gathers way or burns past her rating: the same note an octave up with an edge
+    # on it, and pressure behind it.
+    secs, t = 10, np.arange(count(10))/SR
+    turns = lambda f: round(f*secs)/secs
+    edge = np.stack([sum(np.sin(2*np.pi*turns(73.4*k*(1+.002*side))*t+k*k*.7)/k**1.15*drift(secs, .5, 330+k+20*side, .5, 1) for k in range(1, 15)) for side in (0, 1)], 1)
+    roar = wide(secs, 60, 900, 331, 1.2)*drift(secs, 1.6, 332, .72, 1)[:, None]
+    fire = cycle(band(take('sci-fi-sounds/thrusterFire_003', speed=.62), 160, 2600), secs, 1.4)
+    return warm(edge*.34+roar*.5+fire[:, None]*.5+wide(secs, 700, 4200, 333, 1.2)*.12, .9)
 
 @loop(9)
 def wind():

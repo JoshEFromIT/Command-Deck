@@ -31,6 +31,7 @@
 <link rel="modulepreload" href="jets.js">
 <link rel="modulepreload" href="approach.js">
 <link rel="modulepreload" href="conn.js">
+<link rel="modulepreload" href="lever.js">
 <link rel="modulepreload" href="follow.js">
 <link rel="modulepreload" href="gunner.js">
 <link rel="modulepreload" href="gunnery.js">
@@ -182,9 +183,10 @@
 <div id="throttle" aria-label="Propulsion" hidden>
   <button id="hyper" data-act="jump" aria-label="Hyperdrive"><i></i><span id="leap"></span></button>
   <div id="gate" role="slider" tabindex="0" aria-label="Thrust setting" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="thrustHelp">
-   <div id="travel"><div id="rail"></div><div id="detents"></div><div id="handle"></div></div>
+   <div id="travel"><div id="rail"></div><div id="detents"></div></div>
+   <output id="power" for="gate">0%</output>
+   <div id="slot"><div id="handle"><b><i></i></b></div></div>
   </div>
-  <output id="power" for="gate">0%</output>
   <button id="burn" data-act="burn" aria-label="Hold for burn">Burn</button>
   <span class="sr" id="thrustHelp">Drag the lever or select a notch. Use arrow keys to change thrust by ten percent.</span>
 </div>

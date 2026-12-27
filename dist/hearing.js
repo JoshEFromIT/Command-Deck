@@ -18,21 +18,28 @@ export const acoustics=[
 ]
 const silent=()=>({gain:0,rate:1,cut:9000})
 // The loops and their length in seconds; each file holds a little more than one turn.
-export const loops={hum:11,wind:9,fury:8,field:8,jets:7,deep:12,shore:15,crowd:14,park:15,works:13,lance:5,scrape:6,siren:16,city:14,rain:13,blaze:12}
+export const loops={hum:11,drive:16,surge:10,wind:9,fury:8,field:8,jets:7,deep:12,shore:15,crowd:14,park:15,works:13,lance:5,scrape:6,siren:16,city:14,rain:13,blaze:12}
 
 export function surround(s,p){
  const out=Object.fromEntries(Object.keys(loops).map(k=>[k,silent()])),a=p.air,inside=!p.out&&!p.ground,deck=acoustics[p.deck]
  const under=p.airborne?smooth(.45,1,a.sub):0,open=1-under
  // The ship's own voice. Without power it stops, which is the loudest thing that can happen.
  const dead=Math.max(clamp(p.outage||0,0,1),clamp((s.blackout||0)*1.2-.3,0,1))
- out.hum=inside?{gain:(p.deck>=ASHORE?.12:.38)*(1-.92*dead),rate:.98+.05*s.speedNow/100-.25*dead,cut:p.walk?4200:3400}:{gain:p.ground?0:.1,rate:1,cut:700}
+ // Cruising: the note of the drive rises and opens up with her speed, and the hum of the hull is bent with it. While
+ // she gathers way, burns or jumps it works hard, and settles again once she has the speed the lever asks for.
+ const ashore=inside&&p.deck>=ASHORE,pace=clamp(s.speedNow/100,0,1.3),jump=p.trip?.type==='jump'?Math.sin(p.trip.fraction*Math.PI)**2:0
+ const ask=((p.burn?130:p.motion?.target??s.speed)-s.speedNow)/60,strain=Math.max(ask>0?Math.min(1,ask):Math.min(.4,-ask*.4),p.burn?.8:0,jump)*(1-dead)
+ const felt=ashore||p.ground?0:(inside?.35+1.5*deck.engine:1)*(p.docked||p.landed?.3:1),pitch=.86+.27*pace+.4*jump-.25*dead
+ out.hum=inside?{gain:(ashore?.12:.34)*(1-.92*dead),rate:ashore?1:pitch,cut:p.walk?4200:3400}:{gain:p.ground?0:.1,rate:pitch,cut:700}
+ out.drive={gain:felt*(1-dead)*(.17+(inside?.4:.5)*pace**.8+.2*jump),rate:pitch,cut:inside?(620+900*pace+700*jump)*(.76+deck.engine):1700+5200*pace}
+ out.surge={gain:felt*strain*(inside?.3:.5),rate:pitch+.04*strain,cut:inside?640+560*strain:3000+3600*strain}
  // Moving air: its pressure goes with density and the square of speed.
  const push=p.airborne?Math.sqrt(density(a.h))*Math.abs(a.v)/60:0,cloud=p.airborne?clamp(p.murk||0,0,1):0,gale=clamp(p.gale||0,0,1)
  const rush=Math.min(1.15,push)*(1+.35*cloud)*open
  out.wind={gain:Math.max(rush*(inside?.42:.72),p.ground?.13:0,gale*.75),rate:.84+.3*Math.min(1.3,push)+.2*gale,cut:gale>.05?1200+4200*gale:inside?360+1000*Math.min(1,push):900+8000*Math.min(1,push)}
  // Burning air, and the drives held above their rating.
  const blaze=p.airborne?smooth(.06,1.5,a.plasma)*open:0
- out.fury={gain:Math.max(blaze*(inside?.7:.95),p.burn?(inside?.2:.34):0),rate:blaze>.1?.8+.18*Math.min(1.6,a.plasma):1.25,cut:inside?520+620*blaze:2400+5600*blaze}
+ out.fury={gain:Math.max(blaze*(inside?.7:.95),p.burn?(inside?.08:.24):0),rate:blaze>.1?.8+.18*Math.min(1.6,a.plasma):1.25,cut:inside?520+620*blaze:2400+5600*blaze}
  // The lift field hums, and the jets that carry her roar: loudest as she leaves the ground.
  const lifting=p.airborne&&a.hover?1:0,q=p.jets||{lift:0,side:0},gas=clamp(q.lift*.85+q.side*.4,0,1.2)
  out.jets={gain:gas*open*(inside?.4:.72),rate:.84+.22*q.lift+.1*q.side,cut:inside?380+260*gas:1500+5200*gas}

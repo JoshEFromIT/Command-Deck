@@ -54,7 +54,7 @@ export const manual=[
 // The same for fingers. It comes first where the game is played on a touch screen.
 export const gestures=[
  ['Stick','Steers, and walks. It comes to your thumb wherever you set it down near the ring.'],
- ['Lever','Thrust. In the hover up climbs and down sinks, and she keeps her height when you let go. Push it past the top to charge the hyperdrive, ease it back to stand down.'],
+ ['Lever','Thrust. In the hover up climbs and down sinks, and she keeps her height when you let go. It falls into a notch every ten percent. Push it over the striped stop to charge the hyperdrive, and pull it back out to stand down.'],
  ['Tap','A place on the floor to walk there, a console to use it, a building to aim at it, a ship to lock on to it.'],
  ['Drag the view','Looks around. Pinch with two fingers to come closer or draw back.'],
  ['Orders','Tap to open the wheel, then tap an order or slide to it and let go. Or hold Orders, slide straight to the one you want and lift your finger.'],

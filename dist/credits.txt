@@ -69,7 +69,7 @@ Metal and plastic from ambientCG (CC0 Textures), https://ambientcg.com/, CC0
 
 SOUND
 
-Console, doors, gear, drives, weapons, impacts, weather, water, surf, crowds, the park and
+Console, thrust lever, doors, gear, drives, weapons, impacts, weather, water, surf, crowds, the park and
 the foundry: layered by sounds.py from CC0 recordings over sound made for this project
 Sci-fi Sounds, Impact Sounds and RPG Audio by Kenney, CC0
 https://kenney.nl/assets/sci-fi-sounds
@@ -93,6 +93,11 @@ https://freesound.org/people/alexo400/sounds/543404/
 Footsteps from Impact Sounds and RPG Audio by Kenney, CC0
 These excerpts have been edited for interactive playback.
 https://creativecommons.org/publicdomain/zero/1.0/
+
+CONTROLS AT THE HELM
+
+Thrust lever and its housing: designed, modelled and rendered for this project by hardware.py,
+with Blender as the tool, https://www.blender.org/
 
 PLANTS AND GROUND
 

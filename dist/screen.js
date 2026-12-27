@@ -10,6 +10,7 @@ import {flightInfo} from './approach.js'
 import {following} from './trouble.js'
 import {battleSpool} from './battle.js'
 import {installBoard,drawBoard} from './board.js'
+import {film,housing,lamp,picture,swing} from './lever.js'
 
 const $=id=>document.getElementById(id),root=document.body
 // One memory for everything written to the page: a value goes out only when it is new.
@@ -20,14 +21,17 @@ const shown=(id,on)=>put(id+'?',!!on,v=>$(id).hidden=!v)
 const mark=(name,on)=>put('body.'+name,!!on,v=>root.classList.toggle(name,v))
 const style=(id,name,value)=>put(id+name,value,v=>$(id).style.setProperty(name,v))
 
-let list=[],drawn=-1,remember=()=>{}
-const touch=matchMedia('(pointer:coarse)'),rest=5000
+let list=[],drawn=-1,remember=()=>{},moved=0,beat=0
+const kept=[],yoke={at:0,v:0}
+const touch=matchMedia('(pointer:coarse)'),still=matchMedia('(prefers-reduced-motion:reduce)'),rest=5000
 const readings=[['field','shield','Shields'],['hull','hull','Hull'],['air','air','Oxygen']]
 // `keepTips` stores how often each tip has been shown.
 export function installScreen(keepTips){
  remember=keepTips;installBoard()
  $('gauges').innerHTML=readings.map(([zone,ic,name])=>'<button class="gauge" data-act="diagnose-'+zone+'" hidden>'+icon(ic)+'<span>'+name+'</span><b></b><i></i></button>').join('')
- $('detents').innerHTML=Array.from({length:11},(_,i)=>'<i>'+(i%5?'':'<span>'+(100-i*10)+'</span>')+'</i>').join('')
+ $('detents').innerHTML='<i></i>'.repeat(11)
+ // The lever's pictures are fetched now, so that it is whole when it is first seen.
+ for(const name of ['quadrant','lever'])kept.push(Object.assign(new Image(),{src:'helm/'+name+'.webp'}))
  $('tape').innerHTML=Array.from({length:41},(_,i)=>'<i>'+(i%5===0?'<span></span>':'')+'</i>').join('')
  $('pause').innerHTML=icon('pause');$('hyper').insertAdjacentHTML('beforeend',icon('jump'))
 }
@@ -66,11 +70,10 @@ function corner(s,p,n){
 }
 // ---- The lever: thrust under way, a rate of climb on the ground and in the hover.
 function lever(s,p,n){
- shown('throttle',n.lever);if(!n.lever)return
+ shown('throttle',n.lever);if(!n.lever){moved=0;return}
  const lifting=p.landed||p.airborne&&p.air.hover,climb=p.landed?0:p.air.vh*6,setting=Math.round(p.motion.target),gate=$('gate')
- put('setting',setting,v=>{gate.setAttribute('aria-valuenow',v);gate.style.setProperty('--setting',v+'%')})
+ put('setting',setting,v=>gate.setAttribute('aria-valuenow',v))
  put('lifting',lifting,v=>$('throttle').classList.toggle('lifting',v))
- if(lifting)style('gate','--lever',(50+50*(p.lever||(p.auto||p.landing?.go?0:p.stepped||0))).toFixed(1)+'%')
  text('power',lifting?(climb>.05?'+':climb<-.05?'−':'')+Math.abs(climb).toFixed(1):Math.round(s.speedNow)+'%')
  put('power!',s.speed-s.speedNow>=1,v=>$('power').classList.toggle('reduced',v))
  style('gate','--actual',Math.min(100,s.speedNow).toFixed(1)+'%')
@@ -79,8 +82,21 @@ function lever(s,p,n){
  put('hyper!',charging,v=>$('hyper').classList.toggle('live',v))
  put('hyper?',!p.trip&&!p.airborne&&!p.landed&&(!s.running||!!s.battle),v=>$('hyper').disabled=!v)
  text('leap',charging?((1-p.nav.spool)*(s.battle?battleSpool:2.4)).toFixed(1)+' s':p.dest)
- put('burn!',!!p.burn,v=>$('burn').classList.toggle('live',v));put('burn?',s.heat<85&&!lifting,v=>$('burn').disabled=!v)
+ put('burn!',!!p.burn,v=>{$('burn').classList.toggle('live',v);$('throttle').classList.toggle('burning',v)});put('burn?',s.heat<85&&!lifting,v=>$('burn').disabled=!v)
  put('working',charging||!!p.burn||lifting,v=>$('throttle').classList.toggle('working',v))
+ // The lever goes where the hand has it, or where the ship has set it, on a spring.
+ const now=performance.now(),dt=(now-moved)/1000,held=p.grip!=null,lift=p.lever||(p.auto||p.landing?.go?0:p.stepped||0)
+ const aim=held?p.grip:lifting?.5+.5*lift:charging&&p.nav.gated?2:setting/100
+ if(!moved||still.matches)Object.assign(yoke,{at:aim,v:0});else swing(yoke,aim,dt,lifting&&!held)
+ moved=now
+ style('handle','transform','translateY(calc('+(100-100*Math.min(1,yoke.at)).toFixed(2)+'% - '+(Math.max(0,yoke.at-1)*housing.gate).toFixed(3)+'*var(--u)))')
+ put('film',picture(yoke.at),i=>{
+   const e=$('handle').firstElementChild,rows=film.frames/film.row
+   e.style.backgroundPosition=i%film.row/(film.row-1)*100+'% '+Math.floor(i/film.row)/(rows-1)*100+'%';e.style.setProperty('--lamp',lamp(i).toFixed(3))
+ })
+ // Its light beats while the hyperdrive charges, faster as the charge builds.
+ beat=charging?beat+dt*(5+13*p.nav.spool):0
+ style('handle','--beat',charging?(.62+.38*Math.cos(beat)).toFixed(2):'1')
 }
 // ---- The action bar, and the prompt for whatever is in front of the captain.
 function buttons(s,p,n){

@@ -20,6 +20,7 @@ import {thrusterState,work} from './thrusters.js'
 import {jets} from './jets.js'
 import {startApproach,advance,atmosphericFX,meetAir,leaveAir,clearance} from './approach.js'
 import {conn} from './conn.js'
+import {notched} from './lever.js'
 import {chaser,chase,modes as chaseModes} from './follow.js'
 import {gunner,reading} from './gunner.js'
 import {strike as seek} from './gunnery.js'
@@ -298,11 +299,17 @@ function carried(dt){
  }
 }
 // The lever sets thrust under way, and a rate of climb on the ground or in the hover.
-function lever(v,setting,fresh){if(!helmsman.lever(p.menu?null:v,fresh))setThrust(setting)}
+// `p.grip` is where the hand has it, and what the page draws; `beyond` is set above full thrust, up to 2 in the gate.
+function lever(v,setting,{fresh,beyond}={}){
+ if(p.menu)v=null
+ if(!helmsman.lever(v,fresh))setThrust(setting)
+ if(v===null){p.grip=null;return}
+ p.grip=helmsman.lifting()?.5+.5*p.lever:beyond??notched(v);p.nav.gated=beyond>1.5
+}
 function setThrust(next){
  if(p.walk||p.docked||p.trip||p.menu||helmsman.lifting()||next===p.motion.target)return
  if(p.auto&&p.auto.name!=='hold')helmsman.release()
- p.missions.assist=false;p.motion.target=next;sound('shift')
+ p.missions.assist=p.nav.gated=false;p.motion.target=next;sound('shift')
  if(next===0||next===100)sound('thrust')
 }
 function visit(id){
@@ -343,10 +350,10 @@ function hyperdrive(on=!p.nav.charging){
  if(on){
    const reason=refusal('jump',s,p)
    if(reason){s.say(reason);return}
-   p.missions.assist=false;sound('warp')
+   p.missions.assist=false;sound('latch');sound('warp')
    s.say('Hyperdrive spooling · '+p.dest,3)
- }else{sound('shift');s.say('Hyperdrive stood down',1.5)}
- p.nav.charging=on
+ }else{sound('latch');s.say('Hyperdrive stood down',1.5)}
+ p.nav.charging=p.nav.gated=on
 }
 // Missions and menus depart through here, so a jump always spools first.
 function depart(type){
@@ -757,7 +764,7 @@ const wide=fullscreen({wish,store:on=>keep('whole',on?'on':'off'),told(how){
 }})
 p.way=wide.way;p.whole=wide.whole();$('full').hidden=p.way!=='switch'
 const input=controls({
-  unlock,action:act,tap:pointAt,thrust:setThrust,lever,look,zoom,hyper:hyperdrive,inMenu:()=>!!p.menu,reading:()=>!!p.menu&&p.menu!=='orders',
+  unlock,action:act,tap:pointAt,thrust:setThrust,lever,look,zoom,hyper:hyperdrive,gated:()=>p.nav.charging&&p.nav.gated,inMenu:()=>!!p.menu,reading:()=>!!p.menu&&p.menu!=='orders',
   // The thumb on a trigger has little room, so the sight goes further than it does.
   sweep(dx,dy){if(!sweep(dx*1.7,dy*1.7))look(dx*.006,dy*.006)},
   point(x,y){if(p.menu==='orders')point(p,x,y)},onWheel:()=>p.menu==='orders',reach:(x,y)=>onWheel(p,x,y),stir(){p.stirred=performance.now()},hover,
