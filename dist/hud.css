@@ -127,7 +127,7 @@
 #wheel .pages{display:flex;gap:4px}#wheel .pages button{backdrop-filter:none;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;min-height:38px;padding:6px 14px;color:var(--muted);font:600 15px/1 var(--display)}#wheel .pages [aria-selected=true]{color:#fff;border-color:var(--led)}
 .disc{position:relative;width:min(70vh,94vw,600px);aspect-ratio:1;font-size:clamp(11px,min(1.85vh,2.6vw),15px)}
 .disc>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.disc g{cursor:pointer}.disc g.empty{pointer-events:none}.wedge{fill:rgba(11,34,58,.8);stroke:rgba(131,216,245,.22);stroke-width:1.2;transition:fill .12s}.empty .wedge{fill:rgba(11,34,58,.2);stroke:none}
+.disc g{cursor:pointer}.disc g.empty{cursor:default}.wedge{fill:rgba(11,34,58,.8);stroke:rgba(131,216,245,.22);stroke-width:1.2;transition:fill .12s}.empty .wedge{fill:rgba(11,34,58,.2);stroke:none}
 .rim{fill:none;stroke:none;stroke-width:4;stroke-linecap:round}.on .rim{stroke:#8ff0c4}.hot .rim{stroke:var(--brass)}
 .at .wedge{fill:rgba(62,140,206,.72);stroke:#c8ecfb}.at.no .wedge{fill:rgba(74,86,100,.7)}
 .order{position:absolute;width:25%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:.4em;text-align:center;pointer-events:none;color:#e9f3fa;text-wrap:balance}.order b{font:600 1em/1.15 var(--display)}
@@ -136,27 +136,58 @@
 #wheel .how{margin:0;color:var(--muted);font-size:13px;text-align:center}
 
 /* ---- The stick, for thumbs */
-#stick{position:absolute;left:var(--x);bottom:calc(var(--bt) + 58px);display:grid;place-items:center;width:104px;aspect-ratio:1;border-radius:50%;border:1.5px solid #cfe6f55c;background:radial-gradient(#0f141966,#0f14192e);pointer-events:auto;touch-action:none}
-#stick i{width:42%;aspect-ratio:1;border-radius:50%;background:#d5e9f58c;box-shadow:0 1px 8px #0008}
+#stick{position:absolute;left:var(--x);bottom:calc(var(--bt) + 62px);display:grid;place-items:center;width:clamp(104px,14vmin,136px);aspect-ratio:1;border-radius:50%;border:1.5px solid #cfe6f55c;background:radial-gradient(#0f141966,#0f14192e);pointer-events:auto;touch-action:none;transition:translate .18s,border-color .18s}
+/* The thumb need not look: the ground around the ring counts as the ring, and it comes to where the thumb lands. */
+#stick:before{content:'';position:absolute;inset:-34px -34px -10px -24px;border-radius:40%}
+#stick i{width:42%;aspect-ratio:1;border-radius:50%;background:#d5e9f58c;box-shadow:0 1px 8px #0008;transition:transform .16s}
+#stick.held{border-color:#cfe6f5b0}#stick.held,#stick.held i{transition:border-color .1s}#stick.held i{background:#e6f4fdc8}
 @media(pointer:fine){#stick{display:none}}.pad #stick{display:none}
-/* No keyboard, so no key caps. */
-@media(pointer:coarse){#hud kbd,.order>i{display:none}}
 
 /* ---- Small screens */
 @media(max-width:760px){
  #foot{width:calc(100vw - 2*var(--x));max-width:none}#event{max-width:calc(100% - 200px);font-size:14px}#warn{font-size:14px;padding:5px 10px}
- #bar{width:min(100%,460px)}#bar button{flex:1;min-width:0;padding:0 8px;gap:6px;font-size:13px;height:44px}#bar kbd{display:none}#bar svg{width:17px;height:17px}
+ #bar{width:min(100%,460px)}#bar:has(:nth-child(4)){width:100%}#bar button{flex:1;min-width:0;padding:0 8px;gap:6px;font-size:13px;height:44px}#bar kbd{display:none}#bar svg{width:17px;height:17px}
  #throttle{bottom:calc(var(--bt) + 62px);height:clamp(180px,30vh,250px)}#stick{bottom:calc(var(--bt) + 62px)}
  #corner{width:min(46vw,190px)}#compass{display:none}#where{gap:8px}
  #glass{width:calc(100vw - 2*var(--x));flex-wrap:wrap;gap:6px}#glass .holo{transform:none}#hud:has(#glass:not([hidden])) :is(#throttle,#stick){bottom:calc(var(--bt) + 62vw)}
  .fold-engine #mfd-engine,.fold-flight #mfd-flight,.fold-tactical #mfd-tactical{order:-1}body:not(.fold-engine) #mfd-engine,body:not(.fold-flight) #mfd-flight,body:not(.fold-tactical) #mfd-tactical{flex:1 0 100%}
  #wheel .pages button{padding:6px 9px;font-size:14px}
 }
-@media(max-width:420px){#hud #bar button{flex-direction:column;gap:3px;height:50px;font-size:12px;padding:0 3px;letter-spacing:-.01em}#bar button span{white-space:nowrap}#stick,#throttle{bottom:calc(var(--bt) + 68px)}#stick{width:92px}}
+/* Where the names would not fit beside the pictures, they go under them. */
+@media(max-width:420px){#hud #bar button{flex-direction:column;gap:3px;height:50px;font-size:12px;padding:0 3px;letter-spacing:-.01em}}
+@media(max-width:560px){#hud #bar:has(:nth-child(4)) button{flex-direction:column;gap:3px;height:50px;font-size:12px;padding:0 3px;letter-spacing:-.01em}}
+@media(max-width:960px){#hud #bar:has(:nth-child(5)) button{flex-direction:column;gap:3px;height:50px;font-size:12px;padding:0 6px;letter-spacing:-.01em}}
 @media(max-height:480px){
  #tally{top:var(--y);right:calc(var(--x) + 136px);width:172px}#hud #toll{gap:3px;padding:7px 10px}
  #corner{gap:6px;width:170px}#place{font-size:15px}#gauges{width:128px;gap:6px}#harm{width:140px}
- #throttle{height:min(58vh,220px)}#bar button{height:38px}#foot{gap:7px}#stick{width:88px;bottom:calc(var(--bt) + 6px)}
- #wheel{gap:4px}.disc{width:min(80vh,94vw)}#wheel .how{display:none}#wheel .pages button{min-height:30px}
+ #throttle{height:min(58vh,220px)}#bar button{height:38px}#foot{gap:7px}
+ #wheel{gap:4px}.disc{width:min(80vh,94vw)}#wheel .how{display:none}
+}
+/* ---- Fingers. A tip covers some 44 points, so nothing to press is smaller than that. No keyboard, so no key caps. */
+@media(pointer:coarse){
+ #hud kbd,.order>i{display:none}
+ #hud #tools button{width:46px;height:44px}#meter{right:calc(var(--x) + 162px)}
+ #throttle{width:68px;height:clamp(238px,40vh,350px)}#handle{width:40px;height:16px;margin:-8px 0 0 -20px;border-radius:8px}#rail{width:7px;margin-left:-3.5px}
+ #hud :is(#hyper,#burn){width:66px;height:44px;font-size:13px}#hyper svg{width:21px;height:21px}
+ #hud #bar button{height:50px}#hud #bar .fire{flex-grow:1.5;min-width:84px}#hud #use{min-height:50px;padding-inline:20px}
+ #hud :is(#goto,#core,#leg:not(.still)){min-height:46px}#hud .switches button{height:44px}#wheel .pages button{min-height:46px}
+ #hud .gauge{min-height:44px}#gauges{gap:0}#hud #bar button{min-width:54px}#untally{overflow:hidden}
+ #throttle{bottom:calc(var(--bt) + 62px)}
+}
+@media(pointer:coarse) and (max-width:760px){#event{max-width:calc(100% - 222px)}}
+/* The wheel has the glass to itself while it is open. */
+@media(pointer:coarse){body:has(#wheel:not([hidden])) :is(#stick,#throttle,#tools,#foot,#corner,#tally){opacity:0}}
+/* Lying down there is no height to spare: the stick and the lever go into the corners and the orders between them. */
+@media(pointer:coarse) and (max-height:480px){
+ #foot{width:max-content;max-width:calc(100vw - 2*var(--x) - 226px)}#event{max-width:100%}#bar,#bar:has(:nth-child(4)){width:auto}
+ #hud #bar button{flex:0 1 auto;padding:0 13px;min-width:62px}
+ #hud #bar:has(:nth-child(4)) button{flex-direction:column;gap:3px;font-size:12px;padding:0 9px;letter-spacing:-.01em}
+ #hud #bar:has(:nth-child(6)) button{padding:0 5px;min-width:0}#hud #bar .fire{flex:1 1 74px}
+ #hud .gauge{min-height:35px}#map{position:absolute;left:calc(100% - 14px);top:30px}
+ /* The pages of the wheel stand beside it, so the ring gets the whole height. */
+ #wheel{grid-auto-flow:column;align-items:center;gap:26px}#wheel .pages{flex-direction:column}#wheel .pages button{justify-content:flex-start;border-bottom:0;border-left:2px solid transparent;padding-inline:12px;min-width:118px}
+ #wheel .pages [aria-selected=true]{border-color:var(--led)}#wheel .disc{width:min(93vh,58vw);font-size:clamp(11px,3.4vh,15px);margin-right:60px}
+ #stick{bottom:calc(var(--bt) + 4px)}#throttle{bottom:var(--bt);height:calc(100vh - var(--y) - var(--bt) - 54px);max-height:300px}
+ #tally{right:calc(var(--x) + 160px)}
 }
 @media(prefers-reduced-motion:reduce){.face,.tab i,#bar,#throttle{transition:none}#core{animation:none!important}}

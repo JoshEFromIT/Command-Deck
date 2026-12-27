@@ -43,7 +43,7 @@ const tips=[
  [(s,p)=>s.duel&&s.incoming&&s.enemyGun!=='Lance'&&s.evade<1,s=>'Change thrust by '+s.evadeBy+' to throw it off','dodge'],
  [(s,p)=>s.battle&&!p.walk,(s,p)=>'Hold Fire · Turn a strong shield to the attack','battle'],
  [(s,p)=>s.combat&&!p.walk,()=>'Hold Fire · Torpedo when their shield is down','fight'],
- [(s,p)=>inAir(p)&&p.guns?.armed&&!advice(p.air)[1],(s,p)=>p.pad?'RT beams · X missiles · LS torpedo · B rail gun':p.fingers?'Tap what you want to hit, then hold Beams':'Space beams · C missiles · Z torpedo · B rail gun','guns'],
+ [(s,p)=>inAir(p)&&p.guns?.armed&&!advice(p.air)[1],(s,p)=>p.pad?'RT beams · X missiles · LS torpedo · B rail gun':p.fingers?'Tap what you want to hit · Hold Beams and slide to sweep':'Space beams · C missiles · Z torpedo · B rail gun','guns'],
  [(s,p)=>inAir(p)&&advice(p.air)[0],(s,p)=>advice(p.air)[0]],
  [(s,p)=>inAir(p),(s,p)=>p.pad?'Left stick flies her · LB RB thrust · RT brakes':'Push to dive, pull to climb · Slow down low to hover','air'],
  [(s,p)=>p.landed&&!p.walk,()=>'Raise the lever to lift off','landed'],

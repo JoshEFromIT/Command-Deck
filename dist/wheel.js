@@ -15,9 +15,15 @@ export function installWheel(){
   Array.from({length:8},(_,i)=>'<div class="order" style="left:'+(50+Math.sin(i*step)*middle/5.68).toFixed(2)+'%;top:'+(50-Math.cos(i*step)*middle/5.68).toFixed(2)+'%"></div>').join('')+
   '<div class="hub"><small></small><b></b><span></span></div></div><p class="how"></p>'
  // A mouse points by direction, so the whole wedge answers and so does the space outside it.
- $('wheel').addEventListener('pointermove',e=>{if(e.pointerType==='mouse')point.at?.(...toward(e))})
+ $('wheel').addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&!e.buttons)point.at?.(...toward(e.clientX,e.clientY))})
 }
-const toward=e=>{const b=$('wheel').querySelector('.disc').getBoundingClientRect(),r=b.width/2;return [(e.clientX-b.left-r)/r,(e.clientY-b.top-r)/r]}
+const toward=(x,y)=>{const b=$('wheel').querySelector('.disc').getBoundingClientRect(),r=b.width/2;return [(x-b.left-r)/r,(y-b.top-r)/r]}
+// What lies under a finger. An order there is lit up; the middle and the space outside let go of it.
+export function reach(p,x,y){
+ const [u,v]=toward(x,y),r=Math.hypot(u,v),where=r<.41?'hub':r>1.1?'outside':'order';p.wheel.at=-1
+ if(where==='order')point(p,u,v,.41)
+ return where
+}
 // Turns a direction into a slot. A resting stick leaves the choice where it was.
 export function point(p,x,y,least=.45){
  const r=Math.hypot(x,y);if(r<least)return
@@ -36,8 +42,7 @@ export function drawWheel(s,p){
  const rings=root.querySelectorAll('[data-slot]'),labels=root.querySelectorAll('.order')
  list.forEach((o,i)=>{
    const g=rings[i],e=labels[i];g.classList.toggle('empty',!o);e.hidden=!o
-   if(!o){g.removeAttribute('data-act');return}
-   g.dataset.act='slot-'+i
+   if(!o)return
    for(const [k,v] of [['on',o.on],['no',!!o.why],['at',w.at===i],['hot',o.hot&&!o.why]]){g.classList.toggle(k,v);e.classList.toggle(k,v)}
    e.innerHTML=icon(o.icon)+'<b>'+o.label+'</b>'+(p.pad?'':'<i>'+(i+1)+'</i>')
  })
@@ -46,6 +51,6 @@ export function drawWheel(s,p){
  hub.children[1].textContent=o?o.label:'Orders'
  hub.children[2].textContent=o?o.why||o.note:'Time runs at a quarter speed'
  hub.classList.toggle('no',!!o?.why)
- const how=p.pad?'Point with a stick · A gives the order · LB RB pages · B closes':p.fingers?'Tap an order · Tap outside the wheel to close':'1–8 or point and click · Q R pages · Tab closes'
+ const how=p.pad?'Point with a stick · A gives the order · LB RB pages · B closes':p.fingers?'Tap an order, or slide to it and let go · Tap outside to close':'1–8 or point and click · Q R pages · Tab closes'
  if(said!==how)root.querySelector('.how').textContent=said=how
 }

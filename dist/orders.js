@@ -162,7 +162,8 @@ export function bar(s,p){
    city:()=>atLift(p)?['transit','stop-0']:['deck','transit'],
    pad:()=>['accept']
  }[now]()
- return [...list,'orders']
+ // The right thumb reaches the end of the row most easily, so on a touch screen the trigger stands there.
+ return [...p.fingers&&list[0]==='fire'?list.reverse():list,'orders']
 }
 // Close enough to the city that putting in there is the likely next thing.
 const harbour=p=>p.harbour==='Concord'&&p.sector==='Vesper'&&p.nav.city?.range<.55

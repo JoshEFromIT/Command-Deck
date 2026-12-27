@@ -50,6 +50,17 @@ export const manual=[
   ['M','Map of the deck','D◀'],['1–9','Pick a deck in the lift']],
   notes:['Return to the chair on the bridge to fly again.']}
 ]
+// The same for fingers. It comes first where the game is played on a touch screen.
+export const gestures=[
+ ['Stick','Steers, and walks. It comes to your thumb wherever you set it down near the ring.'],
+ ['Lever','Thrust. In the hover up climbs and down sinks, and she keeps her height when you let go. Push it past the top to charge the hyperdrive, ease it back to stand down.'],
+ ['Tap','A place on the floor to walk there, a console to use it, a building to aim at it, a ship to lock on to it.'],
+ ['Drag the view','Looks around. Pinch with two fingers to come closer or draw back.'],
+ ['Orders','Tap to open the wheel, then tap an order or slide to it and let go. Or hold Orders, slide straight to the one you want and lift your finger.'],
+ ['Beams','Fire while you hold. Slide your thumb without lifting it and the beams draw across the ground.'],
+ ['Missile, Torpedo','Hold Missile for a salvo of eight. Hold Torpedo to load two or three warheads: they go when you let go.'],
+ ['Thrusters','In open space choose Thrusters on the wheel and the stick slides her sideways, up and down.']
+]
 export const topics=[
  ['Entry','Follow the planet marker and fly straight at it. A shallow glide keeps the hull cool. The heat shield takes the worst of it but wears down.'],
  ['Thrusters','Small jets round the hull move her sideways, up and down without turning her. She is heavy: they take a moment to get her going and as long to stop her. A hard slide throws off a missile. You can see them fire from the outside view.'],

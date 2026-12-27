@@ -1,4 +1,5 @@
 import {clamp} from './ship.js'
+import {taps,chooser,linger,under,deflect} from './touch.js'
 export const bindings=['accept','back','lock','systems','minus','plus','aim','fire','view','pause','torpedo','jump','boost','auto','deck','orders']
 export const padName=['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS','D▲','D▼','D◀','D▶']
 export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'land',ShiftLeft:'brisk',Digit4:'floor-3',Digit5:'floor-4',Digit6:'floor-5',Digit1:'floor-0',Digit2:'floor-1',Digit3:'floor-2',Digit7:'floor-6',Digit8:'floor-7',Digit9:'floor-8',KeyZ:'torpedo',KeyE:'accept',KeyB:'back',KeyX:'lock',KeyY:'systems',KeyQ:'minus',KeyR:'plus',KeyL:'aim',Space:'fire',KeyV:'view',Escape:'pause',KeyJ:'jump',KeyP:'boost',KeyF:'auto',KeyM:'deck',KeyT:'drill',KeyG:'gear',KeyK:'heatshield',Comma:'yawl',Period:'yawr',Semicolon:'rise',Slash:'sink',Enter:'accept',ArrowUp:'up',ArrowDown:'down',KeyI:'display',Digit0:'goto',Equal:'nearer',Minus:'farther',NumpadAdd:'nearer',NumpadSubtract:'farther',Tab:'orders',Backspace:'idle'}
@@ -15,13 +16,15 @@ export function readPad(g,prev,dz){
 }
 export const gateSetting=(pos,top,height)=>10*Math.round(clamp((1-(pos-top)/height)*10,0,10))
 // Buttons that act for as long as they are held.
-const holds=['fire','missile','torpedo','minus','plus','burn','yawl','yawr','rise','sink']
+const holds=['fire','missile','torpedo','minus','plus','burn','yawl','yawr','rise','sink'],triggers=['fire','missile','torpedo']
 export function controls(ui){
  let down={},prior=[],mouse=null,start=null,joy=[0,0],lastStep=0,mode=false,prevAxis=0,waiting=false
  const gate=document.getElementById('gate'),travel=document.getElementById('travel')
  const lane=document.getElementById('hyper')
  let dragged=null,gated=false
  const touches=new Map();let spread=0
+ // Fingers: what each one is tapping, and the one that is choosing on the wheel.
+ const tapping=taps(),choice=chooser((x,y)=>ui.reach(x,y)),aiming=new Map();let brewing=null,rolled=-1e9
  const gap=()=>{const [a,b]=[...touches.values()];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
  function shift(e,fresh=false){
    const b=travel.getBoundingClientRect(),limit=lane.getBoundingClientRect().bottom
@@ -43,12 +46,12 @@ export function controls(ui){
    const options={Home:0,End:100,ArrowUp:current+10,ArrowRight:current+10,ArrowDown:current-10,ArrowLeft:current-10,PageUp:current+20,PageDown:current-20}
    if(e.code in options){e.preventDefault();e.stopPropagation();ui.unlock();ui.thrust(clamp(options[e.code]))}
  }
- let stick=document.getElementById('stick'),nub=stick.firstElementChild
+ const stick=document.getElementById('stick'),nub=stick.firstElementChild;let hand=null
  function switchTo(pad){
    if(pad===mode)return
    mode=pad;document.body.classList.toggle('pad',pad);ui.pad(pad)
  }
- function reset(){down={};touches.clear();joy=[0,0];mouse=start=dragged=null;lastStep=0;nub.style.transform='none'}
+ function reset(){down={};touches.clear();tapping.clear();choice.drop();aiming.clear();brewing=null;mouse=start=dragged=null;lastStep=0;letGo()}
  function press(action){
    down[action]=true;ui.action(action)
  }
@@ -64,32 +67,39 @@ export function controls(ui){
  document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();ui.pause()}})
  addEventListener('pointerdown',e=>{
    switchTo(false);ui.unlock();ui.stir()
-   const btn=e.target.closest('button,[data-act]')
-   if(btn){let act=btn.dataset.act
-     if(holds.includes(act)){
-       btn.setPointerCapture(e.pointerId);press(act)
-       btn.onlostpointercapture=()=>{delete down[act]}
-     }
-   } else if(e.target.id==='world'&&!ui.inMenu()){
+   const btn=e.target.closest('button,[data-act]'),act=btn?.dataset.act
+   if(ui.onWheel()&&!btn){if(!choice.busy)choice.begin(e.pointerId,e.clientX,e.clientY);return}
+   if(btn&&holds.includes(act)){
+     btn.setPointerCapture(e.pointerId);press(act)
+     btn.onlostpointercapture=()=>{delete down[act]}
+     if(e.pointerType!=='mouse'&&triggers.includes(act))aiming.set(e.pointerId,e)
+   }else if(e.pointerType!=='mouse'&&e.target.id!=='world'&&performance.now()-rolled>90){     // a touch that stops a rolling list is not a tap
+     tapping.press(e.pointerId,e.clientX,e.clientY,e.target)
+     if(act==='orders')brewing={id:e.pointerId,t:performance.now()}
+   }
+   if(!btn&&e.target.id==='world'&&!ui.inMenu()){
      touches.set(e.pointerId,e);e.target.setPointerCapture(e.pointerId)
      // A second finger turns the drag into a pinch until both are lifted.
      if(touches.size===2){spread=gap();mouse=start=null}
      else if(touches.size===1)start=mouse=e
    }
  })
- addEventListener('click',e=>{
-    const channel=e.target.closest('[data-zone]')?.dataset.zone
-    if(channel){ui.action('select-'+channel);return}
-    const btn=e.target.closest('button,[data-act]')
-    if(btn){
-      let act=btn.dataset.act
-      if(!holds.includes(act)||!e.detail)ui.action(act)
-    }else if(['overlay','wheel'].includes(e.target.id))ui.action('close')
- })
+ // What a tap, a click or the Enter key on a control does.
+ function pressed(target,held){
+   const channel=target.closest('[data-zone]')?.dataset.zone
+   if(channel){ui.action('select-'+channel);return}
+   const act=target.closest('button,[data-act]')?.dataset.act
+   if(act){if(!holds.includes(act)||!held)ui.action(act)}
+   else if(target.id==='overlay')ui.action('close')
+ }
+ addEventListener('click',e=>{if(!e.detail||!tapping.echo(e.clientX,e.clientY))pressed(e.target,!!e.detail)})
  addEventListener('pointermove',e=>{
    ui.stir()
    if(e.pointerType==='mouse'&&!e.buttons)ui.hover?.(...e.target.id==='world'?[e.clientX,e.clientY]:[null])
+   tapping.move(e.pointerId,e.clientX,e.clientY);choice.move(e.pointerId,e.clientX,e.clientY)
    if(touches.has(e.pointerId))touches.set(e.pointerId,e)
+   // The thumb that holds a trigger aims it as well.
+   const a=aiming.get(e.pointerId);if(a){ui.sweep(e.clientX-a.clientX,e.clientY-a.clientY);aiming.set(e.pointerId,e)}
    if(touches.size===2){const now=gap();if(spread>8&&now>8)ui.zoom(spread/now);spread=now;return}
    if(mouse?.pointerId===e.pointerId){if(start&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)>8)start=null;ui.look((e.clientX-mouse.clientX)*.006,(e.clientY-mouse.clientY)*.006);mouse=e}
  })
@@ -99,21 +109,39 @@ export function controls(ui){
    e.preventDefault();ui.zoom(Math.exp(clamp(e.deltaY*(e.deltaMode?18:1),-120,120)*(e.ctrlKey?.011:.0016)))
  },{passive:false})
  for(let type of ['pointerup','pointercancel'])addEventListener(type,e=>{
-   touches.delete(e.pointerId)
+   touches.delete(e.pointerId);aiming.delete(e.pointerId);if(brewing?.id===e.pointerId)brewing=null
+   const lifted=type==='pointerup'
+   if(lifted&&e.pointerType!=='mouse')ui.unlock()       // Safari lets sound begin when a finger leaves the glass, not when it lands
+   if(choice.busy){if(lifted){const order=choice.end(e.pointerId,e.clientX,e.clientY);if(e.pointerType!=='mouse')tapping.note(e.clientX,e.clientY);if(order)ui.action(order)}else choice.drop(e.pointerId)}
+   if(lifted){const on=tapping.lift(e.pointerId,e.clientX,e.clientY);if(on?.isConnected)pressed(on,true)}else tapping.drop(e.pointerId)
    if(e.pointerId===mouse?.pointerId){
    if(start&&type==='pointerup')ui.tap(e.clientX,e.clientY)
    mouse=start=null
  }})
  for(const type of ['gesturestart','gesturechange'])addEventListener(type,e=>e.preventDefault(),{passive:false})
- stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);stick.onpointermove(e)}
- stick.onpointermove=e=>{
-   if(!stick.hasPointerCapture(e.pointerId))return
-   let b=stick.getBoundingClientRect(),h=b.width*.38
-   joy=[e.clientX-b.x-b.width*.5,e.clientY-b.y-b.height*.5].map(x=>clamp(x/h,-1,1))
-   nub.style.transform='translate('+joy.map(v=>v*h+'px').join(',')+')'
+ // A long press belongs to the game, not to a menu of the browser's.
+ addEventListener('contextmenu',e=>e.preventDefault())
+ addEventListener('scroll',()=>{rolled=performance.now()},{capture:true,passive:true})
+ // Safari takes a drag from the edge of the glass for a page turn, and shows nothing as pressed
+ // until someone listens for touches.
+ for(const e of [document.getElementById('world'),stick,gate])e.addEventListener('touchstart',t=>{if([...t.changedTouches].some(o=>o.clientX<34||o.clientX>innerWidth-34))t.preventDefault()},{passive:false})
+ document.addEventListener('touchstart',()=>{},{passive:true})
+ stick.onpointerdown=e=>{
+   if(hand)return
+   const b=stick.getBoundingClientRect();hand={id:e.pointerId,x:b.x+b.width/2,y:b.y+b.height/2,reach:b.width*.38,at:[0,0]}
+   hand.at=under(hand.at,e.clientX-hand.x,e.clientY-hand.y,0)
+   stick.setPointerCapture(e.pointerId);stick.classList.add('held');steer(e)
  }
- stick.onlostpointercapture=()=>{joy=[0,0];nub.style.transform='none'}
+ stick.onpointermove=e=>{if(e.pointerId===hand?.id)steer(e)}
+ stick.onlostpointercapture=e=>{if(e.pointerId===hand?.id)letGo()}
+ function steer(e){
+   const {reach}=hand,x=e.clientX-hand.x,y=e.clientY-hand.y,at=hand.at=under(hand.at,x,y,reach),dx=x-at[0],dy=y-at[1],k=Math.min(1,reach/(Math.hypot(dx,dy)||1))
+   joy=deflect(dx,dy,reach);stick.style.translate=at.map(v=>v.toFixed(1)+'px').join(' ');nub.style.transform='translate('+(dx*k).toFixed(1)+'px,'+(dy*k).toFixed(1)+'px)'
+ }
+ function letGo(){hand=null;joy=[0,0];stick.classList.remove('held');stick.style.translate='none';nub.style.transform='none'}
  return {reset,read(dt,dz){
+   // A finger that stays on the Orders button opens the wheel under itself, and can slide on to an order.
+   if(brewing&&performance.now()-brewing.t>linger*1000){const {id}=brewing;brewing=null;tapping.drop(id);if(!ui.inMenu()){ui.action('orders');choice.begin(id,0,0,'button')}}
    let g
    try{g=Array.from(navigator.getGamepads()).find(v=>v?.connected)}catch{}
    if(!g&&mode){switchTo(false);reset();ui.pause()}

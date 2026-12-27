@@ -62,7 +62,7 @@ import {duties} from './duties.js'
 import {shipAudio,alarms} from './sound.js'
 import {controls} from './controls.js'
 import {refusal,situation,swaps,slots} from './orders.js'
-import {installWheel,drawWheel,point,turnPage,chosen} from './wheel.js'
+import {installWheel,drawWheel,point,reach as onWheel,turnPage,chosen} from './wheel.js'
 import {marks} from './marks.js'
 import {installScreen,drawScreen} from './screen.js'
 import {drawMenu,refreshMenu,moveChoice,choice,highlight} from './ui.js'
@@ -630,6 +630,12 @@ function followDamage(){
  const list=trouble(s).filter(o=>o.section===e.section);if(!list.length)return
  watchedAt=s.t;lastWatched='';toDamage(list,s.battle?4.5:6.5)
 }
+// On a touch screen the beams follow the finger across the city.
+function sweep(dx,dy){
+ const at=p.guns.aim&&p.guns.armed&&p.airborne&&pins.place(p.guns.aim);if(!at)return false
+ const h=seek(...sightline(at[0]+dx,at[1]+dy));if(h)Object.assign(p.guns,{point:h.at,on:h.lot,lock:null})
+ return true
+}
 // Pinch, wheel or +/-: outside it moves the camera, inside it narrows the view.
 function zoom(factor){
  if(p.menu||p.lift||p.trip?.type==='jump')return
@@ -640,14 +646,16 @@ function look(dx,dy){
  p.gaze=null;if(p.watch)leaveDamage()
  idle=0
  // On a touch screen, dragging while the beams burn draws them across the city.
- if(p.guns.trigger&&p.fingers&&p.guns.aim&&p.airborne){const at=pins.place(p.guns.aim);if(at){const h=seek(...sightline(at[0]+dx/.006,at[1]+dy/.006));if(h)Object.assign(p.guns,{point:h.at,on:h.lot,lock:null})}return}
+ if(p.guns.trigger&&p.fingers&&sweep(dx/.006,dy/.006))return
  if(p.out){p.orbit-=dx*p.sens;p.elev=clamp(p.elev+dy*p.sens,p.landed?.045:p.airborne?-.08:-1.3,1.37)}
  else{p.look-=dx*p.sens;p.tilt=clamp(p.tilt-dy*p.sens,-1.37,1.37)}
 }
-$('map').addEventListener('click',()=>act('deck'))
+$('map').dataset.act='deck'
 const input=controls({
   unlock,action:act,tap:pointAt,thrust:setThrust,lever,look,zoom,hyper:hyperdrive,inMenu:()=>!!p.menu,reading:()=>!!p.menu&&p.menu!=='orders',
-  point(x,y){if(p.menu==='orders')point(p,x,y)},stir(){p.stirred=performance.now()},hover,
+  // The thumb on a trigger has little room, so the sight goes further than it does.
+  sweep(dx,dy){if(!sweep(dx*1.7,dy*1.7))look(dx*.006,dy*.006)},
+  point(x,y){if(p.menu==='orders')point(p,x,y)},onWheel:()=>p.menu==='orders',reach:(x,y)=>onWheel(p,x,y),stir(){p.stirred=performance.now()},hover,
   pad(v){p.pad=v;if(p.menu)highlight(p)},
   pause(){if(!p.menu&&last)menu('pause')}
 })
