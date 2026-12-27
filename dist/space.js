@@ -4,11 +4,11 @@ const rand=rng(9924)
 export const home=V(-.825,.403,-.51).normalize()
 export function universe(scene){
  const sky=group(scene)
- const nebula=picture('assets/starmap.jpg',2048);nebula.colorSpace=T.SRGBColorSpace
+ const nebula=picture('assets/starmap.jpg',{color:true})
  const backdrop=mesh(sky,new T.SphereGeometry(2800,56,40),lit(0xb4c2dc,{map:nebula,side:T.BackSide,depthWrite:false}))
  backdrop.material.fog=false;backdrop.rotation.set(.1,1.86,-.27);backdrop.renderOrder=-5
  // Colored gas behind the star field.
- const gas=picture('vapor.jpg');gas.colorSpace=T.SRGBColorSpace
+ const gas=picture('vapor.jpg',{color:true})
  const nebulae=mesh(backdrop,new T.SphereGeometry(2750,48,32),lit(0x35598c,{map:gas,side:T.BackSide,depthWrite:false,transparent:true,blending:T.AdditiveBlending,fog:false}))
  nebulae.rotation.set(.5,2.3,.6);nebulae.renderOrder=-5
  for(let i=0;i<3;i++){
@@ -25,7 +25,7 @@ export function universe(scene){
  const world=group(sky)
  world.position.copy(f.clone().addScaledVector(right,.50).addScaledVector(up,.27).normalize().multiplyScalar(1250))
  const light=right.clone().negate().addScaledVector(up,.4).addScaledVector(f,.45).normalize()
- const tex=picture('assets/globe.jpg',2048),clouds=picture('assets/clouds.jpg',2048)
+ const tex=picture('assets/globe.jpg'),clouds=picture('assets/clouds.jpg')
  tex.wrapS=clouds.wrapS=T.RepeatWrapping
  // Linear HDR shading: sunlit surface, ocean glint, raised cloud deck, a reddened
  // terminator, settlements on the night side and haze that thickens toward the limb.
@@ -97,7 +97,7 @@ export function universe(scene){
    }`
  }))
  const moon=group(sky,-182,98,-970)
- const moonBall=mesh(moon,new T.SphereGeometry(137,80,50),mat.clone());moonBall.material.uniforms.globe.value=picture('assets/moon.jpg',1280);moonBall.material.uniforms.lunar.value=1;moonBall.material.uniforms.vapor.value=clouds;moonBall.material.uniforms.sun.value=V(.74,.58,.24).normalize()
+ const moonBall=mesh(moon,new T.SphereGeometry(137,80,50),mat.clone());moonBall.material.uniforms.globe.value=picture('assets/moon.jpg');moonBall.material.uniforms.lunar.value=1;moonBall.material.uniforms.vapor.value=clouds;moonBall.material.uniforms.sun.value=V(.74,.58,.24).normalize()
  moonBall.rotation.y=2.24
  let source=group(sky)
  source.position.copy(f.clone().addScaledVector(right,-.31).addScaledVector(up,.159).normalize().multiplyScalar(1700))

@@ -232,8 +232,6 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  const {Ship}=await import('./dist/ship.js'),v=new Ship();v.speed=80;const before=v.speedNow
  for(let i=0;i<4;i++)v.wreck(hardpoints.plates.drive.p,up,95);for(let i=0;i<60*10;i++)v.update(1/60);assert(v.frame.shed.starboardPod);v.speed=80;assert(v.speedNow<before*.6&&v.hp.drive<100);assert(!v.failed,'losing an engine is survivable')
  v.wreck(near,up,95);const air=v.pressure;for(let i=0;i<120;i++)v.update(1/60);assert(v.pressure<air,'an open breach vents the cabin')
- const {floorAt}=await import('./dist/displays.js').catch(()=>({}))
- if(floorAt){assert.equal(floorAt({x:.2,y:1-90/384}),0);assert.equal(floorAt({x:.8,y:1-90/384}),7);assert.equal(floorAt({x:.8,y:1-355/384}),13)}
  console.log('Hull sections, breaches, containment, crew loss and engine separation passed')
 }
 
@@ -849,6 +847,39 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(const i of app.icons){const png=readFileSync(new URL(i.src,at));assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),i.sizes)}
  for(const [,file] of readFileSync(new URL('index.html',at),'utf8').matchAll(/(?:href|src)="([\w./-]+)/g))assert.ok(existsSync(new URL(file,at)),'the page asks for '+file)
  console.log('Full screen and the marks passed')
+}
+{// The stores: what is seen soonest travels first, however late it was ordered, and a lost file is sent for again.
+ const {stores,soon}=await import('./dist/stores.js'),{proceed}=await import('./dist/jobs.js'),sent=[],way={},tick=async(n=6)=>{while(n--)await Promise.resolve()}
+ const fetching=file=>{sent.push(file);return new Promise((ok,no)=>way[file]={ok:()=>{ok(file.toUpperCase());return tick()},no:()=>{no(Error('lost'));return tick(12)}})}
+ const store=stores(fetching,{hands:2,again:1,wait:()=>Promise.resolve()}),a=store.order('a',soon.later),first=store.order('b',soon.first);store.order('c',soon.near);store.order('d',soon.later);assert.equal(store.order('a',soon.later),a,'one file, one order')
+ await tick();assert.deepEqual(sent,['b','c'],'sorted before the first one leaves, and no more than there are hands');store.order('d',soon.bridge);await way.b.ok();assert.equal(await first,'B');assert.deepEqual(sent,['b','c','d'],'sooner is moved up')
+ store.order('e',soon.now);await tick();assert.equal(sent.at(-1),'e','what is needed now does not wait for a hand');assert.deepEqual(store.tally(soon.first),{here:1,all:2});store.drop('b');assert.equal(await store.order('b'),undefined,'given up once it has been handed over')
+ await way.e.no();assert.equal(sent.at(-1),'e','asked for again');await way.e.ok();assert.equal(await store.order('e'),'E');await way.c.ok();await way.d.ok();assert.equal(sent.at(-1),'a');const lost=assert.rejects(a);await way.a.no();await way.a.no();await lost;await store.settled();assert.deepEqual(store.tally(),{here:5,all:5});assert.equal(sent.length,7)
+ // Building in steps: a job without a limit is finished, one with a limit does one part at least.
+ const job=function*(){for(let i=0;i<5;i++)yield;return 'done'};assert.deepEqual(proceed(job()),{done:true,value:'done'});const slow=job();for(let i=0;i<5;i++)assert.equal(proceed(slow,0).done,false);assert.equal(proceed(slow,0).value,'done')
+ // The page lists every code file, so that none has to be found first.
+ const {listed,wanted}=await import('./links.mjs');assert.deepEqual(listed(),wanted(),'the list of code files is out of date: run node links.mjs')
+ // Every picture has a tone to stand in for it, and a phone gets none that is larger than it can show.
+ const {pocket,tones}=await import('./dist/pocket.js'),{readdirSync,readFileSync,existsSync}=await import('node:fs'),at=new URL('./dist/',import.meta.url),skies=['starmap','globe','clouds','vapor']
+ const read=file=>readFileSync(new URL(file,at)),size=b=>{if(b.toString('latin1',8,12)==='WEBP'){const kind=b.toString('latin1',12,16);return kind==='VP8X'?[1+b.readUIntLE(24,3),1+b.readUIntLE(27,3)]:kind==='VP8L'?[1+(b.readUInt32LE(21)&16383),1+(b.readUInt32LE(21)>>14&16383)]:[b.readUInt16LE(26)&16383,b.readUInt16LE(28)&16383]}
+   for(let i=2;i<b.length;){const m=b[i+1],n=b.readUInt16BE(i+2);if(m>=0xc0&&m<=0xcf&&![0xc4,0xc8,0xcc].includes(m))return [b.readUInt16BE(i+7),b.readUInt16BE(i+5)];i+=2+n}}
+ const small=new Map(Object.entries(pocket).flatMap(([kind,names])=>names.split(' ').map(n=>[n,'assets/pocket/'+n+'.'+kind]))),unused=/denim_fabric|metal_plate_02|stratus|satin-(nor|color)|title/
+ const all=readdirSync(new URL('assets',at)).filter(f=>/\.jpg$/.test(f)&&!unused.test(f)).map(f=>'assets/'+f).concat('vapor.jpg');assert.ok(all.length>50)
+ for(const file of all){const name=file.replace(/.*\/|\.\w+$/g,''),given=small.get(name)||file,most=skies.includes(name)?2048:1024;assert.match(tones[name]||'',/^[\da-f]{6}$/,'no tone for '+name+': run pocket.py');assert.ok(Math.max(...size(read(given)))<=most,given+' is too large for a phone: run pocket.py')}
+ globalThis.matchMedia??=()=>({matches:true});const {opening,edition}=await import('./dist/supply.js');for(const file of opening)assert.ok(all.includes(file)&&existsSync(new URL(edition(file),at)),file)
+ // A model for phones has the same shape as the full one and pictures of 512 pixels at most.
+ const parts=file=>{const b=read(file),n=b.readUInt32LE(12),j=JSON.parse(b.toString('utf8',20,20+n));return {j,view:i=>{const v=j.bufferViews[i],o=28+n+(v.byteOffset||0);return b.subarray(o,o+v.byteLength)}}}
+ const shapes=readdirSync(new URL('assets',at),{recursive:true}).filter(f=>/\.glb$/.test(f)&&!/pocket/.test(f)).map(f=>'assets/'+f.replace(/\\/g,'/'));assert.ok(shapes.length>25)
+ for(const file of shapes){
+   const own=small.get(file.replace(/.*\/|\.glb$/g,'')),full=parts(file),less=parts(own||file),shown=new Set((full.j.images||[]).map(i=>i.bufferView));assert.deepEqual({...less.j,bufferViews:0,buffers:0},{...full.j,bufferViews:0,buffers:0},file+' differs on a phone: run pocket.py')
+   for(let i=0;i<full.j.bufferViews.length;i++)if(!shown.has(i))assert.ok(less.view(i).equals(full.view(i)),file+' has another shape on a phone: run pocket.py')
+   if(/crew/.test(file)||own)for(const i of less.j.images||[])if(/webp|jpeg/.test(i.mimeType))assert.ok(Math.max(...size(less.view(i.bufferView)))<=512,file+' has a large picture for a phone: run pocket.py')
+   assert.ok(!full.j.nodes.some(n=>n.extras)||!/crew/.test(file),file+' carries notes: run slim.py')}
+ // The crew's movements are packed: every turn is a whole number, and every clip and joint the game asks for is there.
+ for(const k of 'fm'){const {j}=parts('assets/crew/moves-'+k+'.glb'),names=new Set(j.nodes.map(n=>n.name));assert.deepEqual(j.animations.map(c=>c.name).sort(),['desk','idle','listen','look','read','run','talk','walk','work'])
+   for(const n of ['Bip01','Bip01 Neck','Bip01 Head','Bip01 Spine1','Bip01 L UpperArm','Bip01 R UpperArm','Bip01 L Thigh','Bip01 R Thigh','Bip01 L Calf','Bip01 R Calf'])assert.ok(names.has(n)||names.has(n.replace(/ /g,'_')),n)
+   for(const c of j.animations)for(const {sampler,target} of c.channels)if(target.path==='rotation')assert.ok(j.accessors[c.samplers[sampler].output].normalized,'movements are not packed: run slim.py')}
+ console.log('Stores, steps, the list of files and the editions for phones passed')
 }
 {// Light travels through a grid of cubes made from the triangles of a deck. In a room with one window
  // the distances are exact, rays end where geometry says, a lamp keeps its surface however it lies,

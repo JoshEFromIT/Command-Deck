@@ -1,7 +1,8 @@
 // The ship's company. Bodies are scanned people with motion-captured movement (see credits.txt).
 // Paths and posts are plain data, so routes and doors work before any model has loaded.
-import {T,V,PI,group,rng,slim} from './art.js'
-import {GLTFLoader} from './assets/loader.js'
+import {T,V,PI,group,rng} from './art.js'
+import {model,arrived} from './models.js'
+import {soon} from './supply.js'
 import {clamp,room} from './ship.js'
 import {volumes} from './rooms.js'
 import {rise,free as open,FIRST,ashore} from './floors.js'
@@ -49,9 +50,6 @@ for(const [deck,a,b] of [[3,4,1],[4,6,0],[5,3,5]]){
  posts.push([deck,1,34,a,{round:spine}],[deck,8.23,16.3,b,{round:aisle}])
 }
 
-const loader=new GLTFLoader(),files=new Map()
-const fetchOnce=path=>files.get(path)??files.set(path,loader.loadAsync('assets/crew/'+path+'.glb').then(g=>{slim(g.scene,512);return g})).get(path)
-
 // SkinnedMesh.clone keeps the original skeleton. Each copy needs its own bones to move alone.
 function cloneRig(source){
  const copy=source.clone(true),twin=new Map(),from=[],to=[]
@@ -63,10 +61,14 @@ function cloneRig(source){
  return copy
 }
 // The clips were captured on one skeleton. Scale the hip height so other people's feet stay down.
-function fitted(clip,ratio){
- const copy=clip.clone()
- for(const t of copy.tracks)if(t.name.endsWith('.position'))t.values=t.values.map(v=>v*ratio)
- return copy
+// Only that is a body's own: every turn of a joint is shared by the whole crew.
+const gaits=new Map()
+function gait(id,clips,ratio){
+ if(!gaits.has(id))gaits.set(id,clips.map(c=>new T.AnimationClip(c.name,c.duration,c.tracks.map(t=>{
+   if(!t.name.endsWith('.position'))return t
+   const own=t.clone();own.values=own.values.map(v=>v*ratio);return own
+ }))))
+ return gaits.get(id)
 }
 
 // Residents wear their own clothes. Each piece of a uniform is one flat colour, so the dye finds
@@ -91,7 +93,9 @@ class Actor{
    this.stand=group(level,0,rise(x,z,d)+y,0);this.g=group(this.stand,x,0,z);this.g.rotation.y=yaw
    this.g.scale.setScalar(.985+random()*.03)
    this.offset=random()*9
-   Promise.all([fetchOnce('crew-'+id),fetchOnce('moves-'+(women.has(id)?'f':'m'))]).then(([body,moves])=>this.dress(body.scene,moves)).catch(e=>console.warn('Crew model unavailable',e.message))
+   // The bridge crew is met first, then whoever works on the smaller decks.
+   const rank=d===0&&x<17?soon.bridge:d<FIRST?soon.near:soon.later,fetched=file=>model('assets/crew/'+file+'.glb',rank)
+   Promise.all([fetched('crew-'+id),fetched('moves-'+(women.has(id)?'f':'m'))]).then(([body,moves])=>{this.dress(body.scene,moves);arrived.push([this.g,rank])}).catch(e=>console.warn('Crew model unavailable',e.message))
  }
  dress(scene,moves){
    const body=cloneRig(scene);body.scale.setScalar(.01)
@@ -99,7 +103,7 @@ class Actor{
    const hip=o=>o.getObjectByName('Bip01').position.y||1
    const ratio=hip(scene)/hip(moves.scene)
    this.mixer=new T.AnimationMixer(body);this.clips={}
-   for(const c of moves.animations)this.clips[c.name]=this.mixer.clipAction(fitted(c,ratio))
+   for(const c of gait(this.id,moves.animations,ratio))this.clips[c.name]=this.mixer.clipAction(c)
    this.bones=Object.fromEntries(['Neck','Head','Spine1','L_UpperArm','R_UpperArm','L_Thigh','R_Thigh','L_Calf','R_Calf'].map(n=>[n,body.getObjectByName('Bip01_'+n)]))
    this.g.add(body);this.body=body
    this.play(this.rest,0);this.mixer.update(this.offset)

@@ -11,15 +11,20 @@ const drop=.15                                   // how far a roof lies below it
 
 // The topmost face of a form over a place in its unit box: how high, and whether one can build on it.
 export function topOf({p,n,u,w}){
- const faces=[];for(let i=0;i<p.length;i+=9){const v=i/3;if(n[i+1]>.2)faces.push({p:p.slice(i,i+9),flat:n[i+1]>.99&&u[v*2+1]<0&&u[v*2+1]>-.5,lip:w[v*4+2]!==0})}
+ const faces=[]
+ for(let i=0;i<p.length;i+=9){
+   if(n[i+1]<=.2)continue
+   const v=i/3,[ax,ay,az,bx,by,bz,cx,cy,cz]=p.slice(i,i+9),d=(bz-cz)*(ax-cx)+(cx-bx)*(az-cz);if(abs(d)<1e-9)continue
+   faces.push({x0:min(ax,bx,cx)-1e-5,x1:max(ax,bx,cx)+1e-5,z0:min(az,bz,cz)-1e-5,z1:max(az,bz,cz)+1e-5,cx,cz,ia:(bz-cz)/d,ib:(cx-bx)/d,ja:(cz-az)/d,jb:(ax-cx)/d,ay,by,cy,flat:n[i+1]>.99&&u[v*2+1]<0&&u[v*2+1]>-.5,lip:w[v*4+2]!==0})
+ }
  return (x,z)=>{
-   let best=null
+   let best=null,high=0
    for(const f of faces){
-     const [ax,ay,az,bx,by,bz,cx,cy,cz]=f.p,d=(bz-cz)*(ax-cx)+(cx-bx)*(az-cz);if(abs(d)<1e-9)continue
-     const i=((bz-cz)*(x-cx)+(cx-bx)*(z-cz))/d,j=((cz-az)*(x-cx)+(ax-cx)*(z-cz))/d,k=1-i-j;if(min(i,j,k)<-1e-6)continue
-     const y=i*ay+j*by+k*cy;if(!best||y>best.y+1e-6)best={y,flat:f.flat,lip:f.lip}
+     if(x<f.x0||x>f.x1||z<f.z0||z>f.z1)continue
+     const i=f.ia*(x-f.cx)+f.ib*(z-f.cz),j=f.ja*(x-f.cx)+f.jb*(z-f.cz),k=1-i-j;if(min(i,j,k)<-1e-6)continue
+     const y=i*f.ay+j*f.by+k*f.cy;if(!best||y>high+1e-6){best=f;high=y}
    }
-   return best}
+   return best&&{y:high,flat:best.flat,lip:best.lip}}
 }
 // Where everything goes. A thing needs room for itself and for its shadow on one level roof.
 export function furnish(tops,rand=dice(77)){

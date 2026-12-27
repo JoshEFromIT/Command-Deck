@@ -2,15 +2,14 @@
 // album in arbor.js what it looks like from every side, so a tree is one card. Only the few right
 // before the eye are drawn leaf by leaf. The sun sees the same cards: their shadows are drawn once
 // from above into a picture that rides along with the ship.
-import {T,V} from './art.js'
+import {T,V,picture,handheld} from './art.js'
 import {bend,skyShare,sunward} from './air.js'
 import {album,compass,portrait,flesh,plant,across,down} from './arbor.js'
 import {ring,tree,brush,gap,sprig,plantWorld,wild} from './grove.js'
 import {scars,scarred} from './scars.js'
 import {shared as town} from './masonry.js'
 const {min,max,hypot,round}=Math
-const loader=new T.TextureLoader(),leaf=n=>{const m=loader.load('assets/leaves-'+n+'.webp');m.colorSpace=T.SRGBColorSpace;m.anisotropy=4;return m}
-const twigs={oak:leaf('oak'),ash:leaf('ash'),aspen:leaf('aspen')},handheld=matchMedia('(pointer:coarse)').matches
+const leaf=n=>picture('assets/leaves-'+n+'.webp',{color:true,cut:true,anisotropy:4}),twigs={oak:leaf('oak'),ash:leaf('ash'),aspen:leaf('aspen')}
 
 // How far each ring of cells reaches: every other tree a long way out, the ones between them near by, and the undergrowth.
 const far=520,near=handheld?200:250,low=64

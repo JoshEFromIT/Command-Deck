@@ -4,6 +4,8 @@
 // to the sky and how far it stands out. A wood is then drawn as single cards that know what they
 // look like from every side.
 import {T,V,PI,tau,rng} from './art.js'
+import {awaited,foretell} from './pictures.js'
+import {soon} from './supply.js'
 const {sin,cos,min,max,abs,sqrt,floor,hypot}=Math,clamp=(v,a=0,b=1)=>min(b,max(a,v)),mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)}
 
 // What a surface is made of, by number, for the shader that takes the pictures.
@@ -207,7 +209,7 @@ export function album(leaves,{n=8,px=128}={}){
  for(const [k,v] of Object.entries(leaves))material.uniforms[k].value=v
  const slots=Array.from({length:across*down},()=>new T.Vector4(0,1,0,0)),uniforms={hues:{value:pages[0].texture},faces:{value:pages[1].texture},slots:{value:slots},views:{value:new T.Vector2(n,px)}}
  let names=[],at=0,total=0,cleared=false
- const ready=()=>Object.values(leaves).every(t=>t.image)
+ const ready=()=>{for(const t of Object.values(leaves))foretell(t,soon.near);return !Object.values(leaves).some(awaited)}
  return {uniforms,pages,get names(){return names},get ready(){return at>=total&&total>0},
   // Which kinds the album is to show. What is already in its place stays.
   choose(list){if(list.join()===names.join())return;names=[...list];at=0;total=names.length*n*n;cleared=false},

@@ -50,10 +50,14 @@ import {T,PI,V} from './art.js'
 import {Ship,clamp,room,entries,sites,systems,decks,levels,where,places,limit} from './ship.js'
 import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
+import {proceed} from './jobs.js'
 import {meter} from './meter.js'
 import {pacer,beat} from './pace.js'
 import {placing} from './places.js'
 import {rehearsal} from './rehearsal.js'
+import {arrived} from './models.js'
+import {supply,soon} from './supply.js'
+import {start} from './start.js'
 import {shared as town} from './masonry.js'
 import {heavens,level,fallen,curve,sunward,thickness,paintSky,weathered} from './air.js'
 import {interior} from './interior.js'
@@ -103,7 +107,7 @@ renderer.debug.checkShaderErrors=/^(localhost|127\.)/.test(location.hostname)   
 // lost, and much of it was not kept, so the page starts again; the voyage is stored.
 $('world').addEventListener('webglcontextlost',e=>{
  e.preventDefault();const again=()=>location.reload();if(document.hidden)return document.addEventListener('visibilitychange',again,{once:true})
- $('load').hidden=false;$('load').querySelector('small').textContent='The picture was lost · Starting again';setTimeout(again,1200)
+ $('load').hidden=false;$('load').dataset.said=1;$('load').querySelector('small').textContent='The picture was lost · Starting again';setTimeout(again,1200)
 })
 renderer.toneMapping=T.ACESFilmicToneMapping
 renderer.toneMappingExposure=1.055
@@ -112,6 +116,9 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 const sun=new T.DirectionalLight(0xfff2d8,3.1),ambient=new T.HemisphereLight(0xe1efff,0x7a91b4,1.47),bounce=new T.DirectionalLight(0xd6e1da,1.36)
 scene.add(sun,ambient,bounce,sun.target)
 sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.027;sun.shadow.bias=-.00022
+// To do without shadows, every point is told that it lies outside their map. Switching them off would
+// have every shader made anew, and stop the game for seconds on just the machine that is too slow already.
+const shadeless=new T.Matrix4().set(0,0,0,9,0,0,0,9,0,0,0,9,0,0,0,1)
 bounce.position.set(3,4,9)
 const shine=new T.PointLight(0xff4830,0,24)
 scene.add(shine)
@@ -139,20 +146,26 @@ function arrive(from){
  if(!p.visited.has(p.sector)){p.visited.add(p.sector);s.log.unshift({h:s.hab.hour,text:'First arrival at '+p.sector+' · '+stars[p.sector].star});try{checkpoint?.setItem('meridian.charts',JSON.stringify([...p.visited]))}catch{}}
  s.say(p.sector+' · '+stars[p.sector].note,6)
 }
-function openLand(){
- if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull);field=siege(land);storm=tempest(land.near,matchMedia('(pointer:coarse)').matches?1700:2600);touchShape()}
- if(land.world===p.sector)return
+function* groundwork(){
+ const made=yield*landscape();scene.add(made.land);made.land.visible=false
+ vapor=atmosphericFX(scene,made,ship.hull);yield;field=siege(made);yield;storm=tempest(made.near,matchMedia('(pointer:coarse)').matches?1700:2600);land=made;touchShape()
+}
+let works=null
+// Without a limit the land is there at once. With one, it is false as long as there is more to build.
+function openLand(ms){
+ if(!land&&!proceed(works??=groundwork(),ms).done)return false
+ if(land.world===p.sector)return true
  // Each world keeps what has been done to its city for as long as the voyage lasts.
- const {ground:look}=stars[p.sector];land.world=p.sector;land.setBiome(look,p.sector);field.visit(p.sector,look.city,look.glow?.8:.2)
+ const {ground:look}=stars[p.sector];land.world=p.sector;land.setBiome(look,p.sector);field.visit(p.sector,look.city,look.glow?.8:.2);return true
 }
 // The state of the city below, for the weapons, the damage board and the log.
 p.below=()=>p.airborne||p.landed?field?.town:null
 // Leaving the air, the log takes down what was lost there since the last time.
 function noteLosses(){const t=field?.town;if(!t||t.toll.since===null||t.noted===t.toll.last)return;t.noted=t.toll.last;s.log.unshift({h:s.hab.hour,text:summary(t)})}
 function rebuild(){field.forget(p.sector);land.world=null;openLand();s.say(field.town.name+' · Rebuilt',2.4)}
-// Quiet frames go toward what will be seen next, so that arriving there costs nothing: the cloud, a
-// slice at a time, the pictures of the trees, the land itself once the planet is near, and
-// the shaders, pictures and shapes of everything that has come into the scene since the last look.
+// Quiet frames go toward what will be seen next, so that arriving there costs nothing: the bridge,
+// the smaller decks, the cloud, a slice at a time, the land once the planet is near, the pictures
+// of its trees, and then everything else that has come into the scene since the last look.
 const ready=rehearsal(renderer,camera,scene,cam);let looked=0,unpacked=null
 const fromAbove=()=>p.graphics==='High detail'?2048:p.graphics==='Performance'?512:1024
 // What an arrival needs besides the land: the city seen from above, the smoke, the shade of the trees.
@@ -160,33 +173,65 @@ function unpack(){
  if(!land||unpacked===land.world||!land.forest.book.ready)return false
  unpacked=land.world;land.city.see(cam,land.land,renderer,fromAbove());field.prepare(renderer);land.forest.shade(renderer,{x:0,z:0},true);return true
 }
-// Each takes about `ms` and says whether there is more of it to do.
-const ahead=[
- ms=>p.graphics!=='Performance'&&!camera.prepare(ms>9?3:1),
- ms=>!!land&&!land.forest.book.develop(renderer,ms>9?8:4),
- unpack,()=>glow.warm(),()=>camera.warm(),ms=>ready.work(ms)>0]
+// In the order in which it will be seen. Each takes about `ms`, or no time at all while it has to
+// wait for a file or a shader, so that the next has its turn.
+const nearby=()=>p.nav.range<.7&&!stars[p.sector].giant;let sighted=false
+// The land is begun when the planet is near, or when everything else is done.
+function shore(ms){
+ const near=nearby();if(near?sighted:land||s.t<25||stars[p.sector].giant)return
+ if(openLand(ms)){ready.add(land.land,near?soon.bridge:soon.near);sighted=near}
+}
+// Concord goes up in quiet frames, and is seen from afar once everything about her has been rehearsed.
+function port(ms){if(!harbour(p)||city.met||city.work(ms))return;foreseen();if(!ready.left(soon.bridge,city.city.root))city.meet()}
+const first=[ms=>inside.work(ms,0),ms=>ready.work(ms,soon.bridge),()=>glow.warm(),port],
+ aboard=[ms=>inside.work(ms),ms=>ready.work(ms,soon.near)],
+ arrival=[shore,ms=>p.graphics!=='Performance'&&camera.prepare(1),ms=>land?.forest.book.develop(renderer,4),unpack,()=>camera.warm()],
+ rest=ms=>ready.work(ms)
+function foreseen(){
+ for(const [root,rank] of arrived.splice(0))ready.add(root,rank)
+ const town=city.finished();if(town)ready.add(town,soon.bridge)
+ for(const deck of inside.finished())ready.add(deck,deck===inside.levels[0]?soon.bridge:soon.near)
+}
 function foresee(dt){
- for(const deck of inside.finished())ready.add(deck)
- if(p.lift){ready.work(4);return}           // a deck that was just built is unpacked before the doors open
- if(dt>.034||p.trip||s.battle||s.running)return
- if(ahead.some(job=>job(3)))return
- if(!land&&s.t>4&&(p.nav.range<.7||s.t>25)&&!stars[p.sector].giant){openLand();land.land.visible=false;ready.add(land.land)}
+ foreseen()
+ if(p.lift){ready.work(4,soon.near);return}           // a deck that was just built is unpacked before the doors open
+ if(p.trip&&!entryTrip(p.trip.type)||s.battle||s.running)return
+ // A few thousandths of a second in each frame, and more where the frames are long anyway: a slow
+ // machine is to be ready in half a minute as well.
+ const end=performance.now()+clamp(dt*130,3,40)
+ for(const job of [...first,...nearby()?arrival:aboard,...nearby()?aboard:arrival,rest]){job(end-performance.now());if(performance.now()>end)return}
  if(s.t>looked){looked=s.t+6;ready.add(scene)}
 }
-// Behind the title the same work is done at once, for a few seconds at most: a short wait here
-// takes the place of a stop at every first sight of something. The room she starts in comes first,
-// and the first picture is only drawn when everything in it is ready.
+// A cut to a deck that is not ready yet waits for it. The last picture stays meanwhile, and after a
+// few seconds the new one opens as it is.
+let showing=null,since=0,lined=0
+function held(){
+ const deck=p.out||p.ground?null:p.deck,now=performance.now()
+ if(deck!==showing){showing=deck;since=now;lined=0}
+ if(!since)return false
+ const wait=now-since,open=()=>{since=0;$('hold').hidden=true;return false}
+ if(deck===null||p.lift||wait>6000)return open()
+ if(!inside.built.has(deck)){inside.fetch();inside.prepare(deck,24)}
+ if(inside.built.has(deck)&&!ready.work(24,soon.now)){
+   // Everything takes its place there without a picture, and what is in sight goes first. More may
+   // have come in while that was made ready, so there is a second look round before it is shown.
+   if(lined++<2){foreseen();draw(0,true);ready.add(scene,soon.now,true)}
+   if(!ready.left(soon.now))return open()
+ }
+ if(wait>300){$('hold').hidden=false;$('hold').textContent=where(deck)+' · Coming on line'}
+ return true
+}
+// Behind the title only what the first picture shows is made ready, so that she flies as soon as
+// possible. The rest is lined up in the order it will be seen, and its files are already travelling.
 async function prologue(){
- const note=$('load').querySelector('small'),until=performance.now()+7000;let all=1,more=true
+ const until=performance.now()+15000
  try{
-   draw(0,true);if(!stars[p.sector].giant){openLand();land.land.visible=false}
-   while(fx.muster());
-   for(const root of [inside.levels[p.deck],ship.hull,space.sky,fx.fx,scene])if(root)ready.add(root)
-   for(all=ready.left;more&&performance.now()<until;await new Promise(r=>requestAnimationFrame(r))){
-     more=false;for(const job of ahead)if(job(20))more=true
-     note.textContent='Preparing the ship · '+Math.round(100-100*ready.left/Math.max(1,all))+'%'
+   draw(0,true);ready.add(scene,soon.first,true);while(fx.muster());
+   ready.add(fx.fx,soon.near)
+   for(let all=ready.left(soon.first),more=true;more&&performance.now()<until;await new Promise(r=>requestAnimationFrame(r))){
+     more=camera.warm(false);const left=ready.work(20,soon.first);more||=left>0
+     start.made=1-left/Math.max(1,all)
    }
-   p.out=false;draw(0);p.out=true          // the bridge is photographed for its reflections
  }catch(e){console.warn('No rehearsal',e.message)}        // she flies without it, only less smoothly at first
  requestAnimationFrame(frame)
 }
@@ -472,7 +517,7 @@ const keep=(name,value)=>{try{checkpoint?.setItem('meridian.'+name,value)}catch{
 const settings={
  graphics(){
    p.graphics=cycle(['Adaptive','High detail','Performance'],p.graphics)
-   pace.reset();renderer.shadowMap.enabled=p.graphics!=='Performance';shadowKey=null;resize()
+   pace.reset();shadowKey=null;resize()
  },
  display(){turnDisplay(p,checkpoint)},
  meter(){p.meter=!p.meter;$('meter').hidden=!p.meter;$('meter').textContent='';keep('meter',p.meter?'on':'off')},
@@ -909,6 +954,7 @@ function ride(dt){
  if(ride.tube){carried(dt);return}
  ride.time+=dt
  const length=1.53+Math.abs(ride.to-ride.from)*.32
+ if(ride.time>length+.5&&(ride.late=(ride.late||0)+dt)<6&&ready.left(soon.near,inside.levels[ride.to]))ride.time=length+.5      // the doors stay shut until the deck is ready
  const u=clamp((ride.time-.53)/length,0,1)
  p.levelY=-6*(ride.from+(ride.to-ride.from)*smooth5(u))
  const f=smooth5((ride.time-.22)/1.69)
@@ -962,7 +1008,7 @@ function lighting(exterior){
 }
 const deepSpace=new T.Color(0x01030a)
 // What radiance.js has to know about a deck to light it.
-const lampsOf=deck=>{const docked=deck===0&&p.docked;return {key:deck+(docked?'+':''),deck,waiting:deck>=FIRST&&!inside.built.has(deck)||!inside.furnished(),zones:()=>zones(deck,docked),roots:()=>[[inside.levels[deck]],[inside.cab,-6*deck-p.levelY]]}}
+const lampsOf=deck=>{const docked=deck===0&&p.docked;return {key:deck+(docked?'+':''),deck,waiting:!inside.built.has(deck)||!inside.furnished(deck),zones:()=>zones(deck,docked),roots:()=>[[inside.levels[deck]],[inside.cab,-6*deck-p.levelY]]}}
 // A place on the land as it is drawn: out where the camera is, and lower with distance.
 const worldly=at=>fallen(land.land.localToWorld(V(...at)))
 // Where each thing that can be marked stands in the world at this moment.
@@ -1259,13 +1305,14 @@ if(p.film&&land){
  if(unseen)return
  // Static orbital lighting can reuse the depth pass between camera movements.
  const change=p.sector+outside+p.deck+String(p.landed)+String(p.airborne)+String(berth)
- if(shadowKey!==change||s.t-shadowT>=(p.graphics==='High detail'?0:.08)&&(!outside||p.trip||planet||moored||Math.abs(m.bank)+Math.abs(m.pitch)>.004)){
+ if(p.graphics==='Performance'||pace.lean)sun.shadow.matrix.copy(shadeless)
+ else if(shadowKey!==change||s.t-shadowT>=(p.graphics==='High detail'?0:.08)&&(!outside||p.trip||planet||moored||Math.abs(m.bank)+Math.abs(m.pitch)>.004)){
    shadowT=s.t
    renderer.shadowMap.needsUpdate=true
    shadowKey=change
  }
  if(p.graphics==='Performance'||car)probe.off()
- else if(!outside){if(probe.room(volume(id,p.levelY),p.lift?'lift':id+'/'+p.deck,[s.alert,s.blackout>.2||p.dark>.5,dim,p.livery,inside.furnished(),glow.left<1].join(),()=>[...inside.people.figures,drama.root]))glow.photographed()}
+ else if(!outside){if(probe.room(volume(id,p.levelY),p.lift?'lift':id+'/'+p.deck,[s.alert,s.blackout>.2||p.dark>.5,dim,p.livery,inside.furnished(p.deck),glow.left<1].join(),()=>[...inside.people.figures,drama.root]))glow.photographed()}
  else if(planet&&air.h<460)probe.sky(ship.hull.position,()=>[ship.hull,...land.city.fine])
  else if(ext&&p.sail)probe.sky(ship.hull.position,()=>[ship.hull],9)
  else probe.off()
@@ -1321,7 +1368,7 @@ function frame(ms){
  let dt=last?clamp((ms-last)/1000,0,.65):0;last=ms
  const said=p.meter&&pulse.read(ms);if(said)$('meter').textContent=said.rate+' fps · longest '+said.worst+' ms · game '+said.work+' ms · picture '+renderer.domElement.width+' × '+renderer.domElement.height+(camera.enabled?'':' · lean')
  if(p.menu)pace.settle()
- else if(p.graphics==='Adaptive'&&pace.step(dt)){if(pace.lean)renderer.shadowMap.enabled=false;resize()}
+ else if(p.graphics==='Adaptive'&&pace.step(dt))resize()
  const beforeX=p.x,beforeZ=p.z
  const ctrl=input.read(Math.min(.12,dt),p.dz)
  if(p.menu&&!live.has(p.menu)&&!$('load').hidden){draw(0);$('load').hidden=true}
@@ -1415,7 +1462,7 @@ function frame(ms){
  audio.update(s,p.walk&&(beforeX!==p.x||beforeZ!==p.z),nearby)
  // Leave GPU time to the live controls while the scene is behind the console.
  if(p.menu==='systems'&&ms-consoleFrame<110)drawConsole(s,p)
- else{consoleFrame=ms;draw(dt)}
+ else if(!held()){consoleFrame=ms;draw(dt)}
  if(!$('load').hidden){$('load').hidden=true;p.stirred=performance.now()}
  foresee(dt);if(p.meter)pulse.worked(performance.now()-began)
  requestAnimationFrame(frame)

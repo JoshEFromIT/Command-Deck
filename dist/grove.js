@@ -78,8 +78,8 @@ export function brush(i,j){
 // point is `slack` cells from its middle: at its rim a few cells more or less are not seen.
 export function ring({every=1,reach:far,cell,make,skip,slack=0}){
  const step=cell*every,n=2*ceil(far/step)+2,held=new Array(n*n).fill(null),name=new Float64Array(n*n).fill(NaN),order=[],wrap=v=>((v%n)+n)%n
- for(let i=-n/2+1;i<n/2;i++)for(let j=-n/2+1;j<n/2;j++)if(hypot(i,j)*step<far)order.push([i,j])
- order.sort((a,b)=>hypot(...a)-hypot(...b));let ci=NaN,cj=NaN,from=0,seen=NaN
+ for(let i=-n/2+1;i<n/2;i++)for(let j=-n/2+1;j<n/2;j++){const l=hypot(i,j);if(l*step<far)order.push([i,j,l])}
+ order.sort((a,b)=>a[2]-b[2]);let ci=NaN,cj=NaN,from=0,seen=NaN
  return {size:order.length,step,
   // Moves to a place, or goes on with what is left to look up. True if anything has changed.
   move(x,z,most=1500,world=0){

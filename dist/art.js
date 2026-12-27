@@ -1,4 +1,7 @@
 import {coat} from './livery.js'
+import {tile} from './pictures.js'
+export {picture,tile} from './pictures.js'
+export {handheld} from './supply.js'
 export const T=window.THREE, PI=Math.PI, tau=2*PI,V=(...args)=>new T.Vector3(...args)
 // Lamps that are dark, or too far off to reach a surface, cost nothing there.
 {const c=T.ShaderChunk,own='RE_Direct( directLight';c.lights_fragment_begin=c.lights_fragment_begin.replace(own,'if(directLight.visible)'+own)}
@@ -19,38 +22,6 @@ export const screenColor='\ngl_FragColor.rgb=pow(max(gl_FragColor.rgb,0.),vec3(2
 export function lit(color,opt={}){return new T.MeshBasicMaterial({color,toneMapped:false,forceSinglePass:true,...opt})}
 export function finish(color,metalness=.2,roughness=.46,opt={}){
   return new T.MeshStandardMaterial({color,metalness,roughness,forceSinglePass:true,...opt})
-}
-// A phone has a fraction of the memory of a desktop, and fewer pixels to show a picture on. There
-// anything larger than `most` is halved before it goes to the graphics chip, which leaves a quarter.
-export const handheld=matchMedia('(pointer:coarse)').matches
-export function lighten(map,most=1024){
-  const from=map.image,w=from?.width,h=from?.height,{source}=map;let k=1;if(!handheld||!w)return map
-  while(Math.max(w,h)*k>most)k/=2
-  if(k===1)return map
-  const c=document.createElement('canvas');c.width=w*k;c.height=h*k;const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(from,0,0,c.width,c.height)
-  map.image=c;map.needsUpdate=true
-  // Once it has been sent, the canvas gives its memory back and the file as it came stands in again.
-  source.sent=()=>{source.sent=null;source.data=from;c.width=c.height=0};map.onUpdate=()=>source.sent?.();return map
-}
-// The same for a model that has just arrived. Cut-out pictures keep their size: halved, their edges would turn dark.
-export function slim(root,most){
-  if(handheld)root.traverse(o=>{const m=o.material;if(m&&!m.alphaTest&&!m.transparent)for(const k of ['map','normalMap','roughnessMap','metalnessMap','aoMap'])if(m[k])lighten(m[k],most)})
-  return root
-}
-const loader=new T.TextureLoader(),shelf=new Map()
-export const picture=(url,most)=>loader.load(url,map=>lighten(map,most))
-// Every surface is fetched, kept and sent to the graphics chip once, however many materials wear it.
-export function tile(file,color=false,repeat=1){
-  const key=file+(color?'*':'');let one=shelf.get(key),map
-  if(one){
-    // three takes a copy for a new picture, and would send the same one again.
-    const {source}=one.map,v=source.version;map=one.map.clone();source.version=v
-    if(one.here)map.version=1;else{map.version=0;one.rest.push(map)}
-  }else{
-    one={rest:[]};shelf.set(key,one);map=one.map=loader.load('assets/'+file+'.jpg',()=>{lighten(map);one.here=true;for(const m of one.rest)m.version=1})
-    map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8;if(color)map.colorSpace=T.SRGBColorSpace
-  }
-  map.onUpdate=()=>map.source.sent?.();map.repeat.set(repeat,repeat);return map
 }
 // Material from a baked surface: see surfaces.py for how the maps are made.
 export function surfaced(name,{color=0xffffff,relief=1,repeat=1,...options}={}){

@@ -1,5 +1,5 @@
 // Living things and water: trees grown from a seed, lawns, planting and pools you can see into.
-import {T,V,PI,tau,group,mesh,tile,finish,rng,handheld} from './art.js'
+import {T,V,PI,tau,group,mesh,tile,picture,finish,rng,handheld} from './art.js'
 const breeze={value:0}
 export const air=t=>{breeze.value=t}
 
@@ -11,7 +11,7 @@ const species=[
 ]
 const bark=finish(0xffffff,0,.95,{map:tile('bark-color',true),normalMap:tile('bark-nor')})
 const foliage=species.map(({twig})=>{
- const map=new T.TextureLoader().load('assets/leaves-'+twig+'.webp');map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+ const map=picture('assets/leaves-'+twig+'.webp',{color:true,cut:true,anisotropy:4})
  const m=finish(0xf2f6ea,0,.62,{map,alphaTest:.42,side:T.DoubleSide,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.05})
  m.onBeforeCompile=shader=>{
    shader.uniforms.breeze=breeze

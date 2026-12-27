@@ -66,7 +66,7 @@ function tablet(p,screen,x,y,z,w,h,tilt,yaw=0){
 function baton(p,x,y,z,lean){const g=group(p,x,y,z);g.rotation.set(-.12,0,lean);rounded(g,bone,0,.17,-.02,.1,.44,.05,.02);box(g,beam,0,.18,.012,.055,.36,.012)}
 
 const emergency=new T.Color(1.15,.07,.03)
-export function bridge(b,{end,block,screens}){
+export function* bridge(b,{end,block,screens}){
  const opening={w:14.3,h:3.02,y:2.5,r:.72,z:15.3}
  // ---- Deck, ceiling and skylight.
  const floor=new T.PlaneGeometry(18,16),uv=floor.attributes.uv;for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*9,uv.getY(i)*8)
@@ -87,6 +87,7 @@ export function bridge(b,{end,block,screens}){
  cyl(b,bone,0,4.7,23.6,.26,.2,.12,40);ring(b,ice,0,4.64,23.6,.21,.012)
 
  // ---- Bow wall and viewer.
+ yield
  curved(b,graphite,{w:18,h:.56,d:.3,y:4.34,z:15.24});curved(b,graphite,{w:18,h:.98,d:.42,y:.47,z:15.36})
  for(const s of [-1,1]){
    curved(b,shell,{w:1.6,h:3.2,d:.3,x:s*8.3,y:2.5,z:15.3,n:4})
@@ -105,6 +106,7 @@ export function bridge(b,{end,block,screens}){
  block(0,0,15.95,18,1.5);for(const s of [-1,1])block(0,s*7.9,16.7,2,1.3)
 
  // ---- Helm and operations share one wing-shaped console with a central pedestal.
+ yield
  slab(b,bone,mirror([[0,19.72],[1.3,19.82],[2.4,20.12],[3.05,20.55],[3.02,21.0],[2.6,21.22],[1.1,20.98],[.46,21.1],[.4,22.0],[0,22.08]]),.9,.12,.035)
  slab(b,glass,mirror([[0,19.92],[1.25,20.02],[2.3,20.3],[2.86,20.62],[2.84,20.9],[2.55,21.06],[1.08,20.82],[.34,20.94],[.3,21.88],[0,21.95]]),.915,.03,.008)
  slab(b,shell,mirror([[0,19.98],[1.5,20.1],[1.44,20.6],[.34,20.72],[.27,21.8],[0,21.86]]),.8,.78,.05)
@@ -122,6 +124,7 @@ export function bridge(b,{end,block,screens}){
  tablet(b,screens.tactical,0,1.02,21.3,.44,.5,-.5);block(0,0,20.55,6.1,1.5);block(0,0,21.6,.9,.9)
 
  // ---- Captain. A low horseshoe carries the arms and wraps round behind the chair.
+ yield
  slab(b,bone,captainPlan(),.6,.56,.06,true)
  for(const s of [-1,1]){
    slab(b,black,[[s*.72,25.7],[s*1.14,25.66],[s*1.27,25.82],[s*1.3,26.45],[s*.84,26.5]],.63,.05,.015)
@@ -135,7 +138,7 @@ export function bridge(b,{end,block,screens}){
 
  // ---- Rails between the well and the duty stations: curb, warm step light, lit hand rail.
  for(const s of [-1,1]){
-   const at=(t,r,y)=>V(s*Math.sin(t)*r,y,23.7-Math.cos(t)*r),t0=.93,t1=2.02,line=(r,y)=>Array.from({length:14},(_,i)=>at(t0+(t1-t0)*i/13,r,y))
+   yield;const at=(t,r,y)=>V(s*Math.sin(t)*r,y,23.7-Math.cos(t)*r),t0=.93,t1=2.02,line=(r,y)=>Array.from({length:14},(_,i)=>at(t0+(t1-t0)*i/13,r,y))
    const curb=[];for(let i=0;i<=20;i++){const q=at(t0+(t1-t0)*i/20,4.86,0);curb.push([q.x,q.z])}for(let i=20;i>=0;i--){const q=at(t0+(t1-t0)*i/20,5.3,0);curb.push([q.x,q.z])}
    slab(b,graphite,curb,.17,.17,.03)
    bow3(line(4.83,.085),.013,b,amber);bow3(line(5.33,.085),.013,b,amber);bow3(line(5.08,.98),.034,b,bone);bow3(line(5.055,1.012),.016,b,beam);bow3(line(5.08,.56),.012,b,silver)
@@ -155,7 +158,7 @@ export function bridge(b,{end,block,screens}){
      for(const k of [-1,1]){const edge=[V(s*8.13,.12,z+k*.235),V(s*8.5,1.2,z+k*.235),V(s*8.25,3.25,z+k*.235),V(s*7.6,4.15,z+k*.235),V(s*6.1,4.42,z+k*.235)];bow3(edge,.012,b,k*s>0?beam:ice,40)}
    }
    for(const [i,z] of [19.72,24.08,28.38].entries()){
-     const g=group(b,s*8.9,0,z);g.rotation.y=-s*PI/2
+     yield;const g=group(b,s*8.9,0,z);g.rotation.y=-s*PI/2
      // Local frame: x along the wall, z into the room.
      rounded(g,black,0,2.32,.06,3.6,1.9,.14,.09);const big=[screens.engine,screens.damage,screens.tactical][i],w=i===1?2.5:2.2
      tablet(g,big,i===1?0:-.52,2.42,.2,w,w/2,-.06)
@@ -176,6 +179,7 @@ export function bridge(b,{end,block,screens}){
  }
 
  // ---- After bulkhead: the way out, between two system plots.
+ yield
  end(b,0,31,18,'01    /    COMMAND')
  for(const s of [-1,1]){
    const g=group(b,s*5.75,0,30.84);g.rotation.y=PI

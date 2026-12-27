@@ -18,15 +18,13 @@ globalThis.matchMedia=()=>({matches:false})
 globalThis.Image=class{set src(_){this.height=1;queueMicrotask(()=>this.onload?.())}}
 const ctx=new Proxy({},{get:(o,k)=>o[k]??(()=>ctx)})
 globalThis.document={createElement:()=>({getContext:()=>ctx}),createElementNS:()=>({addEventListener(){},removeEventListener(){}})}
-const {GLTFLoader}=await import('./dist/assets/loader.js')
-const loads=[]
-GLTFLoader.prototype.loadAsync=function(path){
- const data=readFileSync(new URL('./dist/'+path,import.meta.url))
- const task=new Promise((resolve,reject)=>this.parse(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'',resolve,reject))
- loads.push(task)
- return task
-}
-const {displays}=await import('./dist/displays.js')
+// Models come from the ship's stores, as in the browser. Only the network is a folder here.
+const network=globalThis.fetch;globalThis.fetch=file=>/^blob:/.test(file)?network(file):Promise.resolve(new Response(readFileSync(new URL('./dist/'+file,import.meta.url))))
+URL.createObjectURL??=()=>'blob:';URL.revokeObjectURL??=()=>{}
+const {supply}=await import('./dist/supply.js'),{arrived}=await import('./dist/models.js')
+// A model that has come in still has to be read and put in its place.
+const delivered=async()=>{await supply.settled();for(let n=-1;n!==arrived.length;){n=arrived.length;await new Promise(done=>setTimeout(done,20))}}
+const {displays,floorAt}=await import('./dist/displays.js')
 const {interior}=await import('./dist/interior.js')
 const {universe,cruiser,weaponry,warpEffect}=await import('./dist/space.js')
 const {filmicFX}=await import('./dist/cinema.js')
@@ -38,13 +36,19 @@ const {fixtures}=await import('./dist/fixtures.js')
 const scene=new T.Scene(),s=new Ship(),panels=displays(),inside=interior(scene,panels.screens)
 const ceiling=fixtures(scene),hull=cruiser(scene),fx=weaponry(scene,hull.hull,ceiling),sky=universe(scene),cinema=filmicFX(scene,hull,sky,ceiling),warp=warpEffect(scene)
 const station=harbor(scene,hull.hull),faults=damageArt(inside),facilities=amenities(inside,panels),rescue=rescuePod(scene,inside)
-await Promise.all(loads)
-assert.equal(loads.length,30)
+// The smaller decks go up in steps, the bridge first.
+assert(!inside.built.size);while(inside.work(0));assert.deepEqual([...inside.built.keys()],[0,1,2,3,4,5])
+await delivered()
+assert.deepEqual(supply.tally(),{here:30,all:30})
+assert(arrived.length>60,'the models stand in the scene: '+arrived.length)
+// The panel in the lift: a touch on a row goes to that deck, in the city to that stop, and beside the rows nowhere.
+for(const [deck,stops] of [[0,decks.map((_,i)=>i)],[14,[14,15,16,17,18,19,0]]]){const rows=Math.ceil(stops.length/2),at=(row,x)=>floorAt({x,y:1-(72+row*300/rows)/384},{deck})
+ stops.forEach((to,i)=>assert.equal(at(i%rows+.4,i<rows?.25:.75),to));assert.equal(at(-.4,.25),-1);assert.equal(at(rows+.4,.25),-1)}
 let p={deck:0,x:0,z:41.5,look:0,levelY:0,docked:false,air:skyState(),nav:navState(),sector:'Vesper',planet:'Caldera',missions:new Missions(),walk:true,scan:-99,filter:-99,coffee:-99,bay:-99,survey:-99}
 p.motion=motionState({orbit:0,elev:.2})
 for(let d=0;d<decks.length;d++){
  // The larger decks are built on demand, so that is part of what is tested.
- if(d>5){assert(!inside.built.has(d));await inside.fetch();inside.prepare(d);await Promise.all(loads);assert(inside.built.has(d))}
+ if(d>5){assert(!inside.built.has(d));await inside.fetch();inside.prepare(d);await delivered();assert(inside.built.has(d))}
  p.deck=d;p.levelY=-6*d;p.z=41.5
  assert(inside.canMove(0,p.z,d))
  assert(!inside.canMove(0,39,d,false,true))

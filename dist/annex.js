@@ -1,4 +1,4 @@
-import {T,PI,tau,group,lit,finish,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,bake,rounded,sign,rng} from './art.js'
+import {T,PI,tau,group,lit,finish,oval,box,cyl,ring,pipe,halo,gold,ice,white,ivory,ink,rim,silver,bake,baking,rounded,sign,rng} from './art.js'
 import {clamp,decks} from './ship.js'
 const glass=finish(0x0c2f4b,.59,.13)
 const violet=lit(0xc5aeff)
@@ -62,13 +62,14 @@ function starTable(l){
 export function annex({levels,ground,end,wall,seat,desk,plant,instrument,screen,block,sofa,shadow,shadowMat}){
  const rings=[],gates=[],fixtures=[],craft=[]
  let globe
- for(let d of [3,4,5]){
+ // One of the three working decks, in steps.
+ function* build(d){
    const l=levels[d],p=group(l),tone=colors[d-3],index=d+1
    ground(p,0,20.5,20,17)
    end(p,d,29,20,'0'+index+'   /   '+decks[d].toUpperCase())
    wall(p,0,12,20,0,d!==5)
    for(let signX of [-1,1]){
-     wall(p,signX*10,20.5,17,-signX*PI/2,d===3)
+     yield;wall(p,signX*10,20.5,17,-signX*PI/2,d===3)
      box(p,tone,signX*2.15,.025,20.43,.048,.022,16.6)
      for(let i=0;i<6;i++){
        const z=13.21+i*2.82
@@ -81,6 +82,7 @@ export function annex({levels,ground,end,wall,seat,desk,plant,instrument,screen,
      }
      sign(p,'0'+index+'    /    '+(d===4?'SHUTTLES':d===3?'STAR LAB':'DEFENSE'),signX*6.25,3.56,28.77,5,.56,PI)
    }
+   yield
    if(d===3){
      // Cartography gallery with an animated orrery.
      globe=starTable(l)
@@ -100,7 +102,7 @@ export function annex({levels,ground,end,wall,seat,desk,plant,instrument,screen,
    if(d===4){
      sign(p,'05    /    LAUNCH CONTROL',0,3.94,12.19,5.24,.52)
      for(let j of [-1,1]){
-       const x=j*5.15
+       yield;const x=j*5.15
        shadow(p,x,19.56,7.64,12.4,shadowMat)
        block(d,x,19.56,4.08,7.12)
        rounded(p,rim,x,.038,19.56,5.45,.061,9.41)
@@ -136,6 +138,7 @@ export function annex({levels,ground,end,wall,seat,desk,plant,instrument,screen,
        const x=5.32*side
        sign(p,side<0?'SHIELD  ARRAY':'BEAM  CONTROL',x,3.21,15.48,3.6,.48)
        for(let z of [17.63,23.93]){
+         yield
          cyl(p,rim,x,.26,z,1.68,1.92,.52,44)
          cyl(p,rim,x,4.22,z,1.92,1.68,.52,44)
          cyl(p,glass,x,2.25,z,1.06,1.06,4.24,32)
@@ -153,17 +156,17 @@ export function annex({levels,ground,end,wall,seat,desk,plant,instrument,screen,
        }
      }
    }
-   bake(p)
+   yield*baking(p)
  }
- return {update(s,p){
-   if(p.deck===3){
+ return {build,update(s,p){
+   if(p.deck===3&&globe){
      const time=s.t-p.survey
      globe.cloud.rotation.y=s.t*.075
      globe.object.rotation.y=-s.t*.62
      globe.scan.visible=time<5;globe.scan.position.y=Math.sin(time*2)*1.43
      globe.scan.scale.setScalar(Math.sqrt(2.31-Math.pow(globe.scan.position.y,2))/1.52)
    }
-   if(p.deck===4){
+   if(p.deck===4&&gates[1]){
      const u=clamp((s.t-p.bay)/2,0,1)
      for(let i=0;i<2;i++){
        gates[i].scale.y=1-(p.openBay?u:1-u)*.985

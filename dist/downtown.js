@@ -2,7 +2,7 @@
 // forms, its streets, quays, bridges, trees and roof plant. A building that is hurt moves from
 // the sound crowd of its form to the broken one, which is drawn with its wounds in it; what
 // falls off is drawn by the same material with the cut turned round.
-import {T,group} from './art.js'
+import {T,group,picture as photo} from './art.js'
 import {forms,block,slab,round} from './skyline.js'
 import {plan,shapes,shapesOf,dry,level,bed,bounds,bridges,channel,turn as heading,toWorld,standing} from './capital.js'
 import {walls,broken,carved,sliced,paving,fitting,shared,picture,view,marks,daylight,townOf} from './masonry.js'
@@ -148,7 +148,7 @@ function avenue(parent,trees){
  const g=new T.InstancedBufferGeometry(),n=trees.length,where=new Float32Array(n*4),own=new Float32Array(n*2);g.setIndex(index);for(const [k,v,w] of [['position',pos,3],['normal',nor,3],['uv',uv,2],['side',side,1]])g.setAttribute(k,new T.Float32BufferAttribute(v,w))
  trees.forEach(([u,v,s,r],i)=>{const [x,z]=toWorld(u,v);where.set([x,level(u)-.05,z,s],i*4);own.set([r,r<.06?2:s>1.1&&r>.7?3:floor(r*16)%2],i*2)})
  g.setAttribute('where',new T.InstancedBufferAttribute(where,4));g.setAttribute('sort',new T.InstancedBufferAttribute(own,2));g.instanceCount=n
- const leaves=new T.TextureLoader().load('assets/woods.webp');leaves.colorSpace=T.SRGBColorSpace;leaves.anisotropy=4
+ const leaves=photo('assets/woods.webp',{color:true,cut:true,anisotropy:4})
  const m=new T.MeshStandardMaterial({roughness:.9,metalness:0,side:T.DoubleSide,alphaToCoverage:true});m.customProgramCacheKey=()=>'city-trees'
  m.onBeforeCompile=s=>{
    Object.assign(s.uniforms,shared,{leaves:{value:leaves}})
@@ -169,16 +169,17 @@ function avenue(parent,trees){
  const o=new T.Mesh(g,m);o.frustumCulled=false;o.castShadow=o.receiveShadow=false;o.userData.keep=true;parent.add(o);return {mesh:o,thin(share){g.instanceCount=ceil(n*share)}}
 }
 
-export function downtown(parent){
- const root=group(parent),{lots,trees}=plan(),near=walls(),hurt=broken(),pierced=carved(),shapesDrawn=drafts.map(drawn)
+// In steps, like everything of its size.
+export function* downtown(parent){
+ const root=group(parent),{lots,trees}=plan(),near=walls(),hurt=broken(),pierced=carved(),shapesDrawn=[];yield;for(const d of drafts){shapesDrawn.push(drawn(d));yield}
  // The state of every building in one small picture: how high its top now stands.
  const heights=new Float32Array(64*32*4),states={value:new T.DataTexture(heights,64,32,T.RGBAFormat,T.FloatType)};for(const o of lots)heights.set([o.y+o.h,0,0,1],o.id*4);states.value.needsUpdate=true
  const ash=new Uint8Array(marks.w*marks.h*4),soot=new T.DataTexture(ash,marks.w,marks.h,T.RGBAFormat,T.UnsignedByteType);soot.minFilter=soot.magFilter=T.LinearFilter;soot.needsUpdate=true;shared.soot.value=soot
- const sets=shapesOf.map((name,i)=>{
-   const mine=lots.filter(o=>o.form===i),g=solid(shapesDrawn[i]),room=max(1,mine.length),harm={look:4,harm:4,woundA:4,woundB:4,woundC:4}
-   const set={sound:crowd(root,g,near,room,{look:4}),broken:crowd(root,g,hurt,room,harm),loose:crowd(root,g,hurt,min(30,room),harm),carved:crowd(root,g,pierced,min(24,room),harm)};for(const o of mine)set.sound.put(o.id,matrixOf(o),{look:lookOf(o)});return set
- })
- const ground=streets(root),steel=structures(root),plants=rooftops(root,states,shapesDrawn),green=avenue(root,trees),moving=traffic(root),street=lamps(root)
+ const sets=[];for(const i of shapesOf.keys()){
+   yield;const mine=lots.filter(o=>o.form===i),g=solid(shapesDrawn[i]),room=max(1,mine.length),harm={look:4,harm:4,woundA:4,woundB:4,woundC:4}
+   const set={sound:crowd(root,g,near,room,{look:4}),broken:crowd(root,g,hurt,room,harm),loose:crowd(root,g,hurt,min(30,room),harm),carved:crowd(root,g,pierced,min(24,room),harm)};for(const o of mine)set.sound.put(o.id,matrixOf(o),{look:lookOf(o)});sets.push(set)
+ }
+ yield;const ground=streets(root);yield;const steel=structures(root);yield;const plants=rooftops(root,states,shapesDrawn);yield;const green=avenue(root,trees);yield;const moving=traffic(root);yield;const street=lamps(root);yield
  // Near things first, so that what they hide is not worked out twice.
  const leaf=new T.BufferGeometry();leaf.setAttribute('position',new T.Float32BufferAttribute([-.5,0,0,.5,0,0,.5,1,0,-.5,1,0],3));leaf.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0],3));leaf.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));leaf.setIndex([0,1,2,0,2,3])
  const open=crowd(root,leaf,sliced(),64,{look:4,harm:4,woundA:4,woundB:4,woundC:4});open.mesh.renderOrder=-2.3          // the cut faces of blocks that have lost a side

@@ -19,8 +19,14 @@ html,body{margin:0;background:#080b0d;color:var(--iv);overflow:hidden;overscroll
 #wash{background:#dcefff;opacity:0}
 #load{display:grid;align-content:center;text-align:center;background:#10161a;color:var(--iv);letter-spacing:.21em;font:30px var(--title)}
 #meter{position:fixed;right:calc(var(--r) + var(--keys)*44px + 6px);top:calc(var(--y) + 12px);font:11px var(--display);color:#cfe3ec;opacity:.72;pointer-events:none;z-index:5}
+#hold{position:fixed;left:50%;bottom:calc(34% + env(safe-area-inset-bottom));transform:translateX(-50%);padding:9px 18px;border-radius:99px;background:#0b1217b8;color:var(--iv);font:500 14px/1.3 var(--mono);white-space:nowrap}
 #load small{margin-top:14px;color:var(--led)}
-#load p{margin:26px auto 0;max-width:34ch;min-height:3em;font:500 14px/1.45 var(--mono);letter-spacing:0;color:var(--muted);text-wrap:balance}
+/* The line fills with what has arrived. The gleam on it needs no script, so it goes on while the ship is being built. */
+#rise{position:relative;width:min(230px,54vw);height:2px;margin:22px auto 0;overflow:hidden;border-radius:2px;background:#ffffff1c}
+#rise i{position:absolute;inset:0;background:var(--led);transform:scaleX(0);transform-origin:left;transition:transform .35s ease-out}
+#rise::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 20%,#fff9,transparent 80%);transform:translateX(-100%);animation:gleam 1.9s ease-in-out infinite;will-change:transform}
+@keyframes gleam{to{transform:translateX(100%)}}
+#load p{margin:22px auto 0;max-width:34ch;min-height:3em;font:500 14px/1.45 var(--mono);letter-spacing:0;color:var(--muted);text-wrap:balance}
 button,.heading,.pair,.sub{display:flex;align-items:center}
 small,#hint{font:500 12px/1.35 var(--mono);letter-spacing:.05em}
 @media(pointer:coarse){#close,.ops #close{width:46px!important;min-height:46px!important;height:46px!important}#content button,.ops #content button,.ops #content .channels button{min-height:44px!important}#content .ward{min-height:42px}}

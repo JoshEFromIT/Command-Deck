@@ -89,7 +89,7 @@ iPhones do not let a page take the whole screen, so there the game shows these s
 
 ## How the code is organised
 
-Everything is plain ES modules in `dist/`. Twelve ideas hold it together.
+Everything is plain ES modules in `dist/`. Fourteen ideas hold it together.
 
 1. **Data in tables, behaviour in one place.** Decks (`floors.js`), city districts (`districts.js`), star systems (`stars.js`), disasters (`sequences.js`), sound effects (`sound.js`) and the help page (`manual.js`) are lists. To add a room, a system or a disaster, add a row.
 2. **The simulation knows nothing about the screen.** `ship.js`, `aero.js`, `battle.js`, `habitat.js`, `docking.js`, `hearing.js` and their neighbours are arithmetic on plain objects, so the tests run them at 20, 60 and 120 frames a second without a browser. The renderer only reads them. Over a planet, `gunnery.js` works out where a shot goes and `ruin.js` what breaks, burns and falls. They report events, and `siege.js` turns those into fire, dust and noise.
@@ -104,10 +104,17 @@ Everything is plain ES modules in `dist/`. Twelve ideas hold it together.
 11. **Light comes from the lamps you can see.** `voxels.js` turns the triangles of a deck into a grid of small cubes. It is plain arithmetic, so a test can build a room and measure it. `radiance.js` sends rays through that grid on the graphics chip. Every round lets the light bounce once more, and the rounds are averaged until nothing moves. A sofa shades the floor and colours the wall behind it without being listed anywhere. When all lamps dim together no ray is needed, because light adds up: one factor scales the whole answer. The deck at the other end of a lift ride is worked out in a second set of buffers, which changes places with the first before the doors open.
 12. **A home is data, and a shut door saves work.** `homes.js` describes eight homes as four floor plans, each with an owner, colours and a craft, and any plan can be mirrored. `floors.js` turns that into furniture with footprints, `quarters.js` builds it from a kit of parts, `soft.js` does the upholstery and `books.js` fills the shelves. `company.js` puts the owners where the plan says, and a test walks through every home to see that it works. What is behind a shut door is not drawn: from the room you stand in, `interior.js` follows the open doors and shows only the rooms it reaches. If none of them has a window, the world outside is left out as well.
 13. **Ask the browser, not the name of the device.** `fullscreen.js` looks at what a page may do here and picks one of four ways: a switch, the steps for an iPhone, a hint for a computer, or nothing because the game has the screen already. A new phone that allows more gets the switch without a change to the code. This is feature detection. The rules are plain functions with tests, and the one function that touches the page comes last. `marks.js` works the same way with the instruments: it measures where they stand and moves names and arrows out of their way, so no size of screen needs numbers of its own.
+14. **What is seen first travels first.** `stores.js` is a priority queue of files. Each picture and model is ordered with how soon it will be seen, and moves up when something asks for it sooner. How a file is fetched is handed in, so a test can lose one and watch it being sent for again. `supply.js` picks the smaller edition for a phone, and `unpack.js`, a web worker, decodes pictures beside the game. Until a picture is there, `pictures.js` puts its mean colour in its place. Decks, the land and Concord are generators that stop after every part, and `jobs.js` runs them a few milliseconds per frame. Whoever goes somewhere that is not ready keeps the last picture for a moment and is told why.
 
 `grove.js` says where every plant stands, always the same ones, and `woods.js` draws them as pictures that `arbor.js` has taken of a few grown trees from all sides. `game.js` runs the frame loop and turns actions into calls. `lens.js` is the picture pipeline: ambient shadow, weather, bloom, then film response.
 
-`textures.py`, `surfaces.py` and `sounds.py` made the bundled textures and recordings from their sources. You only need them to change those files.
+`textures.py`, `surfaces.py` and `sounds.py` made the bundled textures and recordings from their sources. You only need them to change those files. Three more tools keep the download small, and `tests.mjs` says when one is due:
+
+```sh
+node links.mjs      # after adding a code file or an import: the page lists every file, so that all are fetched at once
+python3 slim.py     # after changing a crew model: packs the movements to under half their size
+python3 pocket.py   # after changing a picture or a model: makes the smaller edition for phones in dist/assets/pocket
+```
 
 ## Tests
 

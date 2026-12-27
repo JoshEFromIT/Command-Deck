@@ -65,13 +65,16 @@ export function relief(x,z){
 // Grid lines are packed toward the pad by a cubic, which has a closed form inverse.
 const warp=u=>reach*(.25*u+.75*u*u*u)
 const unwarp=x=>{const t=x/reach*2/3,q=Math.sqrt(t*t+1/729);return Math.cbrt(t+q)-Math.cbrt(q-t)}
-export function survey(){
+function* survey(){
  const n=cells+1,heights=new Float32Array(n*n),line=Float64Array.from({length:n},(_,i)=>warp(i/cells*2-1))
- for(let j=0;j<n;j++)for(let i=0;i<n;i++)heights[j*n+i]=relief(line[i],line[j])
- return {n,line,heights}
+ for(let j=0;j<n;j++){for(let i=0;i<n;i++)heights[j*n+i]=relief(line[i],line[j]);if(j%6===5)yield}
+ grid={n,line,heights}
 }
-let grid=null
-export const terrain=()=>grid??=survey()
+let grid=null;const rows=survey()
+// The heights are worked out a few rows at a time (`surveying`) while there is time for it. Whoever
+// needs one before that gets the rest of them at once.
+export const terrain=()=>{while(!grid)rows.next();return grid}
+export function* surveying(){while(!grid){rows.next();yield}}
 // Height of the drawn mesh under a point, split into the same triangles.
 export function elevation(x,z){
  const {n,heights}=terrain()

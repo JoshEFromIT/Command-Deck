@@ -4,8 +4,155 @@
 <meta name="theme-color" content="#131a1f"><link rel="manifest" href="game.webmanifest"><link rel="apple-touch-icon" href="icons/180.png"><link rel="icon" href="icons/192.png" type="image/png">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Meridian">
 <title>Command Deck · Meridian v6</title>
-<link rel="preload" href="fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=7"><link rel="stylesheet" href="hud.css?v=7"></head>
+<link rel="stylesheet" href="style.css?v=7"><link rel="stylesheet" href="hud.css?v=7">
+<link rel="preload" href="fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/michroma.woff2" as="font" type="font/woff2" crossorigin>
+<!-- Code: every file at once, so that none has to be found first. Written by links.mjs. -->
+<link rel="modulepreload" href="game.js?v=7">
+<link rel="modulepreload" href="start.js">
+<link rel="modulepreload" href="missions.js">
+<link rel="modulepreload" href="rescue.js">
+<link rel="modulepreload" href="glass.js">
+<link rel="modulepreload" href="engineering.js">
+<link rel="modulepreload" href="cinema.js">
+<link rel="modulepreload" href="entry.js">
+<link rel="modulepreload" href="lens.js">
+<link rel="modulepreload" href="rigs.js">
+<link rel="modulepreload" href="probe.js">
+<link rel="modulepreload" href="radiance.js">
+<link rel="modulepreload" href="fixtures.js">
+<link rel="modulepreload" href="rooms.js">
+<link rel="modulepreload" href="faults.js">
+<link rel="modulepreload" href="stage.js">
+<link rel="modulepreload" href="trouble.js">
+<link rel="modulepreload" href="passage.js">
+<link rel="modulepreload" href="deckmap.js">
+<link rel="modulepreload" href="motion.js">
+<link rel="modulepreload" href="thrusters.js">
+<link rel="modulepreload" href="jets.js">
+<link rel="modulepreload" href="approach.js">
+<link rel="modulepreload" href="conn.js">
+<link rel="modulepreload" href="follow.js">
+<link rel="modulepreload" href="gunner.js">
+<link rel="modulepreload" href="gunnery.js">
+<link rel="modulepreload" href="siege.js">
+<link rel="modulepreload" href="collide.js">
+<link rel="modulepreload" href="crash.js">
+<link rel="modulepreload" href="perch.js">
+<link rel="modulepreload" href="capital.js">
+<link rel="modulepreload" href="climate.js">
+<link rel="modulepreload" href="tempest.js">
+<link rel="modulepreload" href="flightdeck.js">
+<link rel="modulepreload" href="glide.js">
+<link rel="modulepreload" href="tally.js">
+<link rel="modulepreload" href="aero.js">
+<link rel="modulepreload" href="world.js">
+<link rel="modulepreload" href="hud.js">
+<link rel="modulepreload" href="livery.js">
+<link rel="modulepreload" href="plating.js">
+<link rel="modulepreload" href="grove.js">
+<link rel="modulepreload" href="woods.js">
+<link rel="modulepreload" href="helm.js">
+<link rel="modulepreload" href="harbor.js">
+<link rel="modulepreload" href="berth.js">
+<link rel="modulepreload" href="harbourmaster.js">
+<link rel="modulepreload" href="stars.js">
+<link rel="modulepreload" href="amenities.js">
+<link rel="modulepreload" href="art.js">
+<link rel="modulepreload" href="ship.js">
+<link rel="modulepreload" href="space.js">
+<link rel="modulepreload" href="surface.js">
+<link rel="modulepreload" href="jobs.js">
+<link rel="modulepreload" href="meter.js">
+<link rel="modulepreload" href="pace.js">
+<link rel="modulepreload" href="places.js">
+<link rel="modulepreload" href="rehearsal.js">
+<link rel="modulepreload" href="models.js">
+<link rel="modulepreload" href="supply.js">
+<link rel="modulepreload" href="masonry.js">
+<link rel="modulepreload" href="air.js">
+<link rel="modulepreload" href="interior.js">
+<link rel="modulepreload" href="structure.js">
+<link rel="modulepreload" href="battle.js">
+<link rel="modulepreload" href="displays.js">
+<link rel="modulepreload" href="floors.js">
+<link rel="modulepreload" href="districts.js">
+<link rel="modulepreload" href="transit.js">
+<link rel="modulepreload" href="carriage.js">
+<link rel="modulepreload" href="duties.js">
+<link rel="modulepreload" href="sound.js">
+<link rel="modulepreload" href="controls.js">
+<link rel="modulepreload" href="orders.js">
+<link rel="modulepreload" href="wheel.js">
+<link rel="modulepreload" href="marks.js">
+<link rel="modulepreload" href="fullscreen.js">
+<link rel="modulepreload" href="screen.js">
+<link rel="modulepreload" href="ui.js">
+<link rel="modulepreload" href="holo.js">
+<link rel="modulepreload" href="hullform.js">
+<link rel="modulepreload" href="wounds.js">
+<link rel="modulepreload" href="voxels.js">
+<link rel="modulepreload" href="rupture.js">
+<link rel="modulepreload" href="havoc.js">
+<link rel="modulepreload" href="sequences.js">
+<link rel="modulepreload" href="concord.js">
+<link rel="modulepreload" href="docking.js">
+<link rel="modulepreload" href="autopilot.js">
+<link rel="modulepreload" href="lift.js">
+<link rel="modulepreload" href="landing.js">
+<link rel="modulepreload" href="ruin.js">
+<link rel="modulepreload" href="downtown.js">
+<link rel="modulepreload" href="smoke.js">
+<link rel="modulepreload" href="debris.js">
+<link rel="modulepreload" href="castoff.js">
+<link rel="modulepreload" href="wildfire.js">
+<link rel="modulepreload" href="traffic.js">
+<link rel="modulepreload" href="arbor.js">
+<link rel="modulepreload" href="scars.js">
+<link rel="modulepreload" href="frames.js">
+<link rel="modulepreload" href="pictures.js">
+<link rel="modulepreload" href="habitat.js">
+<link rel="modulepreload" href="ordnance.js">
+<link rel="modulepreload" href="kestrel.js">
+<link rel="modulepreload" href="fleet.js">
+<link rel="modulepreload" href="meridian.js">
+<link rel="modulepreload" href="port.js">
+<link rel="modulepreload" href="assets/loader.js">
+<link rel="modulepreload" href="stores.js">
+<link rel="modulepreload" href="pocket.js">
+<link rel="modulepreload" href="fronts.js">
+<link rel="modulepreload" href="dress.js">
+<link rel="modulepreload" href="materials.js">
+<link rel="modulepreload" href="fittings.js">
+<link rel="modulepreload" href="homes.js">
+<link rel="modulepreload" href="crew.js">
+<link rel="modulepreload" href="annex.js">
+<link rel="modulepreload" href="bridge.js">
+<link rel="modulepreload" href="joinery.js">
+<link rel="modulepreload" href="shells.js">
+<link rel="modulepreload" href="whitewash.js">
+<link rel="modulepreload" href="company.js">
+<link rel="modulepreload" href="services.js">
+<link rel="modulepreload" href="hearing.js">
+<link rel="modulepreload" href="touch.js">
+<link rel="modulepreload" href="icons.js">
+<link rel="modulepreload" href="status.js">
+<link rel="modulepreload" href="prompts.js">
+<link rel="modulepreload" href="hullplan.js">
+<link rel="modulepreload" href="board.js">
+<link rel="modulepreload" href="wards.js">
+<link rel="modulepreload" href="tactics.js">
+<link rel="modulepreload" href="chart.js">
+<link rel="modulepreload" href="manual.js">
+<link rel="modulepreload" href="build.js">
+<link rel="modulepreload" href="skin.js">
+<link rel="modulepreload" href="breakup.js">
+<link rel="modulepreload" href="skyline.js">
+<link rel="modulepreload" href="rooftops.js">
+<link rel="modulepreload" href="lamps.js">
+<link rel="modulepreload" href="viewer.js">
+<link rel="modulepreload" href="flora.js">
+<link rel="modulepreload" href="facade.js">
+<!-- End of code --></head>
 <body>
 <canvas id="world"></canvas>
 <div id="shade"></div><div id="edge"></div><div id="wash"></div>
@@ -49,7 +196,8 @@
 <div id="hint"></div>
 </article></section>
 <output id="meter" hidden></output>
-<div id="load"><span>MERIDIAN</span><small>Starting bridge systems…</small><p></p></div>
+<output id="hold" hidden></output>
+<div id="load"><span>MERIDIAN</span><small>Starting bridge systems</small><div id="rise"><i></i></div><p></p></div>
 <script type="module" async src="start.js"></script>
 <script src="three.min.js"></script>
 <script type="module" src="game.js?v=7"></script>

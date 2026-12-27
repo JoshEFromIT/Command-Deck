@@ -136,11 +136,11 @@ const measure=`layout(location=0) out vec4 o;uniform sampler2D field;uniform vec
    o=vec4(s);}`
 
 // ---- What a deck is made of.
-// The mean of a picture in linear light, which is all that light sees of it.
+// The mean of a picture in linear light, which is all that light sees of it. Most bring it along.
 const swatch=document.createElement('canvas');swatch.width=swatch.height=8
 const pen=swatch.getContext('2d',{willReadFrequently:true}),means=new Map(),linear=v=>v<.04045?v/12.92:((v+.055)/1.055)**2.4
 function mean(map){
- const {source}=map,known=means.get(source);if(known)return known
+ const {source}=map,known=source.mean||means.get(source);if(known)return known
  const from=map.image;if(!from||!(from.width>0))return null
  try{
    pen.clearRect(0,0,8,8);pen.imageSmoothingQuality='high';pen.drawImage(from,0,0,8,8);const {data}=pen.getImageData(0,0,8,8),sum=[0,0,0];let n=0

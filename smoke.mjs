@@ -26,6 +26,9 @@ try{
  page.on('response',r=>{if(r.status()>399&&!r.url().endsWith('favicon.ico'))faults.push(r.status()+' '+r.url())})
  await page.goto('http://127.0.0.1:'+server.address().port+base)
  await page.waitForFunction(()=>document.getElementById('load').hidden,null,{timeout:120000})
+ // The title stays until the first picture is complete, and that needs no more than the page sends for at once.
+ const {all,here,wanted}=await page.evaluate(async()=>{const {supply,opening,soon}=await import(new URL('supply.js',document.baseURI));return {...supply.tally(soon.first),wanted:opening.length}})
+ assert.ok(here>=wanted&&all===wanted,'the first picture waits for '+all+' files, the page sends for '+wanted);assert.equal(page.workers().length,1,'pictures are unpacked beside the game')
  // A machine without a graphics card may need seconds for one picture, so wait for pictures and not for the clock.
  const drawn=n=>page.evaluate(n=>new Promise(done=>{const next=()=>n--?requestAnimationFrame(next):done();next()}),n)
  const press=async key=>{await page.keyboard.press(key);await drawn(2);await page.waitForTimeout(250);assert.deepEqual(faults,[],'after pressing '+key)}

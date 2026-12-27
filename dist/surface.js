@@ -1,7 +1,7 @@
 // The planet's surface: sky, ground, sea and the places people have built on it.
 // Heights come from world.js, so the mesh and the flight model can never disagree.
-import {paint,panel,tile,T,PI,tau,V,group,rng,lit,mesh,oval,box,cyl,ring,pipe,halo,ice,ivory,ink,rim,silver,trim,bake,screenColor} from './art.js'
-import {terrain,elevation,relief,ground as floorAt,sites,reach,horizon} from './world.js'
+import {paint,panel,tile,T,PI,tau,V,group,rng,lit,mesh,oval,box,cyl,ring,pipe,halo,ice,ivory,ink,rim,silver,trim,bake,baking,screenColor} from './art.js'
+import {terrain,surveying,elevation,relief,ground as floorAt,sites,reach,horizon} from './world.js'
 import {bend,level,falls,heaven,heavens,sunward,skyShare} from './air.js'
 import {grove,wild,flora} from './grove.js'
 import {woodland,canopy,undertrees} from './woods.js'
@@ -104,19 +104,30 @@ function groundMaterial(shared){
 // Grid lines out to the horizon, packed toward the middle.
 const outward=(n,near,power)=>Array.from({length:n+1},(_,i)=>{const u=i/n*2-1;return horizon*(near*u+(1-near)*Math.sign(u)*Math.abs(u)**power)})
 // Coarse land beyond the modelled square. It tucks under the edge of the fine mesh.
-function skirt(parent,material){
+function* skirt(parent,material){
  const line=outward(150,.12,2.6),n=line.length,pos=[],index=[],inner=reach-40
- for(const z of line)for(const x of line)pos.push(x,relief(x,z)-(Math.max(Math.abs(x),Math.abs(z))<reach?9:0),z)
+ for(const [j,z] of line.entries()){for(const x of line)pos.push(x,relief(x,z)-(Math.max(Math.abs(x),Math.abs(z))<reach?9:0),z);if(j%12===11)yield}
  for(let j=0;j<n-1;j++)for(let i=0;i<n-1;i++){if([line[i],line[i+1],line[j],line[j+1]].every(v=>Math.abs(v)<inner))continue;const a=j*n+i;index.push(a,a+n,a+1,a+1,a+n,a+n+1)}
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(index);g.computeVertexNormals()
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(index);yield*smoothed(g)
  const m=mesh(parent,g,material);m.castShadow=m.receiveShadow=false;m.frustumCulled=false
+}
+// What computeVertexNormals does, in slices.
+function* smoothed(g){
+ const p=g.attributes.position.array,i=g.index.array,n=new Float32Array(p.length)
+ for(let k=0;k<i.length;k+=3){
+   const a=i[k]*3,b=i[k+1]*3,c=i[k+2]*3,ux=p[c]-p[b],uy=p[c+1]-p[b+1],uz=p[c+2]-p[b+2],vx=p[a]-p[b],vy=p[a+1]-p[b+1],vz=p[a+2]-p[b+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx
+   for(const at of [a,b,c]){n[at]+=x;n[at+1]+=y;n[at+2]+=z}
+   if(k%90000===0)yield
+ }
+ for(let k=0;k<n.length;k+=3){const l=Math.sqrt(n[k]**2+n[k+1]**2+n[k+2]**2)||1;n[k]/=l;n[k+1]/=l;n[k+2]/=l}
+ g.setAttribute('normal',new T.BufferAttribute(n,3))
 }
 // One sheet cut into squares, so that only those in view are drawn. They share their vertices and
 // each has its own list of triangles. The margin allows for the curve of the planet.
-function tiles(parent,g,material,cells,parts){
+function* tiles(parent,g,material,cells,parts){
  const {index,attributes:{position:p}}=g,out=[],step=Math.ceil(cells/parts),size=new T.Vector3()
  for(let j=0;j<cells;j+=step)for(let i=0;i<cells;i+=step){
-   const w=Math.min(step,cells-i),h=Math.min(step,cells-j),own=new Uint32Array(w*h*6),box=new T.Box3(),at=new T.Vector3()
+   if(!i)yield;const w=Math.min(step,cells-i),h=Math.min(step,cells-j),own=new Uint32Array(w*h*6),box=new T.Box3(),at=new T.Vector3()
    for(let r=0;r<h;r++)own.set(index.array.subarray(((j+r)*cells+i)*6,((j+r)*cells+i+w)*6),r*w*6)
    for(let k=0;k<own.length;k+=6)for(const q of [own[k],own[k+4],own[k+5]])box.expandByPoint(at.fromBufferAttribute(p,q))
    const piece=new T.BufferGeometry();for(const [k,a] of Object.entries(g.attributes))piece.setAttribute(k,a)
@@ -124,19 +135,19 @@ function tiles(parent,g,material,cells,parts){
  }
  return out
 }
-function groundMesh(parent,shared){
- const {n,line,heights}=terrain(),pos=new Float32Array(n*n*3),index=new Uint32Array((n-1)*(n-1)*6)
+function* groundMesh(parent,shared){
+ yield*surveying();const {n,line,heights}=terrain(),pos=new Float32Array(n*n*3),index=new Uint32Array((n-1)*(n-1)*6)
  for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++){pos[k++]=line[i];pos[k++]=heights[j*n+i];pos[k++]=line[j]}
- for(let j=0,k=0;j<n-1;j++)for(let i=0;i<n-1;i++){const a=j*n+i;index.set([a,a+n,a+1,a+1,a+n,a+n+1],k);k+=6}
- const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(index,1));g.computeVertexNormals()
- const material=groundMaterial(shared);for(const m of tiles(parent,g,material,n-1,6)){m.castShadow=false;m.receiveShadow=true}skirt(parent,material)
+ yield;for(let j=0,k=0;j<n-1;j++)for(let i=0;i<n-1;i++){const a=j*n+i;index.set([a,a+n,a+1,a+1,a+n,a+n+1],k);k+=6}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(index,1));yield*smoothed(g)
+ const material=groundMaterial(shared);for(const m of yield*tiles(parent,g,material,n-1,6)){m.castShadow=false;m.receiveShadow=true}yield*skirt(parent,material)
 }
 // The sea carries the depth below it at each vertex, for colour, clarity and surf.
-function seaMesh(parent,shared){
+function* seaMesh(parent,shared){
  const N=190,pos=[],depth=[],index=new Uint32Array(N*N*6),line=outward(N,.07,3.4),near=v=>Math.abs(v)<reach
  // The city's harbour and canal are narrower than these squares, so under the city it is all deep.
  const bottom=(x,z)=>outline(...toTown(x,z))<10?bed:near(x)&&near(z)?elevation(x,z):relief(x,z)
- for(const z of line)for(const x of line){pos.push(x,0,z);depth.push(sea-bottom(x,z))}
+ for(const [j,z] of line.entries()){for(const x of line){pos.push(x,0,z);depth.push(sea-bottom(x,z))}if(j%8===7)yield}
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const a=j*(N+1)+i;index.set([a,a+N+1,a+1,a+1,a+N+1,a+N+2],(j*N+i)*6)}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('depth',new T.Float32BufferAttribute(depth,1));g.setIndex(new T.BufferAttribute(index,1))
  const material=new T.ShaderMaterial({uniforms:shared,transparent:true,side:T.DoubleSide,
@@ -180,7 +191,7 @@ function seaMesh(parent,shared){
     if(hazeDensity>0.)c=mix(c,heaven(vec3(-view.x,max(-view.y,.015),-view.z)),1.-exp(-pow(range*hazeDensity,2.)));
     gl_FragColor=vec4(c,fade*clear);${screenColor}
    }`})
- for(const m of tiles(parent,g,material,N,6)){m.position.y=sea;m.renderOrder=-1}return material
+ for(const m of yield*tiles(parent,g,material,N,6)){m.position.y=sea;m.renderOrder=-1}return material
 }
 // Offshore platform: a landing-lit deck on four legs, with stores and a crane.
 function platform(parent){
@@ -239,8 +250,9 @@ function spray(parent){
  return {snow,wash,v,w}
 }
 
-export function landscape(parent){
- const land=group(parent)
+// Built in steps and apart from the scene. Whoever asked for it puts it there when it is finished.
+export function* landscape(){
+ const land=new T.Group()
  const shared={...heavens,upright:level.upright,pivot:level.pivot,time:{value:0},fade:{value:0},cold:{value:0},soilA:{value:V(.21,.165,.115)},soilB:{value:V(.085,.115,.062)},rockA:{value:V(.055,.057,.064)},rockB:{value:V(.19,.165,.145)},frost:{value:142},shoal:{value:V(.12,.42,.46)},abyss:{value:V(.008,.055,.105)},molten:{value:0},soak:town.soak,haze:{value:new T.Color(0xc4d6e4).convertLinearToSRGB()},hazeDensity:{value:.0012},wash:{value:V(0,0,0)}}
  const sky=mesh(land,new T.SphereGeometry(2350,44,32),new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,transparent:true,uniforms:{...heavens,fade:{value:1},ice:{value:0},stars:{value:0},disc:{value:V(1,.9,.72)}},
@@ -255,9 +267,9 @@ export function landscape(parent){
  }))
  sky.renderOrder=-4
  const moon=oval(land,lit(0xd5efff,{transparent:true,opacity:.56,fog:false}),165,255,430,68,68,68)
- groundMesh(land,shared);const water=seaMesh(land,shared)
- const forest=woodland(land);forest.make(noise,shared.frost)
- platform(land);habitat(land);const near=group(land),fx=spray(near)
+ yield*groundMesh(land,shared);const water=yield*seaMesh(land,shared)
+ yield;const forest=woodland(land);yield;forest.make(noise,shared.frost)
+ yield;platform(land);yield;habitat(land);yield;const near=group(land),fx=spray(near)
  const pad=group(land)
  const shade=lit(0x0c1828,{map:paint(256,256,a=>{
   const g=a.createRadialGradient(128,128,0,128,128,128)
@@ -268,8 +280,8 @@ export function landscape(parent){
  for(let s of [-1,1])for(let z of [-5,5])panel(under,shade,s*4,.036,z,4.6,3.6,-PI/2)
  const occlusion=shade.clone();occlusion.opacity=.61
  panel(under,occlusion,0,.042,-2,24,28,-PI/2)
- port(pad);bake(pad)
- const city=downtown(land)
+ port(pad);yield*baking(pad)
+ const city=yield*downtown(land);yield
 
  // The valley is faded in behind the limb while the ship is still above the cloud.
  const ground=group(land),fixed=new Set([sky,moon,ground,near,...forest.meshes,city.root])

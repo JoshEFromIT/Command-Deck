@@ -117,17 +117,17 @@ export function lens(renderer){
   const smear=pass(streakPass,{texel:new T.Vector2()})
   const crease=pass(occlusion,{texel:new T.Vector2(),project:new T.Vector2(),range:new T.Vector2(),radius:.6,split:1}),settle=pass(soften,{texel:new T.Vector2()})
   const print=pass(develop,{bloom:null,streak:null,shade:null,meter:null,used:0,strength:.5,strain:0,seed:0,aspect:1,full:1},{toneMapped:true})
-  const air=airPasses(pass),cold=[down,up,smear,crease,settle,print,air.march,air.settle,air.cast],size=new T.Vector2(),target=(w,h,options)=>new T.WebGLRenderTarget(w,h,{type:supported?T.HalfFloatType:T.UnsignedByteType,depthBuffer:false,...options})
+  const air=airPasses(pass),cold=[down,up,smear,crease,settle,print],high=[air.march,air.settle,air.cast],size=new T.Vector2(),target=(w,h,options)=>new T.WebGLRenderTarget(w,h,{type:supported?T.HalfFloatType:T.UnsignedByteType,depthBuffer:false,...options})
   const plate=(w,h,full)=>target(w,h,{samples:4,depthBuffer:true,...full&&{depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)}})
-  let film,chain=[],streak,shade=[],lit,mist=[],grain=0,trial=null,asked=false
+  let film,chain=[],streak,shade=[],lit,mist=[],grain=0,trial=null
   // While the eye is indoors, whatever belongs to the room is drawn into the front half of the
   // depth buffer. So a tower that scrapes past the hull can be seen through the window and
   // nowhere else, however close it comes. The room gives up one bit of depth for that.
   const gl=renderer.getContext(),plain=renderer.renderBufferDirect,rooms=new WeakMap()
-  let split=1,front=false,eye=null
+  let split=1,front=false,eye=null,dark=false
   const belongs=o=>{let k=rooms.get(o);if(k===undefined){let q=o;while(q&&!q.userData.indoors)q=q.parent;rooms.set(o,k=!!q)}return k}
   const range=on=>{if(on!==front){front=on;gl.depthRange(0,on?split:1)}}
-  renderer.renderBufferDirect=(camera,scene,geometry,material,object,group)=>{range(split<1&&camera===eye&&belongs(object));plain(camera,scene,geometry,material,object,group)}
+  renderer.renderBufferDirect=(camera,scene,geometry,material,object,group)=>{if(dark&&scene)return;range(split<1&&camera===eye&&belongs(object));plain(camera,scene,geometry,material,object,group)}
   function allocate(w,h,full){
     release();film=plate(w,h,full);if(!full)return
     shade=[0,1].map(()=>target(w>>1,h>>1))
@@ -163,18 +163,22 @@ export function lens(renderer){
   return {supported,enabled:supported,release,get depth(){return film?.depthTexture||null},prepare:air.pump,tap:air.tap,
     // Two tiny plates, of the kinds the scene is drawn into. What is drawn here is seen by nobody, but
     // it leaves the shader, the pictures and the shape on the graphics chip, ready for the real thing.
-    rehearse(draw,once=false){
+    // `shade` draws nothing but the shadows.
+    rehearse(draw,once=false,shade=false){
       trial??=[plate(8,8,supported),target(8,8,{depthBuffer:true})]
-      const shadows=renderer.shadowMap.needsUpdate,was=split;renderer.shadowMap.needsUpdate=false;split=1;range(false)
+      const shadows=renderer.shadowMap.needsUpdate,was=split;renderer.shadowMap.needsUpdate=dark=shade;split=1;range(false)
       for(const t of once?[trial[0]]:trial){renderer.setRenderTarget(t);draw()}
-      renderer.setRenderTarget(null);renderer.shadowMap.needsUpdate=shadows;split=was
+      renderer.setRenderTarget(null);renderer.shadowMap.needsUpdate=shadows;split=was;dark=false
     },
     // The same for the passes above: all shaders are asked for, and each is used as soon as it is
-    // there. Says whether there are more to come.
-    warm(){
-      if(!asked){asked=true;this.rehearse(()=>{for(const m of cold){screen.material=m;renderer.compile(stage,view)}},true)}
-      const i=cold.findIndex(m=>renderer.properties.get(m).currentProgram.isReady());if(i<0)return cold.length>0
-      const [m]=cold.splice(i,1);this.rehearse(()=>{screen.material=m;renderer.render(stage,view)},true);return cold.length>0
+    // there. Those of the atmosphere have time and come last, and only if `all` are wanted. Says
+    // whether there are more to come.
+    warm(all=true){
+      const set=all&&!cold.length?high:cold;if(!set.length)return false
+      if(!set.asked){set.asked=true;this.rehearse(()=>{for(const m of set){screen.material=m;renderer.compile(stage,view)}},true)}
+      const i=set.findIndex(m=>renderer.properties.get(m).currentProgram.isReady())
+      if(i>=0){const [m]=set.splice(i,1);this.rehearse(()=>{screen.material=m;renderer.render(stage,view)},true)}
+      return cold.length>0||all&&high.length>0
     },
     // `indoors` says that the eye is in a room, and the rest of the scene outside it. `meter` holds how
     // bright it is there, and `used` how much the eye goes by it.
