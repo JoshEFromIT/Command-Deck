@@ -56,6 +56,7 @@ export function controls(ui){
    down[action]=true;ui.action(action)
  }
  addEventListener('keydown',e=>{
+   if(e.altKey&&e.code==='Enter'){e.preventDefault();if(!e.repeat)ui.action('fullscreen');return}
    if(e.metaKey||e.ctrlKey||e.altKey||e.code==='Tab'&&ui.reading())return     // Tab moves the focus in a menu
    const act=keys[e.code]||e.code
    if(keys[e.code]||e.code.startsWith('Arrow'))e.preventDefault()

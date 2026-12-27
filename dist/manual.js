@@ -6,6 +6,7 @@ export const manual=[
   ['Tab','Orders wheel: everything the ship can do, while time slows','D▶'],
   ['Q  R','Pages of the wheel','LB  RB'],['1–9','Give an order on the wheel'],
   ['I','Display: quiet, clear or full'],
+  ['Alt Enter','Full screen, and back'],
   ['Esc','Pause and settings','Menu']],
   notes:['Quiet shows an instrument only when it matters. Clear leaves the view alone. Full keeps everything up.']},
  {name:'At the helm',rows:[

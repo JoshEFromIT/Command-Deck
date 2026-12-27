@@ -1,8 +1,9 @@
 /* Type, colour, buttons and the menus. What stands over the picture in flight is in hud.css. */
 @font-face{font-family:Michroma;src:url(fonts/michroma.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"Inter Tight";src:url(fonts/inter-tight.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{color-scheme:dark;--x:max(2.5vw,env(safe-area-inset-left),env(safe-area-inset-right),14px);
- --y:max(2.7vh,env(safe-area-inset-top),15px);--bt:max(3vh,env(safe-area-inset-bottom),14px);
+/* The margins. A phone may have its camera or the browser's controls on one side only, so left and right are kept apart. */
+:root{color-scheme:dark;--side:max(2.5vw,14px);--l:max(var(--side),env(safe-area-inset-left));--r:max(var(--side),env(safe-area-inset-right));--free:calc(100vw - var(--l) - var(--r));
+ --y:max(2.7vh,env(safe-area-inset-top),15px);--bt:max(3vh,env(safe-area-inset-bottom),14px);--keys:3;
  --iv:#dceaf4;--led:#83d8f5;--ice:#519de0;--brass:#f2ba65;--red:#ff7a72;--line:rgba(81,157,224,.45);--muted:#a2b9cf;--black:#071525;
  --pane:rgba(7,21,37,.46);--key:rgba(40,101,172,.24);--edge:rgba(81,157,224,.5);--veil:blur(7px) brightness(.62) saturate(1.15);
  --mono:'Inter Tight',system-ui,sans-serif;--display:'Inter Tight',system-ui,sans-serif;--title:Michroma,sans-serif;--face:var(--display);}
@@ -10,13 +11,16 @@ html{font-variant-numeric:tabular-nums}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 html,body{margin:0;background:#080b0d;color:var(--iv);overflow:hidden;overscroll-behavior:none;width:100%;height:100%;font:500 16px var(--mono);touch-action:none}
 [hidden]{display:none!important}
+/* Started from the Home Screen, an iPhone at first tells the page it is lower than it is. */
+@media(display-mode:standalone){html,body{height:100vh}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #world,#wash,#overlay,#load{position:fixed;inset:0;pointer-events:none}
 #world{pointer-events:auto;display:block}
 #wash{background:#dcefff;opacity:0}
 #load{display:grid;align-content:center;text-align:center;background:#10161a;color:var(--iv);letter-spacing:.21em;font:30px var(--title)}
-#meter{position:fixed;right:calc(var(--x) + 138px);top:calc(var(--y) + 12px);font:11px var(--display);color:#cfe3ec;opacity:.72;pointer-events:none;z-index:5}
+#meter{position:fixed;right:calc(var(--r) + var(--keys)*44px + 6px);top:calc(var(--y) + 12px);font:11px var(--display);color:#cfe3ec;opacity:.72;pointer-events:none;z-index:5}
 #load small{margin-top:14px;color:var(--led)}
+#load p{margin:26px auto 0;max-width:34ch;min-height:3em;font:500 14px/1.45 var(--mono);letter-spacing:0;color:var(--muted);text-wrap:balance}
 button,.heading,.pair,.sub{display:flex;align-items:center}
 small,#hint{font:500 12px/1.35 var(--mono);letter-spacing:.05em}
 @media(pointer:coarse){#close,.ops #close{width:46px!important;min-height:46px!important;height:46px!important}#content button,.ops #content button,.ops #content .channels button{min-height:44px!important}#content .ward{min-height:42px}}
@@ -26,7 +30,7 @@ button svg{width:22px;height:22px;flex-shrink:0}
 button:active{transform:translateY(1px);filter:brightness(.79)}
 button:focus-visible,button.selected{outline:2px solid var(--brass);outline-offset:2px}
 #close{width:45px;padding:0;flex:none}
-#overlay{pointer-events:auto;background:rgba(3,10,20,.42);display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 10px) var(--x) calc(env(safe-area-inset-bottom) + 10px)}
+#overlay{pointer-events:auto;background:rgba(3,10,20,.42);display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 10px) var(--r) calc(env(safe-area-inset-bottom) + 10px) var(--l)}
 article{position:relative;background:rgba(7,21,37,.8);backdrop-filter:blur(18px) saturate(1.2);border:1px solid var(--edge);border-top:3px solid var(--led);border-radius:6px 26px 6px 26px;box-shadow:0 12px 50px #0009;--p:20px;max-height:calc(100dvh - 37px);overflow:auto;touch-action:pan-y;overscroll-behavior:contain;width:min(466px,100%);padding:var(--p)}
 article *{touch-action:pan-y}
 article.wide{width:min(895px,100%)}
@@ -89,7 +93,7 @@ h1{font:26px/1.1 var(--title);margin:5px 0 0;text-transform:uppercase;letter-spa
  button:hover{filter:brightness(1.24);border-color:var(--iv)}
 }
 @media(max-width:1040px),(max-height:620px){
- :root{--x:max(15px,env(safe-area-inset-left),env(safe-area-inset-right));--y:max(12px,env(safe-area-inset-top));--bt:max(11px,env(safe-area-inset-bottom))}
+ :root{--side:15px;--y:max(12px,env(safe-area-inset-top));--bt:max(11px,env(safe-area-inset-bottom))}
  button{min-height:40px;font-size:15px;padding:6px 10px}
  #close{width:40px}
 }
@@ -111,7 +115,8 @@ h1{font:26px/1.1 var(--title);margin:5px 0 0;text-transform:uppercase;letter-spa
  .sub{gap:5px}
 }
 @media(max-width:440px){
- :root{--x:max(8px,env(safe-area-inset-left),env(safe-area-inset-right))}
+ :root{--side:8px}
+ .heading h1{font-size:17px}
 }
 [data-zone]{cursor:pointer}
 .diagram g,.diagram path:not([data-zone]){pointer-events:none}
@@ -329,6 +334,7 @@ body.aiming #world{cursor:crosshair}
 }
 .gestures{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:6px 0 16px;font-size:15px;line-height:1.36;align-items:baseline}.gestures dt{font-weight:600;color:#fff}.gestures dd{margin:0;color:#c9dcea}
 @media(max-width:480px){.gestures{grid-template-columns:1fr;gap:2px}.gestures dd{margin-bottom:9px}}
+.ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:4px 30px}.ways ol{margin:4px 0;padding-left:22px;font-size:16px;line-height:1.35}.ways li{margin:6px 0;padding-left:3px}.ways li::marker{color:var(--led);font-weight:600}.ways p{margin:6px 0;color:var(--muted)}.ways h3{margin:4px 0 0}
 /* The controls page: keys, what they do, and the same on a gamepad. */
 .manual{columns:2 370px;column-gap:34px}
 .manual section{break-inside:avoid}

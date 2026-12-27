@@ -7,7 +7,7 @@ import {createRequire} from 'node:module'
 import {extname} from 'node:path'
 import assert from 'node:assert/strict'
 const {chromium}=createRequire(import.meta.url)('playwright')
-const root=new URL('./dist/',import.meta.url),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.mp3':'audio/mpeg','.glb':'model/gltf-binary','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp','.txt':'text/plain'}
+const root=new URL('./dist/',import.meta.url),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.mp3':'audio/mpeg','.glb':'model/gltf-binary','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp','.txt':'text/plain','.webmanifest':'application/manifest+json'}
 // Served from a folder, not the root of a site, which is how GitHub Pages will do it.
 const base='/Command-Deck/',server=createServer(async(q,r)=>{
  const path=decodeURIComponent(new URL(q.url,'http://x').pathname)

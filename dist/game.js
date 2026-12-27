@@ -70,6 +70,7 @@ import {controls} from './controls.js'
 import {refusal,situation,swaps,slots} from './orders.js'
 import {installWheel,drawWheel,point,reach as onWheel,turnPage,chosen} from './wheel.js'
 import {marks} from './marks.js'
+import {fullscreen} from './fullscreen.js'
 import {installScreen,drawScreen} from './screen.js'
 import {drawMenu,refreshMenu,moveChoice,choice,highlight} from './ui.js'
 
@@ -189,7 +190,9 @@ async function prologue(){
  }catch(e){console.warn('No rehearsal',e.message)}        // she flies without it, only less smoothly at first
  requestAnimationFrame(frame)
 }
+let fitted=0,blank=false
 function resize(){
+ fitted=innerWidth*1e5+innerHeight;blank=true
  renderer.setPixelRatio((p.graphics==='Performance'?.64:p.graphics==='Adaptive'?pace.size:1)*Math.min(devicePixelRatio,1.68,Math.sqrt((p.graphics==='High detail'?2900000:1850000)/(innerWidth*innerHeight))))
  renderer.setSize(innerWidth,innerHeight,false)
  $('world').style.width=innerWidth+'px';$('world').style.height=innerHeight+'px'
@@ -488,11 +491,12 @@ const settings={
  volume(){p.volume=p.volume>.98?.2:p.volume+.2;audio.volume()},
  sensitivity(){p.sens=p.sens>=2?.5:p.sens+.25},
  zone(){p.dz=p.dz>=.31?.08:p.dz+.04},
- carry(){p.transfer=cycle(['Transit car','Transfer pad'],p.transfer);keep('transfer',p.transfer)}
+ carry(){p.transfer=cycle(['Transit car','Transfer pad'],p.transfer);keep('transfer',p.transfer)},
+ fullscreen(){p.way==='switch'?wide.toggle():p.way&&menu('fullscreen')}
 }
 for(const k of ['instant','alarms','ambience','invert'])settings[k]=()=>{p[k]=!p[k]}
 for(const k of ['auto','boost','assist'])settings[k]=()=>{s[k]=!s[k];sound('ok')}
-const parent={officer:'crew',help:'pause',nav:'pause',credits:'pause'},pageless=new Set(['plus','minus','aim','fire','torpedo','view','lock','orders','brisk'])
+const parent={officer:'crew',help:'pause',nav:'pause',credits:'pause',fullscreen:'pause'},pageless=new Set(['plus','minus','aim','fire','torpedo','view','lock','orders','brisk'])
 const opens=new Set(['tally','missions','crew','chart','log','structure','transit','nav','help','credits','descent','report','places','restart'])
 function newVoyage(){
  Object.assign(p.missions,{assist:false,working:false,progress:0})
@@ -505,7 +509,7 @@ function choose(k){
  if(k==='up'||k==='left'||k==='down'||k==='right'){moveChoice(p,k==='up'||k==='left'?-1:1);return}
  if(k==='accept')k=choice(p)
  if(!k||pageless.has(k)||p.menu==='failed'&&!['reset','rescue'].includes(k))return
- if(k==='close'||k==='pause'&&p.menu!=='credits'&&p.menu!=='help'||k==='back'){menu(k==='back'?parent[p.menu]||'':'');return}
+ if(k==='close'||k==='pause'&&!['credits','help','fullscreen'].includes(p.menu)||k==='back'){menu(k==='back'?parent[p.menu]||'':'');return}
  if(k==='pause'){menu(k);return}
  if(k===p.menu&&k==='systems'){menu('');return}
  if(settings[k]){settings[k]();drawMenu(s,p,true);return}
@@ -556,7 +560,7 @@ const anytime={
  'next-leg'(){p.missions.act(p,s,depart,menu)},
  core(){s.ejectCore()},
  orders(){p.wheel={page:s.battle&&!p.walk?'tactical':'helm',at:-1};menu('orders')},
- display(){say(displayWords[turnDisplay(p,checkpoint)],2.6)},
+ display(){say(displayWords[turnDisplay(p,checkpoint)],2.6)},fullscreen:settings.fullscreen,
  untally(){settings.tallyboard();say('Damage board put away · Orders, Damage report shows it again',3)},
  compartments(){p.ward=p.walk&&!ashore(p.deck)?p.deck:p.ward??0;menu('compartments')}
 }
@@ -698,13 +702,22 @@ function look(dx,dy){
  else{p.look-=dx*p.sens;p.tilt=clamp(p.tilt-dy*p.sens,-1.37,1.37)}
 }
 $('map').dataset.act='deck'
+// The whole screen: a switch where the browser has one, the steps where it has not.
+let wish=false;try{wish=checkpoint?.getItem('meridian.whole')==='on'}catch{}
+const wide=fullscreen({wish,store:on=>keep('whole',on?'on':'off'),told(how){
+ p.whole=wide.whole();if(p.menu==='pause')drawMenu(s,p,true)
+ if(how==='slipped')s.say('Full screen comes back with your next tap',3)
+ // Esc leaves full screen before the game hears of it. Whoever presses it wants the settings.
+ else if(how==='left'&&!p.fingers&&!p.menu&&last)menu('pause')
+}})
+p.way=wide.way;p.whole=wide.whole();$('full').hidden=p.way!=='switch'
 const input=controls({
   unlock,action:act,tap:pointAt,thrust:setThrust,lever,look,zoom,hyper:hyperdrive,inMenu:()=>!!p.menu,reading:()=>!!p.menu&&p.menu!=='orders',
   // The thumb on a trigger has little room, so the sight goes further than it does.
   sweep(dx,dy){if(!sweep(dx*1.7,dy*1.7))look(dx*.006,dy*.006)},
   point(x,y){if(p.menu==='orders')point(p,x,y)},onWheel:()=>p.menu==='orders',reach:(x,y)=>onWheel(p,x,y),stir(){p.stirred=performance.now()},hover,
   pad(v){p.pad=v;if(p.menu)highlight(p)},
-  pause(){if(!p.menu&&last)menu('pause')}
+  pause(){if(!p.menu&&last&&!wide.moving)menu('pause')}
 })
 function stopPath(){
  p.route=null;p.gaze=null;p.vx=0;p.vz=0
@@ -1303,6 +1316,8 @@ let last=0,consoleFrame=0;const pulse=meter();$('meter').hidden=!p.meter
 function frame(ms){
  if(!due(ms,p.fingers&&p.graphics!=='Performance')){requestAnimationFrame(frame);return}
  const began=performance.now()
+ // Folding the phone, turning it and putting Safari's bars away all change the size, and the news of it can come late or not at all.
+ if(innerWidth*1e5+innerHeight!==fitted)resize()
  let dt=last?clamp((ms-last)/1000,0,.65):0;last=ms
  const said=p.meter&&pulse.read(ms);if(said)$('meter').textContent=said.rate+' fps · longest '+said.worst+' ms · game '+said.work+' ms · picture '+renderer.domElement.width+' × '+renderer.domElement.height+(camera.enabled?'':' · lean')
  if(p.menu)pace.settle()
@@ -1310,7 +1325,8 @@ function frame(ms){
  const beforeX=p.x,beforeZ=p.z
  const ctrl=input.read(Math.min(.12,dt),p.dz)
  if(p.menu&&!live.has(p.menu)&&!$('load').hidden){draw(0);$('load').hidden=true}
- if(p.menu&&!live.has(p.menu)){requestAnimationFrame(frame);return}
+ if(p.menu&&!live.has(p.menu)){if(blank)draw(0);blank=false;requestAnimationFrame(frame);return}
+ blank=false
  if(p.menu)dt*=.25
  const real=dt;dt*=(p.pace??1)*p.chase.pace*crashes.pace(real,p.calm)            // a blow close by stretches time for a moment, and so does a shot seen from close up
  const running=s.running,flying=!p.menu||p.menu==='orders'     // she flies on while the captain picks an order

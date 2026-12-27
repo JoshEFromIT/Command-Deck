@@ -834,6 +834,22 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  assert.equal(padName.length,bindings.length);for(const b of padName)assert.ok(pads.has(b),'the help page leaves out gamepad '+b)
  console.log('Help page covers every control')
 }
+{// Full screen: which way a device gets, what counts as a slip of the thumb, and marks that keep clear of the buttons.
+ const {wayOf,slipped,cramped,steps}=await import('./dist/fullscreen.js'),{aside}=await import('./dist/marks.js'),{readFileSync,existsSync}=await import('node:fs')
+ assert.equal(wayOf({able:true,fingers:true,apple:true}),'switch','an iPad, or an iPhone that has learnt it');assert.equal(wayOf({fingers:true,apple:true}),'steps');assert.equal(wayOf({alone:true,fingers:true,apple:true}),'whole');assert.equal(wayOf({}),'keys');assert.equal(wayOf({fingers:true}),'')
+ for(const way of ['steps','keys','whole'])for(const [name,list,after] of steps[way])assert.ok(name&&list.length&&list.every(t=>/\.$/.test(t))&&typeof after==='string')
+ assert.ok(slipped(1000,1600,-1e9),'the lever pulled back');assert.ok(!slipped(-1e9,1600,-1e9),'left with no hand on the controls');assert.ok(!slipped(9000,9500,1600),'twice in a row is meant')
+ // The two screens of an iPhone Duo, with Safari's bars and without, whichever way round the phone tells its size.
+ for(const glass of [[951,669],[669,951]]){assert.ok(cramped(951,537,glass)&&cramped(669,780,glass));assert.ok(!cramped(951,640,glass)&&!cramped(669,951,glass))}assert.ok(!cramped(951,537,[0,0]))
+ const box=(left,top,right,bottom)=>({left,top,right,bottom}),clear=([x,y],all,w=44,h=20)=>all.every(b=>x<=b.left-w||x>=b.right+w||y<=b.top-h||y>=b.bottom+h)
+ for(const [W,H] of [[382,532],[594,320],[951,537],[1280,720]]){
+   const all=[box(8,12,190,150),box(8,156,190,205),box(W-158,12,W-8,56),box(W-76,H-290,W-8,H-73),box(8,H-177,112,H-73),box(120,H-73,W-120,H-11)]
+   for(let x=0;x<=W;x+=9)for(let y=0;y<=H;y+=9){const [u,v]=aside(x,y,all,[W,H]);if(clear([x,y],all))assert.deepEqual([u,v],[x,y],'nothing in the way, nothing moved');else assert.ok(clear([u,v],all),W+'×'+H+': the mark at '+x+','+y+' lies behind an instrument')}}
+ const at=new URL('./dist/',import.meta.url),app=JSON.parse(readFileSync(new URL('game.webmanifest',at)));assert.equal(app.display,'standalone','what an iPhone understands')
+ for(const i of app.icons){const png=readFileSync(new URL(i.src,at));assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),i.sizes)}
+ for(const [,file] of readFileSync(new URL('index.html',at),'utf8').matchAll(/(?:href|src)="([\w./-]+)/g))assert.ok(existsSync(new URL(file,at)),'the page asks for '+file)
+ console.log('Full screen and the marks passed')
+}
 {// Light travels through a grid of cubes made from the triangles of a deck. In a room with one window
  // the distances are exact, rays end where geometry says, a lamp keeps its surface however it lies,
  // and a rail stops a part of the light only.

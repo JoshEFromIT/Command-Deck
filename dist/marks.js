@@ -6,12 +6,33 @@ import {distance,harbour} from './harbourmaster.js'
 import {modes} from './battle.js'
 
 const size={kestrel:[13,6],shrike:[30,15],pod:[5,5]},{abs,hypot,cos,sin,max,min,round}=Math
-const metres=m=>m>9500?(m/1000).toFixed(1)+' km':round(m).toLocaleString('en-US')+' m'
+// The instruments stand in front of the world. A mark that would lie behind one of them moves out
+// the shortest way, past the next one too if they stand close together, so no name is read through
+// a button and no ship is chosen by pressing one. `blocks` are their outlines, `w` and `h` half the
+// room a mark needs, all in points on the screen.
+export function aside(x,y,blocks,[wide,high],w=44,h=20){
+ const under=([x,y])=>blocks.find(b=>x>b.left-w&&x<b.right+w&&y>b.top-h&&y<b.bottom+h)
+ const out=q=>{const b=under(q);return [[b.left-w,q[1]],[b.right+w,q[1]],[q[0],b.top-h],[q[0],b.bottom+h]].filter(([u,v])=>u>=w&&u<=wide-w&&v>=h&&v<=high-h)}
+ if(!under([x,y]))return [x,y]
+ let tried=[[min(wide-w,max(w,x)),min(high-h,max(h,y))]]
+ for(let i=0;i<4&&tried.length;i++){
+   const free=tried.filter(q=>!under(q))
+   if(free.length)return free.reduce((a,c)=>hypot(c[0]-x,c[1]-y)<hypot(a[0]-x,a[1]-y)?c:a)
+   tried=tried.flatMap(out)
+ }
+ return [x,y]
+}
 
 // `at` finds each thing in the frame of the world. The game hands these in, so nothing here has
 // to know how the sky or the ships are built.
 export function marks(root,{cam,at}){
- let pane=null
+ let pane=null,blocks=[],due=0,seen=''
+ const furniture=['where','leg','gauges','map','panel','plan','core','goto','tools','tally','stick','throttle','event','use','bar'].map(id=>document.getElementById(id)).filter(Boolean)
+ // Where the instruments are. They come and go slowly, so a look now and then is enough.
+ function survey(){
+   const t=performance.now(),now=innerWidth+'x'+innerHeight;if(t<due&&now===seen)return
+   due=t+350;seen=now;blocks=furniture.filter(e=>!e.hidden).map(e=>e.getBoundingClientRect()).filter(r=>r.width>4&&r.height>4)
+ }
  const nodes=new Map(),vector=document.createElement('div');vector.id='vector';root.append(vector)
  function foes(s,list){
    if(s.battle){
@@ -50,25 +71,34 @@ export function marks(root,{cam,at}){
  }
  // Writes to the page only when the value is new.
  const put=(o,k,v,write)=>{if(o.said[k]!==v){o.said[k]=v;write(v)}}
- function pin(o,m,p){
-   const {x:u,y:v,z}=m.at.project(cam),behind=z>1;let x=behind?-u:u,y=behind?-v:v
+ function pin(o,m,tall){
+   const {x:u,y:v,z}=m.at.project(cam),W=innerWidth,H=innerHeight,behind=z>1;let x=behind?-u:u,y=behind?-v:v,turn=0
    // Inside the part of the screen that is free: clear of the lever and the buttons, and on the
    // bridge within the main viewer. What lies beyond is an arrow on that edge.
-   const {wide,high,low}=pane,mid=(high+low)/2,half=(high-low)/2,inside=!behind&&abs(x)<wide&&y<high&&y>low
-   if(!inside){const k=max(abs(x)/wide,abs(y-mid)/half)||1;x/=k;y=mid+(y-mid)/k}
-   o.e.style.transform='translate('+((1+x)*innerWidth/2).toFixed(1)+'px,'+((1-y)*innerHeight/2).toFixed(1)+'px)'
-   put(o,'side',!inside&&abs(x)>wide-.01?x>0?'right':'left':y<low+half*.3?'low':'',s=>o.e.dataset.side=s)
-   if(!inside)put(o,'turn',Math.atan2(-(y-mid)*innerHeight,x*innerWidth).toFixed(2),t=>o.box.style.rotate=t+'rad')
-   else put(o,'turn','0',()=>o.box.style.rotate='none')
+   const {wide,high,low}=pane,mid=(high+low)/2,half=(high-low)/2;let inside=!behind&&abs(x)<wide&&y<high&&y>low
+   if(!inside){const k=max(abs(x)/wide,abs(y-mid)/half)||1;x/=k;y=mid+(y-mid)/k;turn=Math.atan2(-(y-mid)*H,x*W)}
+   let px=(1+x)*W/2,py=(1-y)*H/2,under=y<low+half*.3
+   const end=inside||abs(x)<wide-.01?'':x>0?'right':'left'
+   // The sight of the guns stays where it aims. Anything else keeps clear of the instruments, and points to where it belongs.
+   if(m.kind!=='aim'||!inside){
+     const [i,j]=aside(px,py,blocks,[W,H])
+     if(i!==px||j!==py){if(inside)turn=Math.atan2(py-j,px-i);inside=false;px=i;py=j}
+     // The name hangs below, or stands above where something is in its way.
+     const from=py+(inside?tall/2+5:14);under||=blocks.some(b=>px>b.left-44&&px<b.right+44&&from+34>b.top&&from<b.bottom)
+   }
+   o.e.style.transform='translate('+px.toFixed(1)+'px,'+py.toFixed(1)+'px)'
+   put(o,'side',end||(under?'low':''),s=>o.e.dataset.side=s)
+   put(o,'turn',inside?'none':turn.toFixed(2)+'rad',t=>o.box.style.rotate=t)
    return inside
  }
  function show(m,p){
    const o=nodes.get(m.key)||make(m);nodes.set(m.key,o);o.e.hidden=false
-   const near=m.size&&m.lead?cam.projectionMatrix.elements[5]*innerHeight/(2*max(1,m.at.distanceTo(cam.position))):0,inside=pin(o,m,p)
+   const near=m.size&&m.lead?cam.projectionMatrix.elements[5]*innerHeight/(2*max(1,m.at.distanceTo(cam.position))):0
+   const high=near?round(min(innerHeight*.4,max(30,near*m.size[1]))):34,inside=pin(o,m,high)
    put(o,'cls','mark '+m.kind+(m.lead?' lead':'')+(m.hot?' hot':'')+(m.lined?' lined':'')+(inside?'':' edge'),v=>o.e.className=v)
    put(o,'name',m.name,v=>o.name.textContent=v);put(o,'note',m.note,v=>o.note.textContent=v)
    put(o,'w',near&&inside?round(min(innerWidth*.6,max(46,near*m.size[0])))+'px':'',v=>o.e.style.setProperty('--w',v||'34px'))
-   put(o,'h',near&&inside?round(min(innerHeight*.4,max(30,near*m.size[1])))+'px':'',v=>o.e.style.setProperty('--h',v||'34px'))
+   put(o,'h',near&&inside?high+'px':'',v=>o.e.style.setProperty('--h',v||'34px'))
    if(m.kind==='aim')put(o,'load',(m.load||0).toFixed(2),v=>o.e.style.setProperty('--load',v))
    o.bars.forEach((e,i)=>{put(o,'bar'+i,m.bars?.[i]>=0?round(m.bars[i]*100)+'%':'',v=>{e.hidden=!v;e.style.setProperty('--v',v)})})
  }
@@ -77,7 +107,8 @@ export function marks(root,{cam,at}){
    const a=p.air,on=p.airborne&&!p.trip&&!a.hover&&a.sub<1&&a.v>13;vector.hidden=!on;if(!on)return
    const k=130/hypot(a.v,a.vh,a.slip),run=min(a.v,42+max(0,a.v-42)*.14)/a.v
    const seen=at.way(a.slip*k,a.vh*k/run,-a.v*k).project(cam)
-   vector.hidden=seen.z>1||abs(seen.x)>.9||abs(seen.y)>.9
+   // On the bridge the main viewer is the window: past its edge there is a wall, not the sky.
+   vector.hidden=seen.z>1||abs(seen.x)>.9||abs(seen.y)>.9||!p.out&&(abs(seen.x)>pane.wide||seen.y>pane.high||seen.y<pane.low)
    vector.style.transform='translate('+((1+seen.x)*innerWidth/2).toFixed(1)+'px,'+((1-seen.y)*innerHeight/2).toFixed(1)+'px)'
    vector.classList.toggle('low',a.vh<-1&&a.agl/-a.vh<4.5&&a.gear<.5)
  }
@@ -86,6 +117,7 @@ export function marks(root,{cam,at}){
  place(v){const q=at.sight(v)?.project(cam);return q&&q.z<1?[(1+q.x)*innerWidth/2,(1-q.y)*innerHeight/2]:null},
  update(s,p,on){
    root.hidden=!on;if(!on)return
+   survey()
    pane=p.out?{wide:innerWidth<innerHeight?.74:.84,high:.72,low:-.56}:at.window()
    const list=wanted(s,p),keys=new Set(list.map(m=>m.key))
    for(const m of list)show(m,p)

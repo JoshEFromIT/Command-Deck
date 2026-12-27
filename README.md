@@ -55,6 +55,7 @@ Start with **Missions → Accept mission**, or fly straight at the planet.
 | Lock on to the next building | X |
 | Hyperspace, dock | J, O |
 | Go to the damage | 0 |
+| Full screen, and back | Alt Enter |
 
 The quiet display shows an instrument only when it matters. Clear leaves nothing but the view, and full keeps every instrument up.
 
@@ -74,6 +75,18 @@ Push to dive and pull to climb. Pause has a switch for that, along with the alar
 
 The first line of the pause menu names the build, which is worth quoting when you report something.
 
+### Full screen
+
+The layout is made for the two screens of an iPhone Duo, open, closed and side by side with another app, and for everything larger. It follows the phone while it is folded or turned.
+
+| Device | How |
+| --- | --- |
+| Computer, iPad, Android | The corners button at the top right, **Pause → Full screen**, or Alt Enter. The game remembers it and takes the screen again on your next visit |
+| iPhone, in Safari | **Page Menu → Hide Toolbar** |
+| iPhone, from an address of your own | **Page Menu → Share → Add to Home Screen**, with **Open as Web App** on. It then runs without any bars |
+
+iPhones do not let a page take the whole screen, so there the game shows these steps instead of the button. On an iPad a quick pull downward leaves full screen, and pulling back the stick or the lever can look like one. When that happens your next tap brings it back.
+
 ## How the code is organised
 
 Everything is plain ES modules in `dist/`. Twelve ideas hold it together.
@@ -90,6 +103,7 @@ Everything is plain ES modules in `dist/`. Twelve ideas hold it together.
 10. **One weather for everything.** `climate.js` is a table of weathers and a small state machine that moves along it one step at a time. Light, cloud, rain, wind, wet streets, sound and the flight model all read the same few numbers from it, so they can never disagree. It is handed its dice and told where lightning may strike, which lets a test live through a storm in a moment and get the same one every time. `tempest.js` draws what falls, `lamps.js` lights the streets and `wildfire.js` works out how a fire moves through the woods.
 11. **Light comes from the lamps you can see.** `voxels.js` turns the triangles of a deck into a grid of small cubes. It is plain arithmetic, so a test can build a room and measure it. `radiance.js` sends rays through that grid on the graphics chip. Every round lets the light bounce once more, and the rounds are averaged until nothing moves. A sofa shades the floor and colours the wall behind it without being listed anywhere. When all lamps dim together no ray is needed, because light adds up: one factor scales the whole answer. The deck at the other end of a lift ride is worked out in a second set of buffers, which changes places with the first before the doors open.
 12. **A home is data, and a shut door saves work.** `homes.js` describes eight homes as four floor plans, each with an owner, colours and a craft, and any plan can be mirrored. `floors.js` turns that into furniture with footprints, `quarters.js` builds it from a kit of parts, `soft.js` does the upholstery and `books.js` fills the shelves. `company.js` puts the owners where the plan says, and a test walks through every home to see that it works. What is behind a shut door is not drawn: from the room you stand in, `interior.js` follows the open doors and shows only the rooms it reaches. If none of them has a window, the world outside is left out as well.
+13. **Ask the browser, not the name of the device.** `fullscreen.js` looks at what a page may do here and picks one of four ways: a switch, the steps for an iPhone, a hint for a computer, or nothing because the game has the screen already. A new phone that allows more gets the switch without a change to the code. This is feature detection. The rules are plain functions with tests, and the one function that touches the page comes last. `marks.js` works the same way with the instruments: it measures where they stand and moves names and arrows out of their way, so no size of screen needs numbers of its own.
 
 `grove.js` says where every plant stands, always the same ones, and `woods.js` draws them as pictures that `arbor.js` has taken of a few grown trees from all sides. `game.js` runs the frame loop and turns actions into calls. `lens.js` is the picture pipeline: ambient shadow, weather, bloom, then film response.
 

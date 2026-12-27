@@ -35,6 +35,7 @@ export function drawScreen(s,p,n){
  const now=situation(s,p)
  root.dataset.now=now;put('display',p.display,v=>{root.dataset.display=v;$('display').innerHTML=icon(v);$('display').setAttribute('aria-label','Display: '+v+'. Press to change')})
  put('view',p.out,v=>{$('view').innerHTML=icon(v?p.walk?'walk':'bridge':'view');$('view').setAttribute('aria-label',v?p.walk?'Back inside':'Bridge view':'Outside view')})
+ put('whole',!!p.whole,v=>{$('full').innerHTML=icon(v?'shrink':'expand');$('full').setAttribute('aria-label',v?'Leave full screen':'Full screen')})
  mark('seated',!p.walk&&!p.out);mark('aiming',p.aim&&p.out);mark('perishing',s.perish&&!s.failed);mark('fighting',s.combat)
  mark('resting',!touch.matches&&performance.now()-p.stirred>rest)
  corner(s,p,n);drawBoard(p.below?.(),n.tally);lever(s,p,n);buttons(s,p,n);words(s,p,n)
