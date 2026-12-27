@@ -151,22 +151,28 @@ function mean(map){
 const flat=[1,1,1],unknown=[.35,.35,.35]
 // What moves about is not part of the building. `whole` marks something that is only hidden while nobody looks.
 const loose=o=>o.isSkinnedMesh||o.userData.loose
+// The corners of a shape as plain numbers, whichever way the file has them.
+function spelled(p){
+ if(p.array instanceof Float32Array&&!p.normalized&&!p.isInterleavedBufferAttribute)return p.array
+ const all=new Float32Array(p.count*3);for(let i=0;i<p.count;i++){all[i*3]=p.getX(i);all[i*3+1]=p.getY(i);all[i*3+2]=p.getZ(i)}return all
+}
 // Everything under `roots` that stands still, as parts for the grid, with the lists of surfaces and lamps.
 export function* survey(roots){
- const skins=[null],lamps=[null],numbers=new Map(),parts=[],number=(list,m)=>{let k=numbers.get(m);if(k===undefined){k=list.length<254?list.push(m)-1:253;numbers.set(m,k)}return k}
- const walk=function*(o,up,top){
+ const skins=[null],lamps=[null],numbers=new Map(),corners=new Map(),parts=[],number=(list,m)=>{let k=numbers.get(m);if(k===undefined){k=list.length<254?list.push(m)-1:253;numbers.set(m,k)}return k}
+ // `stands` is the height a root is to be drawn at. It may be a lift on its way, so how far off it is
+ // gets read at the same moment as the part itself.
+ const walk=function*(o,root,stands,top){
    if(!top&&!o.visible&&!o.userData.whole||loose(o))return
    const m=o.isMesh&&[].concat(o.material)[0]
    if(m&&!m.transparent&&m.depthWrite!==false&&o.geometry.attributes.position){
-     const g=o.geometry,p=g.attributes.position;let pos=p.array
-     if(p.isInterleavedBufferAttribute||p.normalized||!(pos instanceof Float32Array)){pos=new Float32Array(p.count*3);for(let i=0;i<p.count;i++){pos[i*3]=p.getX(i);pos[i*3+1]=p.getY(i);pos[i*3+2]=p.getZ(i)}yield}
+     const g=o.geometry,p=g.attributes.position;let pos=corners.get(p);if(!pos){corners.set(p,pos=spelled(p));if(pos!==p.array)yield}
      const shines=m.isMeshBasicMaterial||m.userData.glow,part={pos,index:g.index?.array,count:Math.floor((g.index?g.index.count:p.count)/3),skin:shines?0:number(skins,m),lamp:shines?number(lamps,m):0}
      if(o.isInstancedMesh){for(let i=0;i<o.count;i++)parts.push({...part,matrix:new T.Matrix4().fromArray(o.instanceMatrix.array,i*16).premultiply(o.matrixWorld).elements})}
-     else{const e=o.matrixWorld.elements.slice();e[13]+=up;parts.push({...part,matrix:e})}
+     else{const e=o.matrixWorld.elements.slice();if(stands!==undefined)e[13]+=stands-root.matrixWorld.elements[13];parts.push({...part,matrix:e})}
    }
-   for(const c of o.children)yield* walk(c,up)
+   for(const c of o.children)yield* walk(c,root,stands)
  }
- for(const [root,up=0] of roots){root.updateWorldMatrix(true,true);yield* walk(root,up,true)}
+ for(const [root,stands] of roots){root.updateWorldMatrix(true,true);yield* walk(root,root,stands,true)}
  return {parts,skins,lamps}
 }
 
@@ -187,7 +193,7 @@ export function radiance(renderer){
  const sets=[0,1].map(()=>({sheets:[0,1].map(()=>new T.WebGLMultipleRenderTargets(4,4,3,{type:T.HalfFloatType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,generateMipmaps:false})),deck:null,rounds:0,row:0,turn:0})),kept=[]
  // The three shaders are made ahead of time, one at a call.
  const cold=[[casting,sets[0].sheets[0]],[printing,shown],[metering,meter]]
- let [front,back]=sets,job=null,strength=0,turns=0,gain=1,calm=0,owed=0,mixed=null
+ let [front,back]=sets,job=null,urgent=null,strength=0,turns=0,gain=1,calm=0,owed=0,mixed=null
  function run(material,target,row=0,rows=0){
    const clear=renderer.autoClear;renderer.autoClear=false;quad.material=material
    if(rows){target.scissorTest=true;target.scissor.set(0,row,target.width,rows)}else target.scissorTest=false
@@ -216,6 +222,15 @@ export function radiance(renderer){
    matter.onUpdate=()=>{matter.source.data={data:null,width:x,height:y,depth:z};g.data=null}       // the graphics chip has it now
    return {key,deck,g,skins,lamps,matter,cells:new T.Vector3(x/2,y/2,z/2)}
  }
+ // The grid of a deck: one that has been kept, or a little more of a new one. Nothing until it is done.
+ function gridOf(goal,ms){
+   const old=kept.find(d=>d.key===goal.key);if(old||goal.waiting)return old
+   if(job?.key!==goal.key)job={key:goal.key,work:make(goal)}
+   const until=performance.now()+ms;let step;do step=job.work.next();while(!step.done&&performance.now()<until)
+   if(!step.done)return
+   const deck=step.value;job=null;kept.push(deck);while(kept.length>5){const [gone]=kept.splice(kept.findIndex(d=>d!==front.deck&&d!==deck),1);gone.matter.dispose()}
+   return deck
+ }
  function begin(set,deck){
    set.deck=deck;set.rounds=set.row=set.turn=0;const w=deck.cells.x*deck.cells.y,h=deck.cells.z
    for(const s of set.sheets){s.setSize(w,h);renderer.setRenderTarget(s);renderer.clearColor()}renderer.setRenderTarget(null)
@@ -239,27 +254,27 @@ export function radiance(renderer){
      const next=supported&&cold.shift();if(!next)return false
      quad.material=next[0];renderer.setRenderTarget(next[1]);renderer.compile(stage,view);renderer.setRenderTarget(null);return cold.length>0
    },
+   // Whether this deck is lit by its own lamps already, or never will be.
+   lit:deck=>!supported||front.deck?.deck===deck,
+   // Works ahead on a deck that will be wanted. What is wanted at this moment goes first.
+   foresee(goal,ms){if(supported&&ms>0&&(!urgent||urgent===goal.key))gridOf(goal,ms)},
    // The reflections have just been photographed in this light.
    photographed(){lattice[13]=1/Math.max(.05,gain)},
    // Once a frame. Indoors `want` says which deck, what stands on it and what else is coming.
-   // Without it the old lights have to do, turned down for rooms in white.
-   update(dt,want,{ms=4,points=24000,inside=false}={}){
-     lattice[14]=inside?.5+.5*strength:1
+   // Without it the old lights have to do, turned down for rooms in white. After a `cut` nobody has
+   // seen those, and the lamps are simply on. `ms` is for the grid, and as many `lots` of `points`
+   // are cast from it in one go for a deck that is not in sight yet.
+   update(dt,want,{ms=4,points=24000,lots=1,inside=false,cut=false}={}){
+     lattice[14]=inside?.5+.5*strength:1;urgent=null
      if(!supported||!want){strength=lattice[7]=0;return}
      const goal=want.next||want
      if(front.deck?.key!==goal.key&&back.deck?.key!==goal.key){
-       let deck=kept.find(d=>d.key===goal.key)
-       if(!deck&&!goal.waiting){
-         if(job?.key!==goal.key)job={key:goal.key,work:make(goal)}
-         const until=performance.now()+ms;let step;do step=job.work.next();while(!step.done&&performance.now()<until)
-         if(step.done){deck=step.value;job=null;kept.push(deck);while(kept.length>5){const [old]=kept.splice(kept.findIndex(d=>d!==front.deck&&d!==deck),1);old.matter.dispose()}}
-       }
-       if(deck)begin(back,deck)
+       const deck=gridOf(goal,ms);if(deck)begin(back,deck);else urgent=goal.key
      }
      const seen=front.deck&&(front.deck.deck===want.deck||want.riding)
      if(back.deck?.key===goal.key&&front.deck!==back.deck){
        // While the old deck is still in view the lamps are read for both in turn, the new one first.
-       look(back.deck,dt);for(let i=0;i<(seen?1:3);i++)cast(back,points)
+       look(back.deck,dt);for(let i=0;i<(seen?lots:Math.max(3,lots));i++)cast(back,points)
        if(back.rounds>WARM+3&&(!want.riding||want.key===goal.key)){[front,back]=[back,front];owed=0;if(want.eye)eye.set(want.eye[0],want.eye[1]-want.level-6*front.deck.deck,want.eye[2]);print(1)}
      }else if(seen){
        if(look(front.deck,dt)){front.rounds=0;owed=.6}
@@ -274,7 +289,7 @@ export function radiance(renderer){
        const u=metering.uniforms;u.field.value=shown;u.cells.value.copy(cells);u.at.value.set(want.at[0]-lattice[0],want.at[1]-lattice[1],want.at[2]-lattice[2]).multiplyScalar(lattice[3])
        metering.blendAlpha=strength?1-Math.exp(-dt*1.7):1;run(metering,meter)
      }
-     lattice[7]=strength=seen?Math.min(1,strength+dt*2.4):0
+     lattice[7]=strength=seen?cut?1:Math.min(1,strength+dt*2.4):0
    }
  }
 }

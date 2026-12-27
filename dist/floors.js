@@ -107,7 +107,7 @@ const ship=[
  stairs:[{x:[-16,-12.2],z:[20,24.8],from:2.7,to:0,along:'z'},{x:[12.2,16],z:[20,24.8],from:2.7,to:0,along:'z'}],
  fit:[['core',0,11,0],['desk',-5.6,20.4,-.5],['desk',5.6,20.4,.5],['desk',0,21.6,0],['desk',-7.4,-2.4,PI],['desk',7.4,-2.4,PI],['tower',-9.4,4,0],['tower',9.4,4,0],['tower',-9.4,15,0],['tower',9.4,15,0],['lockers',-6,28.4,PI],['toolchest',6.4,28.2,PI],
   ['desk',10.6,31.4,0],['desk',10.6,36.6,PI],['rack',13.1,34,-q],['rack',4.6,30.15,0],['rack',4.6,37.85,PI],['seat',10.6,32.9,0],['seat',10.6,35.1,PI],
-  ['tower-small',-6.4,31.4,0],['tower-small',-6.4,36.6,0],['tower-small',-10.8,31.4,0],['tower-small',-10.8,36.6,0]],
+  ['tower-small',-6.4,31.4,0],['tower-small',-6.4,36.6,PI],['tower-small',-10.8,31.4,0],['tower-small',-10.8,36.6,PI]],
  points:[['corestate',0,1.7,21.6,'Reactor status',3.6],['reactor',-5.6,1.6,20.4,'Service engines',3],['core',5.6,1.6,20.4,'Eject reactor',3.2],['cool',-8.6,1.7,34,'Boost coolant',4],['flush',10.6,1.6,31.4,'Purge heat',3.2],['systems',10.6,1.6,36.6,'Ship systems',3.2]]}
 ]
 // The ship's own larger decks first, then the districts of Concord, which work the same way.

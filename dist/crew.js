@@ -93,7 +93,7 @@ class Actor{
  constructor(level,[d,x,z,id,{clip='idle',yaw=0,round=null,sit=false,calls=null,civil=false,coat=0,y=0,name,says}],random){
    Object.assign(this,{d,id,path:round,duck:0,rest:clip,sit,i:0,wait:0,pace:0,turn:0,nod:0,adrift:0,name:roster[id][0],home:[x,z,yaw],calls,civil,coat,says,up:y,own:!!name});if(name)this.name=name
    // Stands on the deck wherever the deck happens to be; everything else is relative to that.
-   this.stand=group(level,0,rise(x,z,d)+y,0);this.g=group(this.stand,x,0,z);this.g.rotation.y=yaw
+   this.stand=group(level,0,rise(x,z,d)+y,0);this.stand.userData.keep=true;this.g=group(this.stand,x,0,z);this.g.rotation.y=yaw
    this.g.scale.setScalar(.985+random()*.03)
    this.offset=random()*9
    // The bridge crew is met first, then whoever works on the smaller decks.

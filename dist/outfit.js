@@ -102,7 +102,7 @@ const fit={...civicFit,...homeFit,
  press(p,o,c){rounded(p,pearl,0,1.05,0,1.6,2.1,1.3,.1);rounded(p,gloss,0,1.25,.62,1.2,1,.08,.05);box(p,warm,0,1.25,.64,1,.8,.01);panel(p,glass,0,1.25,.68,1.15,.95);cyl(p,steel,0,1.5,.5,.05,.02,.4,14);box(p,steel,0,.88,.5,.8,.03,.3);screenOn(p,c.screens.engine,.45,1.95,.66,.5,.25)},
  core(p,o,c){c.keep.push(reactorCore(p))},
  tower(p,o,c){lathe(p,pearl,[[1.5,0],[1.5,.4],[1.1,.8],[1.1,1.2]],0,0,0,48);cyl(p,rim,0,5.4,0,.86,.86,8.6,40);for(let i=0;i<11;i++){ring(p,i%2?silver:pearl,0,1.5+i*.78,0,1.02,.12);if(i%2)ring(p,glowLine,0,1.5+i*.78,0,1.15,.018)}lathe(p,pearl,[[.86,9.4],[1.25,9.8],[1.25,10.5],[.5,11.2],[.42,20]],0,0,0,48);for(let k=0;k<3;k++){const a=k*tau/3;pipe(p,steel,[sin(a)*1.16,.4,cos(a)*1.16],[sin(a)*1.16,10,cos(a)*1.16],.06)}},
- 'tower-small'(p,o){lathe(p,pearl,[[1.2,0],[1.2,.3],[.9,.6],[.9,3.6],[1.2,3.9],[1.2,4.44]],0,0,0,44);for(let i=0;i<5;i++)ring(p,i%2?glowLine:silver,0,.9+i*.6,0,.93,.03);const g=frost;cyl(p,g,0,2.1,0,.94,.94,.7,40);pipe(p,steel,[0,4.1,0],[0,4.1,5.2*(o.i%2?-1:1)],.14)}
+ 'tower-small'(p,o){lathe(p,pearl,[[1.2,0],[1.2,.3],[.9,.6],[.9,3.6],[1.2,3.9],[1.2,4.44]],0,0,0,44);for(let i=0;i<5;i++)ring(p,i%2?glowLine:silver,0,.9+i*.6,0,.93,.03);const g=frost;cyl(p,g,0,2.1,0,.94,.94,.7,40);pipe(p,steel,[0,4.1,0],[0,4.1,2.6],.14)}
 }
 const garments=[0x35506e,0x7d8a97,0x4c5f52,0x8b3f38,0xb9a88b,0x2b323c].map(c=>cloth(c,2)),drape=cloth(0x5a1f2b,1),mirrorM=finish(0xdfe8ee,1,.03),sprout=lit(0xffe9f4),lily=finish(0x3f6b2f,0,.6,{side:T.DoubleSide}),rockM=finish(0x7a7f80,0,.92),crystal=finish(0x8fa6ff,.1,.15,{emissive:0x3350c8,emissiveIntensity:.8}),frond=finish(0x2f7a55,0,.6,{emissive:0x0a2a1c}),coral=finish(0xc26a5a,0,.7,{emissive:0x2a0d0a}),aqua=lit(0x49b4d8,{transparent:true,opacity:.13,depthWrite:false}),frost=finish(0xcfeaf5,.1,.75,{emissive:0x2c6f8c,emissiveIntensity:.35})
 const rockShape=(()=>{const g=new T.IcosahedronGeometry(1,2),v=g.attributes.position,r=x=>sin(x*12.9898)*.5;for(let i=0;i<v.count;i++){const x=v.getX(i),y=v.getY(i),z=v.getZ(i),k=1+.12*r(round(x*3)+round(y*3)*3.1+round(z*3)*7.7)+.08*sin(x*4+y*3);v.setXYZ(i,x*k,y*k,z*k)}g.computeVertexNormals();return g})()
@@ -137,7 +137,7 @@ function jets(p){
 // Things that live in the tanks: soft bells that pulse, or a small shoal.
 function swimmers(p,i){
  const list=[],bells=i%2===0,m=bells?new T.MeshBasicMaterial({forceSinglePass:true,color:[0x8fd8ff,0xd89bff,0x8fffd8][i%3],transparent:true,opacity:.42,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}):finish([0xe8b35a,0x6fb6d8,0xd86f5a][i%3],.3,.35)
- for(let k=0;k<(bells?4:11);k++){const g=group(p);g.userData.keep=true;if(bells){mesh(g,new T.SphereGeometry(.17,22,10,0,tau,0,1.7),m);for(let j=0;j<7;j++){const a=j/7*tau;mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3([V(cos(a)*.1,0,sin(a)*.1),V(cos(a)*.12,-.2,sin(a)*.1),V(cos(a)*.07,-.44,sin(a)*.09)]),8,.006,4),m)}}else{oval(g,m,0,0,0,.03,.05,.11);const f=mesh(g,new T.ConeGeometry(.045,.07,4),m,0,0,-.12);f.rotation.x=q;f.scale.x=.3}list.push(g)}
+ for(let k=0;k<(bells?4:11);k++){const g=group(p);g.userData.keep=true;if(bells){mesh(g,new T.SphereGeometry(.17,22,10,0,tau,0,1.7),m);for(let j=0;j<7;j++){const a=j/7*tau;mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3([V(cos(a)*.1,0,sin(a)*.1),V(cos(a)*.12,-.2,sin(a)*.1),V(cos(a)*.07,-.44,sin(a)*.09)]),8,.006,4),m)}}else{oval(g,m,0,0,0,.03,.05,.11);const f=mesh(g,new T.ConeGeometry(.045,.07,4),m,0,0,-.12);f.rotation.x=q;f.scale.x=.3;bake(g)}list.push(g)}
  return {update(s){list.forEach((g,k)=>{const t=s.t*(bells?.12:.4)+k*(bells?1.9:.42)+i,h=bells?.7:.5;g.position.set(1.02*sin(t*(bells?1:.8)+k*.2),1.9+h*sin(t*.7+k*1.7),.42*cos(t*1.1+k));if(bells){const b=1+.16*sin(s.t*2.2+k*2);g.scale.set(b,1/b,b)}else{g.rotation.y=Math.atan2(cos(t*.8+k*.2)*.82,-sin(t*1.1+k)*.46)}})}}
 }
 // The heart of the ship: a standing column of plasma eighteen metres tall inside its field coils.
@@ -208,9 +208,11 @@ function shopfront(g,w,name,k){
 function crane(p){
  for(const s of [-1,1]){box(p,rim,s*13.4,12.2,7,.5,.7,50);for(let z=-16;z<32;z+=6)box(p,rim,s*13.4,14.2,z,.3,3.4,.3)}
  const g=group(p,0,12.4,0);g.userData.keep=true;for(const z of [-.7,.7]){box(g,paintY,0,.7,z,27.4,.9,.3);for(let i=0;i<18;i++)box(g,rim,-12.8+i*1.5,.7,z,.1,.92,.34)}for(const s of [-1,1])rounded(g,rim,s*13.4,.3,0,.8,.8,2.6,.1)
- const cart=group(g);rounded(cart,rim,0,1.2,0,2,.8,2,.1);const drop=group(cart);for(const x of [-.6,.6])for(const z of [-.5,.5])pipe(drop,steel,[x,0,z],[x,1.2,z],.02);const hook=group(drop);rounded(hook,paintY,0,-.1,0,1.8,.3,1.4,.06);bake(g);bake(cart)
- const load=group(hook);container(load,-2.7,paints[2]);bake(hook);load.visible=false
- let x=0,z=0,h=5;return {crane:true,update(s,p,dt){const job=s.hab?.crane,t=job?s.t-job.t:99,at=job&&t<26,to=at?t<7?[-11.6,-8.4]:t<16?[3,16]:[3,16]:[2,-2],low=at&&(t>5&&t<9||t>15&&t<19);x+=clampStep(to[0]-x,dt*2.4);z+=clampStep(to[1]-z,dt*2.6);h+=clampStep((low?8.2:3)-h,dt*2.6);g.position.z=z;cart.position.x=x;hook.position.y=-h;drop.children.forEach(o=>{if(o!==hook&&o.isMesh)o.scale.y=(h+1.2)/1.2,o.position.y=(1.2-h)/2});load.visible=at&&t>8&&t<17.6}}
+ const cart=group(g);rounded(cart,rim,0,1.2,0,2,.8,2,.1);const drop=group(cart);for(const x of [-.6,.6])for(const z of [-.5,.5])pipe(drop,steel,[x,0,z],[x,1.2,z],.02);const hook=group(drop);rounded(hook,paintY,0,-.1,0,1.8,.3,1.4,.06)
+ const load=group(hook);container(load,-2.7,paints[2]);load.visible=false
+ // Each part of it moves by itself, the ropes too.
+ for(const o of [cart,drop,hook,load])o.userData.keep=true;for(const o of [load,hook,cart,g])bake(o)
+ let x=0,z=0,h=5;return {crane:true,update(s,p,dt){const job=s.hab?.crane,t=job?s.t-job.t:99,at=job&&t<26,to=at?t<7?[-11.6,-8.4]:t<16?[3,16]:[3,16]:[2,-2],low=at&&(t>5&&t<9||t>15&&t<19);x+=clampStep(to[0]-x,dt*2.4);z+=clampStep(to[1]-z,dt*2.6);h+=clampStep((low?8.2:3)-h,dt*2.6);g.position.z=z;cart.position.x=x;hook.position.y=-h;drop.children.forEach(o=>{if(o!==hook&&o.isMesh)o.scale.y=(h+1.2)/1.2,o.position.y=(1.2-h)/2});load.visible=!!at&&t>8&&t<17.6}}
 }
 const clampStep=(d,m)=>max(-m,min(m,d))
 // The cargo doors: two leaves in the fore wall that slide apart on open space behind a field.

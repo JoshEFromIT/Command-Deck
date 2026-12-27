@@ -11,6 +11,7 @@ import {FIRST,free,ashore} from './floors.js'
 import {windowless} from './rooms.js'
 import {tint,shine,upholstery,deckSurface,walnut,lightStrip,glowLine,runner,plant,seat,sofa,bottle,arch,desk,ground,wall,instrument,shadow,shadowMat,pearl,alloy,ash,blanket,sheet,rugs} from './joinery.js'
 import {proceed} from './jobs.js'
+import {share} from './pace.js'
 const rand=rng(135)
 const emergency=new T.Color(1.15,.07,.03)
 export function interior(scene,screens){
@@ -128,14 +129,15 @@ export function interior(scene,screens){
   for(let j=2;j<6;j++){
     yield
     const s=j%2?1:-1,z=j<4?15:31,x=s*8.875
-    let p=rooms[j]=group(levels[1]);p.userData.whole=true
+    // The room is left out while its door is shut. Its wall to the corridor, with the door in it, is always there.
+    const p=rooms[j]=group(levels[1]),front=group(levels[1]);p.userData.whole=true
     ground(p,x,z,12.25,16)
     wall(p,15*s,z,16,-s*PI/2,true)
     for(let dir of [-1,1]){
       wall(p,x,z+dir*7.99,12.25,dir===1?PI:0)
-      wall(p,s*2.75,z+dir*4.9,6.2,-s*PI/2)
+      wall(front,s*2.75,z+dir*4.9,6.2,-s*PI/2)
     }
-    gate(1,p,s*2.75,z,PI/2,places[j].toUpperCase())
+    gate(1,front,s*2.75,z,PI/2,places[j].toUpperCase())
     instrument(p,s*3.05,z+4.5,s*PI/2,3.6,screens.habitat)
     box(p,rugs[j-2],x,.013,z,9.1,.018,12.5)
     for(let side of [-1,1]){
@@ -246,7 +248,7 @@ export function interior(scene,screens){
         }
       }
     }
-    tint(p,1);yield*baking(p)
+    for(const g of [front,p]){tint(g,1);yield*baking(g)}
   }
   const sprayPoints=[]
   for(let x of [6.71,11.85])for(let z of [26.49,35.51])for(let j=0;j<100;j++)sprayPoints.push(x+(j%2?.47:-.47)+rand()*.34-.17,1.14+rand()*1.44,z+j%5-2+rand()*.18-.09)
@@ -452,7 +454,7 @@ export function interior(scene,screens){
    update(s,p,dt){
      const {deck,x,z,lift}=p
      // The deck ahead goes up while the lift moves. Whatever is left is done when she stands on it.
-     if(lift&&!built.has(lift.to)){yardReady();prepare(lift.to,5)}
+     if(lift&&!built.has(lift.to)){yardReady();prepare(lift.to,share(dt))}
      const next=lift?lift.to:deck;if(next!==bound&&built.has(next)){bound=next;hasten(levels[next])}
      if(!p.out&&!p.ground&&!built.has(deck)&&!(lift&&(lift.car||lift.seal>.5))){yardReady();prepare(deck)}
      const seen=inSight(room(x,z,deck),deck);outlook=!!lift||[...seen].some(id=>!windowless.has(id))

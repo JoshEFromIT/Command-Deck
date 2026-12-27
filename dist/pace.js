@@ -36,6 +36,9 @@ export function pacer({size:start=1,floor=.55}={}){
  }
  return pace.reset()
 }
+// Thousandths of a second for the deck ahead in a frame that took `dt` seconds. Long frames give
+// more, so that a slow machine has it ready after about the same time as a quick one.
+export const share=dt=>min(40,max(5,dt*300))
 // Which of the screen's calls for a picture to answer. A phone may ask for 120 a second: sixty even
 // ones look better than ninety uneven ones, and they keep it cool.
 export function beat(){

@@ -25,7 +25,7 @@ export function viewport(p,x,w,{low=.74,high=3.8,top=4.62}={}){
 }
 // A pocket door leaf: scanned alloy, a stepped meeting edge and a slot of smoked glass.
 export function leaf(o,side,light){
- box(o,silver,0,1.6,0,1.6,3.22,.1)
+ box(o,silver,0,1.6,0,1.6,3.22,.1);if(side<0)box(o,rubber,.81,1.6,0,.04,3.2,.04)      // a lip that reaches into the other leaf, so that nothing shows between them
  for(const face of [-1,1]){
    mapped(o,doorM,0,1.6,.054*face,1.58,3.18,1,1).rotation.y=face>0?0:PI
    rounded(o,rubber,-side*.5,2.12,.056*face,.2,1.02,.02,.045);rounded(o,smoked,-side*.5,2.12,.062*face,.15,.97,.02,.035)

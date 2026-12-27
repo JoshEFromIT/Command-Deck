@@ -26,7 +26,7 @@ function instance(parent,name,x,y,z,{size,scale=1,yaw=0,part=''}={}){
  const it={parent,name};coming.add(it)
  return model('assets/'+name+'.glb',soon.near,root=>{wick(root);root.traverse(o=>{const m=o.material;if(!m)return;if(dyed[name])m.color.setRGB(...dyed[name]);if(/_pot$/.test(m.name))fired(m)})}).then(({scene})=>{
    const object=(part?scene.getObjectByName('modular_industrial_pipes_01_'+part):scene).clone(true)
-   const root=group(parent,x,y,z);root.rotation.y=yaw
+   const root=group(parent,x,y,z);root.rotation.y=yaw;root.userData.keep=true
    const bounds=new T.Box3().setFromObject(object,true)
    const v=bounds.getSize(new T.Vector3()),c=bounds.getCenter(new T.Vector3())
    object.position.sub(new T.Vector3(c.x,bounds.min.y,c.z))

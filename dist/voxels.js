@@ -26,15 +26,20 @@ export const cube=({low,size,n},x,y,z)=>{
 // Fills the grid. A part is {pos, index, count, matrix, skin, lamp}: corners, the order they are
 // used in, how many triangles, where it stands (16 numbers), and the number of its surface or, if
 // it shines, of its lamp. Works in steps and gives way after every `chunk` corners or so.
+// The long loops are ordinary functions, and one call of them is a step. Browsers translate those
+// into fast code, but a generator that is entered for a moment and left again they may read word by
+// word for ever, which takes a hundred times as long.
 export function* fill(g,parts,chunk=24000){
  const {low,size,n,data,zones}=g,[nx,ny,nz]=n,all=nx*ny*nz,inv=1/size,face=size*size
  const area=new Float32Array(all),lead=new Float32Array(all),shine=new Float32Array(all),first=new Float32Array(all),skin=new Uint8Array(all),lamp=new Uint8Array(all)
  // Whoever covers most of a cube names it. One pass is enough: a vote for the leader adds to the
  // lead, any other takes from it, and when the lead is used up the next one takes over.
  const vote=(who,lead,at,by,a)=>{if(who[at]===by)lead[at]+=a;else if((lead[at]-=a)<0){who[at]=by;lead[at]=-lead[at]}}
- let work=0
- for(const {pos,index,count,matrix:e,skin:by=0,lamp:lit=0} of parts){
-   for(let t=0;t<count;t++){
+ // Goes on with a part from its triangle `t`, and says how far it has come.
+ let spent=0
+ function sweep({pos,index,count,matrix:e,skin:by=0,lamp:lit=0},t){
+   let work=spent
+   for(;t<count&&work<=chunk;t++){
      let a=t*3,b=a+1,c=a+2;if(index){a=index[a];b=index[b];c=index[c]}a*=3;b*=3;c*=3
      const X=pos[a],Y=pos[a+1],Z=pos[a+2];let ax=e[0]*X+e[4]*Y+e[8]*Z+e[12],ay=e[1]*X+e[5]*Y+e[9]*Z+e[13],az=e[2]*X+e[6]*Y+e[10]*Z+e[14]
      const p=pos[b]-X,q=pos[b+1]-Y,r=pos[b+2]-Z;let ux=e[0]*p+e[4]*q+e[8]*r,uy=e[1]*p+e[5]*q+e[9]*r,uz=e[2]*p+e[6]*q+e[10]*r
@@ -57,9 +62,11 @@ export function* fill(g,parts,chunk=24000){
        }
        work+=n
      }
-     work+=3;if(work>chunk){work=0;yield}
+     work+=3
    }
+   spent=work;return t
  }
+ for(const part of parts)for(let t=0;t<part.count;){t=sweep(part,t);if(spent>chunk){spent=0;yield}}
  yield
  // Everything is outside until a room says otherwise.
  const open=new Uint8Array(all)
@@ -67,7 +74,7 @@ export function* fill(g,parts,chunk=24000){
    const [a,b,c]=z.low.map((v,k)=>max(1,round((v-low[k])*inv))),[p,q,r]=z.high.map((v,k)=>min(n[k]-1,max(1,ceil((v-low[k])*inv-.02))))
    for(let k=c;k<r;k++)for(let j=b;j<q;j++)open.fill(1,a+nx*(j+ny*k),p+nx*(j+ny*k))
  }
- for(let at=0;at<all;at++){
+ function settle(at,end){for(;at<end;at++){
    const whole=area[at]+shine[at],o=at*4,thick=whole/face
    // A wall fills its cube. Of a rail or a leaf only part is in the way. A strip of light counts for
    // what it covers, so that it gives no more and no less than it has.
@@ -75,28 +82,26 @@ export function* fill(g,parts,chunk=24000){
    if(dense>.03){data[o]=skin[at]||1;data[o+1]=lamp[at];data[o+2]=round(255*lit);data[o+3]=TAKEN+round(dense*(255-TAKEN))}
    else if(!open[at]){data[o]=OUTSIDE;data[o+1]=data[o+2]=0;data[o+3]=255}
    else data[o]=data[o+1]=data[o+2]=data[o+3]=0
- }
+ }}
+ for(let at=0;at<all;at+=65536){settle(at,min(all,at+65536));yield}
  yield* clearing(g);return g
 }
 // How far it is to the next cube that is taken, counted the way a king moves. Twice through the
 // grid, once from each end, each cube asking the neighbours that have been seen.
 function* clearing({n:[nx,ny,nz],data}){
  const a=nx,b=nx*ny,seen=[];for(let k=-1;k<=0;k++)for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)if(k<0||j<0||j===0&&i<0)seen.push((i+j*a+k*b)*4)
- for(const way of [1,-1]){
-   for(let q=1;q<nz-1;q++){
-     const k=way>0?q:nz-1-q
-     for(let u=1;u<ny-1;u++){
-       const j=way>0?u:ny-1-u
-       for(let v=1;v<nx-1;v++){
-         const o=((way>0?v:nx-1-v)+a*j+b*k)*4+3;if(data[o]>=TAKEN)continue
-         let least=way>0?126:data[o]-1
-         for(let i=0;i<13;i++){const w=data[o+way*seen[i]];if(w>=TAKEN){least=0;break}if(w<least)least=w}
-         data[o]=least+1
-       }
+ function layer(way,k){
+   for(let u=1;u<ny-1;u++){
+     const j=way>0?u:ny-1-u
+     for(let v=1;v<nx-1;v++){
+       const o=((way>0?v:nx-1-v)+a*j+b*k)*4+3;if(data[o]>=TAKEN)continue
+       let least=way>0?126:data[o]-1
+       for(let i=0;i<13;i++){const w=data[o+way*seen[i]];if(w>=TAKEN){least=0;break}if(w<least)least=w}
+       data[o]=least+1
      }
-     if(q%24===0)yield
    }
  }
+ for(const way of [1,-1])for(let q=1;q<nz-1;q++){layer(way,way>0?q:nz-1-q);if(q%24===0)yield}
 }
 // What a ray meets that starts at a point and goes one way: the reference for the shader, which
 // does the same. `chance` decides whether something thin is hit. Gives the cube, or -1.

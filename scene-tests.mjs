@@ -64,12 +64,14 @@ for(let d=0;d<decks.length;d++){
  panels.update(s,p);facilities.update(s,p);faults.update(s,p)
  assert(inside.levels[d].visible)
 }
+// Whatever is not exactly `false` gets drawn, so a missing value would show what should be hidden.
+scene.traverse(o=>assert.equal(typeof o.visible,'boolean','hidden or not? '+(o.name||o.type)+' at '+o.position.toArray()+' in '+(o.parent?.name||o.parent?.type)))
 {// What light finds on each deck of the ship. Rooms without a window are tight, a window shows the
  // sky, every room sees lamps, and its reflections are taken from a spot with air around it.
  const {survey}=await import('./dist/radiance.js'),{grid,fill,meet,cube,OUTSIDE}=await import('./dist/voxels.js'),{zones,windowless:shut}=await import('./dist/rooms.js'),{rooms}=await import('./dist/floors.js')
  const glazed=new Set([0,2,3,4,5,14,...rooms.filter(r=>r.view&&!r.passage).map(r=>r.id)]),end=it=>{let r;do r=it.next();while(!r.done);return r.value}
  for(let d=0;d<decks.length;d++){
-   const {parts,lamps}=end(survey([[inside.levels[d]],[inside.cab,-6*d-inside.cab.position.y]])),g=end(fill(grid(zones(d,false)),parts))
+   const {parts,lamps}=end(survey([[inside.levels[d]],[inside.cab,-6*d]])),g=end(fill(grid(zones(d,false)),parts))
    for(const {id,eye} of zones(d,false)){
      const n=500,clear=g.data[cube(g,...eye)*4+3];let sky=0,light=0;assert(clear<128&&clear*g.size>.7,'room '+id+' takes its reflections from inside something')
      for(let i=0;i<n;i++){const y=1-(2*i+1)/n,r=Math.sqrt(1-y*y),t=i*2.3999632,{at}=meet(g,eye,[Math.cos(t)*r,y,Math.sin(t)*r]),o=at*4;assert(at>=0,'light cannot leave the grid');if(g.data[o]===OUTSIDE)sky+=1/n;else if(lamps[g.data[o+1]])light+=g.data[o+2]/255/n}
@@ -77,6 +79,36 @@ for(let d=0;d<decks.length;d++){
    }
  }
  console.log('Light reaches every room and leaks into none')
+ // The same look around, but at what is really drawn. With the doors shut the rooms behind them are
+ // left out, and still no wall, floor or ceiling may be missing from where she stands.
+ const {entries,room}=await import('./dist/ship.js'),v=new Ship(),q={...p,out:false,lift:null,docked:false};inside.sealed=true
+ for(let d=0;d<decks.length;d++){
+   const hidden=[],gates=inside.doors.filter(g=>g.d===d).map(g=>g.leaves[0].parent).filter(o=>o.userData.loose);q.deck=d;q.levelY=-6*d;for(const o of gates)o.userData.loose=false
+   for(const {id} of zones(d,false)){
+     if(!entries[id]||id===9)continue
+     const [x,z]=entries[id];q.x=x;q.z=z;for(let i=0;i<20;i++)inside.update(v,q,.1);assert.equal(room(x,z,d),id)
+     inside.levels[d].traverse(o=>{if(o.userData.whole&&!o.visible){o.userData.whole=false;hidden.push(o)}})
+     const {parts}=end(survey([[inside.levels[d]]])),g=end(fill(grid(zones(d,false)),parts)),n=500;let sky=0
+     for(let i=0;i<n;i++){const y=1-(2*i+1)/n,r=Math.sqrt(1-y*y),t=i*2.3999632,{at}=meet(g,[x,-6*d+1.7,z],[Math.cos(t)*r,y,Math.sin(t)*r]);if(g.data[at*4]===OUTSIDE)sky+=1/n}
+     for(const o of hidden.splice(0))o.userData.whole=true
+     assert(shut.has(id)?sky===0:glazed.has(id)?sky<.08:sky<.02,'room '+id+' is drawn open to space: '+(sky*100).toFixed(1)+' % sky')
+   }
+   for(const o of gates)o.userData.loose=true
+ }
+ inside.sealed=false;console.log('Nothing is missing where doors are shut')
+}
+{// The ship once more, the way it goes up in the game: a step at a time, while the furniture comes in.
+ // What arrives halfway stands in its place like everything else, and what moves is still in one piece.
+ const later=interior(new T.Scene(),panels.screens),v=new T.Vector3();await later.fetch()
+ for(let d=0;d<decks.length;d++){
+   while(!later.built.has(d)){later.prepare(d,0);await new Promise(done=>setImmediate(done))}
+   await delivered();const level=later.levels[d];level.updateWorldMatrix(true,true)
+   level.traverse(o=>{
+     if(o.isMesh&&!o.isSkinnedMesh&&!o.isInstancedMesh){const at=o.geometry.attributes.position;for(let i=0;i<at.count;i+=7){v.fromBufferAttribute(at,i).applyMatrix4(o.matrixWorld);assert(Math.abs(v.x)<80&&Math.abs(v.y+6*d)<60&&Math.abs(v.z)<120,'deck '+d+' has a corner at '+v.toArray().map(Math.round))}}
+     if(o.isGroup&&o.userData.keep){let any=false;o.traverse(q=>{if(q.isMesh||q.isSprite||q.isPoints)any=true});assert(any||!o.children.length,'deck '+d+': nothing is left of what moves at '+o.position.toArray().map(k=>k.toFixed(1)))}
+   })
+ }
+ console.log('Decks built while their furniture arrives are whole')
 }
 {// Only what open doors lead to is drawn: with her door shut a cabin is not there at all, and between
  // walls without a window neither is the world outside.

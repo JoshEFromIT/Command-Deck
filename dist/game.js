@@ -53,7 +53,7 @@ import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
 import {proceed} from './jobs.js'
 import {meter} from './meter.js'
-import {pacer,beat} from './pace.js'
+import {pacer,beat,share} from './pace.js'
 import {placing} from './places.js'
 import {rehearsal} from './rehearsal.js'
 import {arrived} from './models.js'
@@ -184,7 +184,12 @@ function shore(ms){
 }
 // Concord goes up in quiet frames, and is seen from afar once everything about her has been rehearsed.
 function port(ms){if(!harbour(p)||city.met||city.work(ms))return;foreseen();if(!ready.left(soon.bridge,city.city.root))city.meet()}
-const first=[ms=>inside.work(ms,0),ms=>ready.work(ms,soon.bridge),()=>glow.warm(),port],
+// Works out the lamps of a deck before anyone stands on it.
+const brighten=(deck,ms)=>{if(p.graphics!=='Performance')glow.foresee(lampsOf(deck),ms)}
+// The deck the captain is walking to the lift for is built, unpacked and lit on the way there.
+const onward=[(deck,ms)=>{if(!inside.built.has(deck)){inside.fetch();inside.prepare(deck,ms)}},(deck,ms)=>ready.work(ms,soon.near),brighten]
+ .map(job=>ms=>{const to=p.route?.lift?.to;if(to!==undefined)job(to,ms)})
+const first=[ms=>inside.work(ms,0),ms=>ready.work(ms,soon.bridge),()=>glow.warm(),ms=>brighten(0,ms),port],
  aboard=[ms=>inside.work(ms),ms=>ready.work(ms,soon.near)],
  arrival=[shore,ms=>p.graphics!=='Performance'&&camera.prepare(1),ms=>land?.forest.book.develop(renderer,4),unpack,()=>camera.warm()],
  rest=ms=>ready.work(ms)
@@ -195,16 +200,18 @@ function foreseen(){
 }
 function foresee(dt){
  foreseen()
- if(p.lift){ready.work(4,soon.near);return}           // a deck that was just built is unpacked before the doors open
+ // A deck that was just built is unpacked before the doors open. From the car nothing of it is to be seen yet.
+ if(p.lift){ready.work(share(dt)-1,soon.near);if(p.lift.car)brighten(p.lift.to,share(dt));return}
  if(p.trip&&!entryTrip(p.trip.type)||s.battle||s.running)return
  // A few thousandths of a second in each frame, and more where the frames are long anyway: a slow
  // machine is to be ready in half a minute as well.
  const end=performance.now()+clamp(dt*130,3,40)
- for(const job of [...first,...nearby()?arrival:aboard,...nearby()?aboard:arrival,rest]){job(end-performance.now());if(performance.now()>end)return}
+ for(const job of [...onward,...first,...nearby()?arrival:aboard,...nearby()?aboard:arrival,rest]){job(end-performance.now());if(performance.now()>end)return}
  if(s.t>looked){looked=s.t+6;ready.add(scene)}
 }
 // A cut to a deck that is not ready yet waits for it. The last picture stays meanwhile, and after a
 // few seconds the new one opens as it is.
+const bright=deck=>p.graphics==='Performance'||glow.lit(deck)
 let showing=null,since=0,lined=0
 function held(){
  const deck=p.out||p.ground?null:p.deck,now=performance.now()
@@ -217,7 +224,8 @@ function held(){
    // Everything takes its place there without a picture, and what is in sight goes first. More may
    // have come in while that was made ready, so there is a second look round before it is shown.
    if(lined++<2){foreseen();draw(0,true);ready.add(scene,soon.now,true)}
-   if(!ready.left(soon.now))return open()
+   else if(!bright(deck))draw(0,true)
+   if(!ready.left(soon.now)&&bright(deck))return open()
  }
  if(wait>300){$('hold').hidden=false;$('hold').textContent=where(deck)+' · Coming on line'}
  return true
@@ -283,13 +291,18 @@ function embark(to,then=null){
  p.lift={tube:true,beam,from:p.deck,to,time:0,way,before:beam?1.25:.5,after:beam?1.25:.6,span:way?.length||0,origin:from.name,goal:goal.name,continueTo:then,look:p.look,at:[p.x,p.levelY,p.z],fade:0}
  inside.fetch();input.reset();sound(beam?'transfer':'transit')
 }
+// Whether something of the deck ahead is still to be unpacked, or its lamps are not on yet. After six
+// seconds it has to do as it is.
+const unready=(r,dt)=>(r.late=(r.late||0)+dt)<6&&(ready.left(soon.near,inside.levels[r.to])>0||!bright(r.to))
 // Everything about the trip on one clock: fade out, ride, set down, fade in.
 function carried(dt){
- const r=p.lift;r.time+=dt;const t=r.time-r.before
+ const r=p.lift;r.time+=dt;let t=r.time-r.before
  if(t>=0&&!r.landed){
    r.landed=true;p.deck=r.to;p.levelY=-6*r.to;p.tilt=0;[p.x,p.z]=ashore(r.to)?[0,41.5]:platform;p.look=0;r.at=[p.x,p.levelY,p.z];r.arrive=ashore(r.to)?0:-PI/2
    if(r.beam)p.look=r.arrive
  }
+ // Between the car and the platform nothing is seen: the moment to finish what is not ready.
+ if(r.landed&&t>=r.span&&!r.open&&!(r.open=!unready(r,dt)))r.time=r.before+(t=r.span)
  r.car=!r.beam&&t>=0&&t<r.span;r.run=clamp((t-.45)/Math.max(.1,r.span-.9),0,1);r.left=r.span-t;r.pose=r.car?r.way.pose(t):null
  if(!r.beam&&r.landed&&t>=r.span&&!r.out){r.out=true;p.look=r.arrive;p.tilt=0;sound('door')}
  r.fade=t<0?smooth(r.time/r.before):r.car?r.pose.fade:1-smooth((t-r.span)/r.after)
@@ -961,7 +974,7 @@ function ride(dt){
  if(ride.tube){carried(dt);return}
  ride.time+=dt
  const length=1.53+Math.abs(ride.to-ride.from)*.32
- if(ride.time>length+.5&&(ride.late=(ride.late||0)+dt)<6&&ready.left(soon.near,inside.levels[ride.to]))ride.time=length+.5      // the doors stay shut until the deck is ready
+ if(ride.time>length+.5&&unready(ride,dt))ride.time=length+.5      // the doors stay shut until the deck is ready
  const u=clamp((ride.time-.53)/length,0,1)
  p.levelY=-6*(ride.from+(ride.to-ride.from)*smooth5(u))
  const f=smooth5((ride.time-.22)/1.69)
@@ -1015,7 +1028,12 @@ function lighting(exterior){
 }
 const deepSpace=new T.Color(0x01030a)
 // What radiance.js has to know about a deck to light it.
-const lampsOf=deck=>{const docked=deck===0&&p.docked;return {key:deck+(docked?'+':''),deck,waiting:!inside.built.has(deck)||!inside.furnished(deck),zones:()=>zones(deck,docked),roots:()=>[[inside.levels[deck]],[inside.cab,-6*deck-p.levelY]]}}
+// What lights a deck. Furniture that is still on its way is not waited for by somebody who stands
+// there or before the doors: the rooms are lit as they are, and once more when it has come.
+function lampsOf(deck){
+ const docked=deck===0&&p.docked,bare=!inside.furnished(deck),here=p.deck===deck&&(!p.lift||p.lift.late>1)
+ return {key:deck+(docked?'+':'')+(bare?'~':''),deck,waiting:!inside.built.has(deck)||bare&&!here,zones:()=>zones(deck,docked),roots:()=>[[inside.levels[deck]],[inside.cab,-6*deck]]}
+}
 // A place on the land as it is drawn: out where the camera is, and lower with distance.
 const worldly=at=>fallen(land.land.localToWorld(V(...at)))
 // Where each thing that can be marked stands in the world at this moment.
@@ -1274,7 +1292,7 @@ if(p.film&&land){
  map(s,p,inside,show.map)
  const id=outside||car?null:p.lift?9:room(p.x,p.z,p.deck),dim=id===2&&p.dim
  // The lamps light the rooms they hang in. While the lift is on its way, the deck ahead is worked out.
- glow.update(dt,outside||car||p.graphics==='Performance'?null:{...lampsOf(p.deck),level:p.levelY,riding:!!p.lift,next:p.lift&&p.lift.to!==p.deck?lampsOf(p.lift.to):null,eye:volume(id,p.levelY)?.eye,at:cam.position.toArray()},{ms:p.lift?5:4,points:p.fingers?16000:30000,inside:!outside&&!car})
+ glow.update(dt,outside||car||p.graphics==='Performance'?null:{...lampsOf(p.deck),level:p.levelY,riding:!!p.lift,next:p.lift&&p.lift.to!==p.deck?lampsOf(p.lift.to):null,eye:volume(id,p.levelY)?.eye,at:cam.position.toArray()},{ms:unseen?24:p.lift?share(dt):4,points:p.fingers?16000:30000,lots:unseen?8:p.lift?Math.round(share(dt)/5)+2:1,inside:!outside&&!car,cut:unseen})
  if(!outside)daylight(planet?density:0,sky)
  lighting(outside)
  // Near the city her star and her glow take over from the studio key.

@@ -162,16 +162,19 @@ export function halo(p,x,y,z,w,h,col,opacity=1){
 // to six times, and the graphics chip would have to work out every one.
 let slots=new Int32Array(1<<12),marks=new Int32Array(1<<12)
 export function bake(root){for(const _ of baking(root));}
-// The same in steps, one for each material, for work that is spread over many frames.
+// The same in steps, one for each material, for work that is spread over many frames. What is marked
+// `keep` is left alone with everything in it: it moves, or it came from a file while the rest was
+// being built, and a file has its corners in a form of its own.
 export function* baking(root){
   root.updateWorldMatrix(true,true)
   const inv=root.matrixWorld.clone().invert(),sets=new Map(),to=new T.Matrix4(),turn=new T.Matrix3(),{round,imul,hypot}=Math
-  root.traverse(o=>{
-    if(!o.isMesh||o.material.transparent||o.userData.keep)return
-    let m=o.material
-    if(!sets.has(m))sets.set(m,[])
-    sets.get(m).push(o)
-  })
+  const gather=o=>{
+    if(o.userData.keep&&o!==root)return
+    const m=o.isMesh&&o.material
+    if(m&&!m.transparent){if(!sets.has(m))sets.set(m,[]);sets.get(m).push(o)}
+    for(const c of o.children)gather(c)
+  }
+  gather(root)
   for(let [m,items] of sets){
     if(items.length<2)continue
     let corners=0,links=0,n=0,k=0
