@@ -2,7 +2,7 @@
 // model of the ship built from the same surfaces as her hull. In quiet flight it is a clear
 // window. A panel fades in at either end only while the situation calls for it: hud.js decides
 // which, and each is drawn here by one function.
-import {T,group} from './art.js'
+import {T,group,handheld} from './art.js'
 import {tone,display,pad} from './holo.js'
 import {ring,deck,belly,truss,crown,drum,pod,strut,mirrored,hardpoints} from './hullform.js'
 import {systems,stores} from './ship.js'
@@ -98,7 +98,7 @@ export function viewer(){
  }
  let last=-1
  return {material,aspect:W/H,get ship(){return ends[1].page==='ship'?ends[1].mix:0},update(s,p){
-   const dt=s.t-last;if(dt>=0&&dt<.066)return
+   const dt=s.t-last;if(dt>=0&&dt<(handheld?.1:.066))return
    last=s.t
    overlays(s,p).forEach((page,i)=>{const e=ends[i];if(e.page!==page&&e.mix<.02)e.page=page;const goal=e.page===page&&page?1:0;e.mix+=Math.max(-1,Math.min(1,goal-e.mix))*Math.min(1,Math.max(0,dt)*6)})
    screen.draw(render,s,p)

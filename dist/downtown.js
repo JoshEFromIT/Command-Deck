@@ -201,6 +201,6 @@ export function downtown(parent){
    settle({life=0,bare=false}={}){flow.value=life;shared.power.value=life?1:0;green.mesh.visible=!bare;for(const o of lots)this.show(o,null)},
    // Once a frame: where the eye is in the land, and new pictures from above if something has changed.
    see(camera,land,renderer,size){
-     if(!root.visible)return;const light=size<1000;shared.finery.value=light?.4:1;land.updateMatrixWorld();moving.update(shared.clock.value,camera,land,light);green.thin(light?.5:1);land.worldToLocal(shared.eyeLand.value.setFromMatrixPosition(camera.matrixWorld));street.update(shared.eyeLand.value.y,shared.dusk.value,light)
+     if(!root.visible)return;const light=size<1000;shared.finery.value=light?.4:1;land.updateWorldMatrix(true,false);moving.update(shared.clock.value,camera,land,light);green.thin(light?.5:1);land.worldToLocal(shared.eyeLand.value.setFromMatrixPosition(camera.matrixWorld));street.update(shared.eyeLand.value.y,shared.dusk.value,light)
      if(shot&&shot.size!==size){shot.tall.dispose();shot.out.dispose();shot=null;stale=true}if(!shot){shot=picture(renderer,sets.flatMap(s=>[{mesh:s.sound.mesh},{mesh:s.broken.mesh,broken:true},{mesh:s.carved.mesh,broken:true}]),green.mesh.geometry,size);shot.size=size}const now=shared.clock.value;if(stale&&!(now-taken<.4&&now>=taken)){stale=false;taken=now;shot.take()}}}
 }

@@ -1,5 +1,5 @@
-// Draws a battle: the attacking ships and everything in flight. Models are built the first time
-// they are needed and then reused, so no battle allocates while it is being fought.
+// Draws a battle: the attacking ships and everything in flight. Models are built once, ahead of
+// time or when they are first needed, and then reused, so no battle allocates while it is fought.
 import {T,V,PI,tau,group,rng,lit,finish,mesh,box,cyl,ring,halo,bake,screenColor} from './art.js'
 import {sweep} from './skin.js'
 import {plated} from './plating.js'
@@ -89,14 +89,21 @@ const makers={shrike,pod,kestrel:parent=>{
 export function fleet(fx,{ray,align}){
  const hangar={kestrel:[],shrike:[],pod:[]},crew=new Map(),bolts=Array.from({length:10},()=>ray(0xff4a24)),darts=[],lance=ray(0xff7a3a)
  const aimLine=ray(0xff3820),face=V(),at=V(),gun=V(),end=V(),look=new T.Matrix4(),turn=new T.Quaternion(),origin=V(),up=V(0,1,0)
+ const build=kind=>{
+   const ship=makers[kind](fx);ship.g.visible=false;ship.shatter=kind==='pod'?()=>{}:brittle(ship.g,kind==='shrike'?-4:0,kind==='shrike'?1.6:1)
+   hangar[kind].push(ship);return ship
+ }
  const place=h=>{
    let ship=crew.get(h.id)
-   if(!ship){ship=hangar[h.kind].find(o=>!o.busy);if(!ship){ship=makers[h.kind](fx);ship.shatter=h.kind==='pod'?()=>{}:brittle(ship.g,h.kind==='shrike'?-4:0,h.kind==='shrike'?1.6:1);hangar[h.kind].push(ship)}ship.busy=true;crew.set(h.id,ship)}
+   if(!ship){ship=hangar[h.kind].find(o=>!o.busy)||build(h.kind);ship.busy=true;crew.set(h.id,ship)}
    return ship
  }
  const clear=()=>{for(const o of [...bolts,lance,aimLine])o.visible=false;for(const d of darts)d()}
  let was=false
- return {active:false,target:V(),struck:V(),update(s,dt,indoors){
+ return {active:false,target:V(),struck:V(),
+ // Builds one ship of a kind there is none of yet, so that it is there when trouble comes.
+ muster(){const kind=Object.keys(makers).find(k=>!hangar[k].length);if(kind)build(kind);return !!kind},
+ update(s,dt,indoors){
    const b=s.battle;this.active=!!b
    if(!b){if(was){clear();for(const o of crew.values()){o.busy=false;o.g.visible=false}crew.clear()}was=false;return}
    was=true

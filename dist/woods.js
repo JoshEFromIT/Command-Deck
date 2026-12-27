@@ -1,85 +1,139 @@
-// Woodland over the hills. A disc of cells rides along with the ship and the graphics card does
-// the planting: each cell looks up its own ground in the survey and decides whether a tree
-// stands there, how tall, and of which kind. Nothing is stored, however far the ship flies.
-import {T,rng} from './art.js'
-import {terrain,reach,cells,sites,ground} from './world.js'
-import {bend,skyShare} from './air.js'
-import {shapes,offTown} from './capital.js'
+// Woodland over the hills, and what grows below it. grove.js says where each plant stands and the
+// album in arbor.js what it looks like from every side, so a tree is one card. Only the few right
+// before the eye are drawn leaf by leaf. The sun sees the same cards: their shadows are drawn once
+// from above into a picture that rides along with the ship.
+import {T,V} from './art.js'
+import {bend,skyShare,sunward} from './air.js'
+import {album,compass,portrait,flesh,plant,across,down} from './arbor.js'
+import {ring,tree,brush,gap,sprig,plantWorld,wild} from './grove.js'
 import {scars,scarred} from './scars.js'
+import {shared as town} from './masonry.js'
+const {min,max,hypot,round}=Math
+const loader=new T.TextureLoader(),leaf=n=>{const m=loader.load('assets/leaves-'+n+'.webp');m.colorSpace=T.SRGBColorSpace;m.anisotropy=4;return m}
+const twigs={oak:leaf('oak'),ash:leaf('ash'),aspen:leaf('aspen')},handheld=matchMedia('(pointer:coarse)').matches
 
-export const wild={thick:{value:0},pine:{value:1},autumn:{value:0}}      // set per world
-const clearings=Object.values(sites).filter(s=>s.kind==='land').map(s=>`smoothstep(${(s.r*1.5+(s.x?0:30)).toFixed(1)},${(s.r*2.6+(s.x?0:46)).toFixed(1)},length(g-vec2(${s.x.toFixed(1)},${s.z.toFixed(1)})))`).concat('smoothstep(6.,46.,townEdge(toTown(g)))').join('*')
-// How close the trees stand at a place, from open ground to forest. Needs value2 and hash2.
-export const grove=`${shapes}uniform float thick,pine,autumn,frost;
-float grove(vec2 g,float y){
-  float n=value2(g*.0057+11.)*.5+value2(g*.019+3.)*.3+value2(g*.057+7.)*.2,line=min(frost,420.);
-  return thick<=0.?0.:smoothstep(.66-.3*thick,.78-.3*thick,n)*smoothstep(3.5,8.,y)*(1.-smoothstep(line-70.,line-22.,y+(n-.5)*60.))*${clearings};}`
-const gap=5.2,rings=78
-// The same question asked by the program, for a fire that looks for wood: the noise is the one above.
-const fract=v=>v-Math.floor(v),mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)}
-const hash=(x,y)=>{let a=fract(x*.1031),b=fract(y*.113);const d=a*(b+33.33)+b*(a+33.33);a+=d;b+=d;return fract((a+b)*a)}
-const value=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);let f=x-i,g=y-j;f=f*f*(3-2*f);g=g*g*(3-2*g);return mix(mix(hash(i,j),hash(i+1,j),f),mix(hash(i,j+1),hash(i+1,j+1),f),g)}
-const open=Object.values(sites).filter(s=>s.kind==='land').map(s=>[s.x,s.z,s.r*1.5+(s.x?0:30),s.r*2.6+(s.x?0:46)])
-export function wooded(x,z){
- const thick=wild.thick.value,y=ground(x,z);if(thick<=0||y<3.5||Math.max(Math.abs(x),Math.abs(z))>reach-30)return 0
- const n=value(x*.0057+11,z*.0057+11)*.5+value(x*.019+3,z*.019+3)*.3+value(x*.057+7,z*.057+7)*.2,line=Math.min(wild.frost?.value??420,420)
- let k=smooth(.66-.3*thick,.78-.3*thick,n)*smooth(3.5,8,y)*(1-smooth(line-70,line-22,y+(n-.5)*60))*smooth(6,46,offTown(x,z));for(const [a,b,r,q] of open)k*=smooth(r,q,Math.hypot(x-a,z-b));return k
-}
+// How far each ring of cells reaches: every other tree a long way out, the ones between them near by, and the undergrowth.
+const far=520,near=handheld?200:250,low=64
+// Closer than so many times its own height a plant is drawn leaf by leaf, if there are not too many of them.
+const intimate=5.4,crowd=handheld?22:44
+export const breeze={value:new T.Vector4(1,0,.2,0)}             // where the wind goes, how hard, and the time
+const tints=Array.from({length:across*down},()=>V(1,1,1))
+// The trees' shadow on the ground, for whatever wants to stand in it.
+export const canopy={canopy:{value:null},canopyAt:{value:V(1e6,0,handheld?190:240)},aglow:{value:0}}
+export const undertrees=`uniform sampler2D canopy;uniform vec3 canopyAt;uniform float aglow;
+// What shines in the crowns lights the ground around: a blurred look at the same picture.
+float lantern(vec2 g){vec2 q=(g-canopyAt.xy)/canopyAt.z;float e=max(abs(q.x),abs(q.y));return e>.99?0.:aglow*texture2D(canopy,q*.5+.5,4.6).r*(1.-smoothstep(.7,.98,e));}
+float undertrees(vec2 g){vec2 q=(g-canopyAt.xy)/canopyAt.z;float e=max(abs(q.x),abs(q.y));return e>.99?0.:texture2D(canopy,q*.5+.5).r*(1.-smoothstep(.84,.98,e));}`
 
-function survey(){
- const {n,heights}=terrain(),map=new T.DataTexture(heights,n,n,T.RedFormat,T.FloatType);map.needsUpdate=true;return map
+// The leaves catch the sun on one side and pass some of it on to the other. Deep in a wood only the tops do.
+export const foliage={
+ vertex:'uniform vec4 breeze;varying vec4 vMood;',
+ // sun: which way it is, in the plant's own frame. How much of it comes through the crown to this leaf.
+ fragment:`uniform vec3 tints[${across*down}];varying vec4 vMood;vec3 facing=vec3(0.,1.,0.),within=vec3(0.);float openness=1.,sunlit=1.,backlit=0.;
+ void leafLight(vec3 sun){vec4 s=slots[int(vKind+.5)];vec3 at=within*s.y/vec3(s.z,s.w,s.z);float deep=dot(at,sun),low=smoothstep(-.75,.62,at.y);
+   sunlit=mix(.16,1.,smoothstep(-.75,.45,deep))*mix(.38,1.,openness)*mix(1.,low*low,vMood.w*.9);openness*=mix(1.,.45+.55*low,vMood.w*.8);backlit=pow(max(0.,-dot(normalize(vLook),sun)),3.)*smoothstep(-.2,.9,length(at.xz))*openness;}`
 }
-const plant=`uniform sampler2D ground;uniform vec2 ship;attribute vec2 cell;attribute float side;varying vec2 vLeaf,vBurn;varying float vTone;
-float post(ivec2 i){return texelFetch(ground,i,0).r;}
-vec2 unwarp(vec2 x){vec2 t=x/${(reach*1.5).toFixed(1)},q=sqrt(t*t+1./729.);return pow(t+q,vec2(1./3.))-pow(q-t,vec2(1./3.));}
-vec2 warp(vec2 u){return ${reach.toFixed(1)}*(.25*u+.75*u*u*u);}
-// Height and slope of the drawn mesh, from the triangle under the point.
-vec3 lie(vec2 g){
-  vec2 u=clamp((unwarp(g)+1.)*${(cells/2).toFixed(1)},0.,${cells}.-.001),i=floor(u),a=warp(i/${(cells/2).toFixed(1)}-1.),b=warp((i+1.)/${(cells/2).toFixed(1)}-1.),f=clamp((g-a)/(b-a),0.,1.);ivec2 k=ivec2(i);
-  float p=post(k),q=post(k+ivec2(1,0)),r=post(k+ivec2(0,1)),s=post(k+1);
-  return f.x+f.y<1.?vec3(p+(q-p)*f.x+(r-p)*f.y,vec2(q-p,r-p)/(b-a)):vec3(s+(r-s)*(1.-f.x)+(q-s)*(1.-f.y),vec2(s-r,s-q)/(b-a));}`
-const raise=`
-  vec2 home=floor(ship/${gap.toFixed(1)})+cell;float h1=hash2(home*.731+.17),h2=hash2(home*1.37+5.3),h3=hash2(home*.913+9.7);
-  vec2 g=(home+.5+(vec2(h1,h2)-.5)*.95)*${gap.toFixed(1)};vec3 at0=lie(g);float dense=grove(g,at0.x),steep=length(at0.yz);
-  float grows=step(h3*.92+.04,dense)*(1.-smoothstep(.62,.95,steep))*step(max(abs(g.x),abs(g.y)),${(reach-30).toFixed(1)});
-  float mood=value2(g*.021+19.),form=h1<pine*(.55+mood)?3.:mood<autumn*.8+.1*h2?2.:h2<.5?0.:1.;
-  vec2 size=form>2.5?vec2(.418,.98)*(2.3+2.5*h2*h2+.5*h1):(form>1.5?vec2(.662,1.266):form>.5?vec2(.804,1.366):vec2(1.008,1.311))*(1.35+1.1*h2);
-  size*=grows*(1.-smoothstep(.2,.55,scarred(g).y))*mix(.55,1.,dense)*(1.-smoothstep(${((rings-9)*gap).toFixed(1)},${((rings-1)*gap).toFixed(1)},length(g-ship)));
-  // What a fire has been through is black and bare.
-  vBurn=singed(g);size*=mix(1.,.86,vBurn.x);
-  float turn=h2*6.2832+side*1.5708;vec2 way=vec2(cos(turn),sin(turn));
-  vec3 transformed=side<1.5?vec3(way*position.x*size.x,position.y*size.y).xzy:vec3(position.x*size.x*way.x-(position.y*2.-1.)*size.x*way.y,size.y*(form>2.5?.2:.72),position.x*size.x*way.y+(position.y*2.-1.)*size.x*way.x);
-  transformed+=vec3(g.x,at0.x-.06*size.x-.25*steep*size.x,g.y);
-  vLeaf=vec2((form+uv.x)*.25,side<1.5?.5+uv.y*.5:uv.y*.5);vTone=.72+.5*h3+.25*(mood-.5);`
+const turned=v=>`vec3(cos(vMood.x)*${v}.x-sin(vMood.x)*${v}.z,${v}.y,sin(vMood.x)*${v}.x+cos(vMood.x)*${v}.z)`
+const sun=`vec3(${sunward.toArray().map(v=>v.toFixed(5)).join(',')})`
+const instances=(g,n)=>{for(const [k,w] of [['root',4],['look',4],['lie',3]]){const a=new T.InstancedBufferAttribute(new Float32Array(n*w),w);a.setUsage(T.DynamicDrawUsage);g.setAttribute(k,a)}g.instanceCount=0;return g}
+// Hands `each` plant that is to be drawn on to the graphics card, with the number of the ring it belongs to.
+const write=(g,each)=>{
+ const {root,look,lie}=g.attributes,R=root.array,L=look.array,S=lie.array;let n=0
+ each((o,k)=>{const a=n*4,b=n++*3;R[a]=o.x;R[a+1]=o.y;R[a+2]=o.z;R[a+3]=o.tall;L[a]=o.turn;L[a+1]=o.kind;L[a+2]=o.tone;L[a+3]=k;S[b]=o.sx;S[b+1]=o.sz;S[b+2]=o.dense})
+ g.instanceCount=n;for(const a of [root,look,lie]){a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=true}return n
+}
 
 export function woodland(parent){
- const card=[[-1,0],[1,0],[1,1],[-1,1]],pos=[],uv=[],nor=[],side=[],index=[],list=[],rand=rng(77)
- for(let k=0;k<3;k++){for(const [x,y] of card){pos.push(x,y,0);uv.push(x*.5+.5,y);side.push(k);nor.push(0,1,0)}index.push(...[0,1,2,0,2,3].map(i=>i+k*4))}
- for(let a=-rings;a<=rings;a++)for(let b=-rings;b<=rings;b++)if(Math.hypot(a,b)<rings)list.push([a,b])
- // Nearest first, so drawing fewer simply brings the edge of the wood closer.
- list.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b))
- const geometry=new T.InstancedBufferGeometry();geometry.setIndex(index)
- for(const [name,data,size] of [['position',pos,3],['normal',nor,3],['uv',uv,2],['side',side,1]])geometry.setAttribute(name,new T.Float32BufferAttribute(data,size))
- geometry.setAttribute('cell',new T.InstancedBufferAttribute(new Float32Array(list.flat()),2));geometry.instanceCount=list.length
- const map=new T.TextureLoader().load('assets/woods.webp');map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
- const own={ground:{value:survey()},ship:{value:new T.Vector2()},leaves:{value:map}}
- const material=new T.MeshStandardMaterial({roughness:.9,metalness:0,side:T.DoubleSide,alphaToCoverage:true})
- return {own,make(noise,frost){
-   wild.frost=frost
-   material.onBeforeCompile=s=>{
-     Object.assign(s.uniforms,own,wild,scars,{frost})
-     s.vertexShader=`${noise}\n${grove}\n${scarred}\n${plant}\n`+s.vertexShader.replace('#include <begin_vertex>',raise).replace('#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);')
-       // Lit as a round crown: the outside faces out, the top faces the sky.
-       .replace('#include <defaultnormal_vertex>',`float spin0=hash2((floor(ship/${gap.toFixed(1)})+cell)*1.37+5.3)*6.2832+side*1.5708;objectNormal=normalize(side<1.5?vec3(cos(spin0)*position.x*.8,.45+.6*position.y,sin(spin0)*position.x*.8):vec3(position.x*.4,1.,(position.y*2.-1.)*.4));\n#include <defaultnormal_vertex>`)
-     s.fragmentShader='uniform sampler2D leaves;varying vec2 vLeaf,vBurn;varying float vTone;\n'+s.fragmentShader
-       .replace('#include <map_fragment>',`vec4 leaf=texture2D(leaves,vLeaf);vec2 px=fwidth(vLeaf)*vec2(1024.,512.);float mip=clamp(log2(max(px.x,px.y)),0.,6.);
-         // Small and far away, a tree thins out in the texture: hold on to its coverage.
-         leaf.a*=1.+mip*.32;diffuseColor.rgb=leaf.rgb*vTone*(vLeaf.x<.75?vec3(.6,.55,.5):vec3(.9));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.014,.012,.011),vBurn.x);leaf.a*=1.-.34*vBurn.x*smoothstep(.1,.5,fract(vLeaf.y*2.));diffuseColor.a=clamp((leaf.a-.45)/max(fwidth(leaf.a),.08)+.5,0.,1.);`)
+ const book=album(twigs,handheld?{n:7,px:104}:{n:8,px:128}),shy={value:intimate}
+ const own={ship:{value:new T.Vector2()},tints:{value:tints},breeze,shy,...Object.fromEntries(Object.entries(twigs).map(([k,value])=>[k,{value}])),...book.uniforms}
+ const card=new T.PlaneGeometry(2,2),rings=[
+   {cells:ring({every:2,reach:far,cell:gap,make:tree,slack:3}),edge:far},
+   {cells:ring({reach:near,cell:gap,make:tree,skip:(i,j)=>!(i&1)&&!(j&1),slack:4}),edge:near},
+   {cells:ring({reach:low,cell:sprig,make:brush,slack:3}),edge:low}]
+ for(const r of rings){const g=new T.InstancedBufferGeometry();g.setIndex(card.index);for(const k of ['position','normal','uv'])g.setAttribute(k,card.attributes[k]);r.g=instances(g,r.cells.size)}
+ // The same cards as the sun sees them, laid down along its light on the slope they stand on.
+ const cast=new T.ShaderMaterial({depthTest:false,depthWrite:false,side:T.DoubleSide,blending:T.CustomBlending,blendEquation:T.MaxEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,uniforms:{...book.uniforms,...canopy,...scars},
+   vertexShader:`attribute vec4 root,look;attribute vec3 lie;uniform vec4 slots[${across*down}];uniform vec2 views;uniform vec3 canopyAt;varying vec2 at;varying float gone;${compass}${scarred}
+   void main(){
+     vec3 L=${sun};float c=cos(look.x),k=sin(look.x);vec4 s=slots[int(look.y+.5)];vec3 r=acrossOf(L),u=cross(L,r),P=r*position.x*s.z+u*position.y*(s.w*length(L.xz)+s.z*L.y),q=P*root.w+vec3(0.,s.x*root.w,0.);
+     float t=(q.y-dot(lie.xy,q.xz))/max(.13,L.y-dot(lie.xy,L.xz));vec2 g=root.xz+q.xz-L.xz*t;
+     vec3 own=vec3(c*L.x-k*L.z,L.y,k*L.x+c*L.z);P=vec3(c*P.x-k*P.z,P.y,k*P.x+c*P.z)/s.y;vec2 e=floor(toSky(own)*(views.x-1.)+.5);vec3 d=fromSky(e/(views.x-1.)),a=acrossOf(d);
+     vec2 cell=vec2(mod(floor(look.y+.5),${across}.),floor((look.y+.5)/${across}.));at=(cell*views.x+e+clamp(vec2(dot(P,a),dot(P,cross(d,a)))*.5+.5,.01,.99))/(vec2(${across}.,${down}.)*views.x);
+     gone=smoothstep(.2,.5,scarred(root.xz).y);gl_Position=vec4((g-canopyAt.xy)/canopyAt.z,0.,1.);}`,
+   fragmentShader:`uniform sampler2D hues;varying vec2 at;varying float gone;void main(){gl_FragColor=vec4(texture2D(hues,at).a*(1.-gone));}`})
+ const wide=handheld?1024:2048,sheet=new T.WebGLRenderTarget(wide,wide,{format:T.RedFormat,depthBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),above=new T.Scene(),lens=new T.Camera();canopy.canopy.value=sheet.texture
+ for(const r of rings){const m=new T.Mesh(r.g,cast);m.frustumCulled=false;above.add(m)}
+ let world=0,stale=true,kinds=[],dressed='',solid=null,grain='',rime=null;const was=V(1e6,0,0),close=[]
+ // One material for the cards, and the same for what is drawn leaf by leaf.
+ function cloth(real){
+   const m=new T.MeshStandardMaterial({roughness:.86,metalness:0,alphaToCoverage:true,side:real?T.DoubleSide:T.FrontSide}),{vertex,fragment}=real?flesh:portrait;m.shadowSide=T.DoubleSide;m.customProgramCacheKey=()=>'woods-'+real
+   m.onBeforeCompile=s=>{
+     Object.assign(s.uniforms,own,scars,{frost:rime,soak:town.soak,dusk:town.dusk})
+     s.vertexShader=`attribute vec4 root,look;attribute vec3 lie;uniform vec2 ship;uniform float frost,shy;flat varying vec2 vBurn;flat varying float vRime,vHere;\n${grain}\n${foliage.vertex}\n${vertex}\n${scarred}\n`+s.vertexShader
+       .replace('#include <begin_vertex>',`vec3 eye=transpose(mat3(modelMatrix))*(cameraPosition-modelMatrix[3].xyz);float away=length(root.xz-ship),edge0=look.w<.5?${far}.:look.w<1.5?${near}.:${low}.;
+         // Past the reach of the denser ring the trees that are left stand for those that are not.
+         vec4 stand=root;stand.w*=(1.-smoothstep(edge0*.84,edge0-2.,away))*(1.-smoothstep(.2,.55,scarred(root.xz).y));if(look.w<.5)stand.w*=1.+.34*smoothstep(${(near*.8).toFixed(1)},${near}.,away);
+         vBurn=singed(root.xz);if(vBurn.x>.5)stand.w*=.88;vHere=smoothstep(shy*.84,shy,distance(eye,root.xyz+vec3(0.,slots[int(look.y+.5)].x*root.w,0.))/root.w);
+         vec3 transformed=card(position${real?'':'.xy'},stand,look.x,look.y,eye);vMood=vec4(look.x,look.z,look.w,lie.z);vRime=smoothstep(frost-30.,frost+6.,root.y);
+         // The wind leans on it, and lets go again.
+         float up0=max(0.,transformed.y-root.y),sigh=breeze.w*1.15+root.x*.21+root.z*.17;transformed.xz+=breeze.xy*up0*up0/max(root.w,.2)*breeze.z*(.05+.035*sin(sigh)+.02*sin(sigh*2.7+1.))*(look.w>1.5?1.6:1.);`)
+     s.fragmentShader=`uniform vec4 soak;uniform float dusk;flat varying vec2 vBurn;flat varying float vRime,vHere;uniform mat3 normalMatrix;\n${fragment}\n${foliage.fragment}\n`+s.fragmentShader
+       .replace('#include <map_fragment>',`vec3 leaf0;float cover=portrait(leaf0,facing,openness,within);${real?'cover*=1.-vHere;':'cover*=vHere;'}if(cover<.06)discard;facing=vec3(cos(vMood.x)*facing.x+sin(vMood.x)*facing.z,facing.y,-sin(vMood.x)*facing.x+cos(vMood.x)*facing.z);float open0=openness;
+         leafLight(${turned(sun)});diffuseColor.rgb=leaf0*tints[int(vKind+.5)]*vMood.y*mix(vec3(1.16,1.02,.78),vec3(.88,.97,1.06),fract(vMood.x*1.37));float lamp0=smoothstep(.2,.95,leaf0.b)*step(leaf0.r*1.4,leaf0.b);
+         // Snow lies on what faces the sky; fire leaves the wood and takes the leaves.
+         float rime0=vRime*smoothstep(.18,.62,facing.y+open0*.25-.12);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.7,.76,.83),rime0*.92);backlit*=1.-rime0;
+         if(vBurn.x>.01){diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.014,.012,.011),vBurn.x);cover*=1.-.45*vBurn.x*open0;backlit*=1.-vBurn.x;}
+         diffuseColor.rgb*=(1.-.3*soak.x*(1.-rime0))*(1.-.5*lamp0);diffuseColor.a=${real?'cover':'clamp((cover-.5)/max(fwidth(cover),.12)+.5,0.,1.)'};`)
        .replace('#include <alphatest_fragment>','if(diffuseColor.a<.06)discard;')
-       .replace('#include <normal_fragment_begin>','float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
-       .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*='+skyShare+';')
-       .replace('#include <opaque_fragment>','gl_FragColor=vec4(outgoingLight+vec3(2.4,.62,.09)*vBurn.y*(.25+leaf.g*3.),diffuseColor.a);')
+       .replace('#include <normal_fragment_begin>','float faceDirection=1.;vec3 normal=normalize(normalMatrix*facing);vec3 nonPerturbedNormal=normal;')
+       .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=.35;material.specularF90=.3;')
+       .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );if(UNROLLED_LOOP_INDEX==0){directLight.color*=sunlit;glowing=directLight.color*backlit;}else directLight.color*=.3;'))
+       .replace('void main() {','vec3 glowing=vec3(0.);\nvoid main() {')
+       .replace('#include <aomap_fragment>',`#include <aomap_fragment>\n// Far off, light that has wandered through the whole wood fills in what the card shows as shade.
+reflectedLight.indirectDiffuse*=${skyShare}*mix(.36,1.1,openness)*(1.+1.1*smoothstep(70.,330.,length(vViewPosition)));reflectedLight.directDiffuse+=glowing*diffuseColor.rgb*vec3(.44,.42,.14);`)
+       .replace('#include <opaque_fragment>','gl_FragColor=vec4(outgoingLight+vec3(2.4,.62,.09)*vBurn.y*(.2+leaf0.g*5.)+leaf0*tints[int(vKind+.5)]*lamp0*(.05+.4*dusk)*mix(.16,1.2,pow(max(0.,normal.z),2.2)),diffuseColor.a);'+(real?'\n// The camera darkens every crevice, and a crown is nothing but crevices. It knows its own shade already.\nif(vLeaf.z>.5&&vLeaf.z<5.5)gl_FragColor.rgb*=1.9;':''))
    }
-   bend(material);const o=new T.Mesh(geometry,material);o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;parent.add(o);this.mesh=o;return o
- },update(x,z,h,share){own.ship.value.set(x,z);this.mesh.visible=wild.thick.value>0&&h<430;geometry.instanceCount=Math.round(list.length*share)}}
+   bend(m);return m
+ }
+ return {own,book,rings,close,get kinds(){return kinds},
+ // The look of a world: which kinds there are and how they are coloured. Their pictures are taken while nothing else is going on.
+ dress(key){
+   if(key===dressed)return kinds;dressed=key;kinds=plantWorld(key);world++;stale=true;book.choose(kinds.map(k=>k.kind));canopy.aglow.value=kinds.some(k=>k.kind==='lantern')?1:0;tints.forEach((t,i)=>t.set(...(kinds[i]?.tint||[1,1,1])));was.x=1e6
+   for(const o of close){parent.remove(o);o.geometry.dispose()}close.length=0;return kinds
+ },
+ make(noise,frost){
+   grain=noise;rime=frost;const material=cloth(false);solid=cloth(true)
+   this.meshes=rings.map(r=>{const o=new T.Mesh(r.g,material);o.frustumCulled=false;o.castShadow=o.receiveShadow=false;parent.add(o);return o});return this.meshes
+ },
+ // Where the ship is and where it is seen from. Plants are looked up a few at a time, nearest first.
+ update(at,eye,share=1,most=1400){
+   own.ship.value.set(at.x,at.z);const on=wild.thick.value>0&&at.h<520&&book.ready;let changed=false
+   for(const [k,r] of rings.entries()){
+     const mesh=this.meshes[k],here=k<2?at:eye,show=on&&(k<1||(k<2?share>.3:eye.y<95));mesh.visible=show&&r.g.instanceCount>0;if(!show)continue
+     if(!r.cells.move(here.x,here.z,most,world))continue
+     mesh.visible=write(r.g,put=>r.cells.each(o=>put(o,k)))>0;changed=true
+   }
+   stale||=changed;if(on&&share>.3)this.closer(eye,changed);else for(const o of close)o.visible=false
+   return on
+ },
+ // The plants right before the eye, leaf by leaf. Where they crowd together only the nearest are.
+ closer(eye,changed){
+   if(!changed&&was.distanceToSquared(eye)<.16)return
+   was.copy(eye);const found=[];for(const [k,r] of rings.entries())r.cells.about(eye.x,eye.z,k<2?intimate*5.4:intimate*1.3,o=>{const s=hypot(o.x-eye.x,o.y+o.tall*.5-eye.y,o.z-eye.z)/o.tall;if(s<intimate)found.push([o,k,s])})
+   found.sort((a,b)=>a[2]-b[2]);shy.value=found.length>crowd?found[crowd][2]:intimate;found.length=min(found.length,crowd)
+   for(const [i,k] of kinds.entries()){
+     const list=found.filter(f=>f[0].kind===i);let o=close[i];if(!o&&!list.length)continue
+     if(!o){const from=plant(k.kind),g=new T.InstancedBufferGeometry();g.setIndex(from.index);for(const n of ['position','normal','tint','leaf'])g.setAttribute(n,from.attributes[n]);o=close[i]=new T.Mesh(instances(g,crowd),solid);o.frustumCulled=false;o.castShadow=o.receiveShadow=false;parent.add(o)}
+     o.visible=write(o.geometry,put=>{for(const f of list)put(f[0],f[1])})>0
+   }
+ },
+ // Draws the shadows again when the ship has left the middle of the picture. Cheap enough to do on the way.
+ shade(renderer,at,force){
+   const c=canopy.canopyAt.value;if(!force&&!(stale&&rings[1].cells.done)&&hypot(at.x-c.x,at.z-c.y)<c.z*.14)return
+   if(wild.thick.value<=0||!book.ready)return
+   const texel=c.z*2/wide;c.set(round(at.x/texel)*texel,round(at.z/texel)*texel,c.z);stale=false
+   const before=renderer.getRenderTarget(),clear=renderer.autoClear,ink=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();renderer.autoClear=false;renderer.setClearColor(0,0);renderer.setRenderTarget(sheet);renderer.clear(true,false,false);renderer.render(above,lens);renderer.setRenderTarget(before);renderer.setClearColor(ink,alpha);renderer.autoClear=clear
+ },
+ // Trees that something heavy comes down on. How many fell?
+ fell(x,z,r,test){let n=0;for(const q of rings){const k=q.cells.fell(x,z,r,test);if(k){const i=rings.indexOf(q);write(q.g,put=>q.cells.each(o=>put(o,i)));if(i<2)n+=k}}if(n){stale=true;was.x=1e6}return n}}
 }

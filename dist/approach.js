@@ -207,9 +207,8 @@ export function atmosphericFX(scene,land,hull){
    root.visible=p.airborne||p.landed
    const veil=smooth((620-h)/160)
    for(const o of clouds){
-     const c=o.userData,wrap=(v,at)=>at+((v-at)%span+span*1.5)%span-span/2
-     o.position.set(wrap(c.x+s.t*2.2,a.x),c.y,wrap(c.z,a.z))
-     const range=Math.hypot(o.position.x-a.x,o.position.z-a.z,h-c.y)
+     const c=o.userData,x=((c.x+s.t*2.2-a.x)%span+span*1.5)%span-span/2,z=((c.z-a.z)%span+span*1.5)%span-span/2,y=h-c.y
+     o.position.set(a.x+x,c.y,a.z+z);const range=Math.sqrt(x*x+y*y+z*z)
      o.visible=puffs&&(p.graphics!=='Performance'||o.id%2===0)&&a.sub<.5
      if(o.visible)o.material.color.copy(c.own).multiplyScalar(shine*(1-.35*grey));
      o.material.opacity=veil*Math.min(1,c.strong*(1+.7*grey))*smooth((range-20)/75)*(1-smooth((range-520)/230))
@@ -219,6 +218,6 @@ export function atmosphericFX(scene,land,hull){
    // Straight over it the column would stand inside the ship, so it goes as she arrives.
    const clear=smooth((Math.hypot(a.x-guide.position.x,a.z-guide.position.z)-11)/14);guide.visible=p.airborne&&(h>12||free);ringMark.visible=free;if(free)drape(site);ringMark.material.opacity=.5+.2*Math.sin(s.t*4)
    beam.visible=clear>.01;beam.material.uniforms.power.value=clear*(.55+.12*Math.sin(s.t*2.2))
-   for(let [j,v] of trails.children.entries())v.material.opacity=(.76-.14*(j%4))*(p.trip?1:s.speedNow*.01)
+   trails.children.forEach((v,j)=>v.material.opacity=(.76-.14*(j%4))*(p.trip?1:s.speedNow*.01))
  }}
 }

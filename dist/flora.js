@@ -1,5 +1,5 @@
 // Living things and water: trees grown from a seed, lawns, planting and pools you can see into.
-import {T,V,PI,tau,group,mesh,tile,finish,rng} from './art.js'
+import {T,V,PI,tau,group,mesh,tile,finish,rng,handheld} from './art.js'
 const breeze={value:0}
 export const air=t=>{breeze.value=t}
 
@@ -67,7 +67,10 @@ export function tree(p,x,z,{size=8,kind=0,seed=0,y=0}={}){
 }
 export const lawn=finish(0xffffff,0,.98,{map:tile('lawn-color',true)}),soil=finish(0xffffff,0,1,{map:tile('soil-color',true),normalMap:tile('soil-nor')})
 // Tufts of grass over an area. `keep(x, z)` says where it may grow.
+// How far a place is from the nearest of these points. Asked for every tuft of grass, so it is quick.
+export const clearance=points=>(x,z)=>{let m=81;for(let i=0;i<points.length;i++){const a=points[i].x-x,b=points[i].z-z,d=a*a+b*b;if(d<m)m=d}return Math.sqrt(m)}
 export function meadow(p,{x,z,n,tall=.16,keep,seed=1}){
+ if(handheld)n>>=1
  const rand=rng(seed*733+5),pos=[],uv=[],nor=[]
  for(let b=0;b<5;b++){const a=b*1.31,r=.05+.02*b,X=Math.cos(a)*r,Z=Math.sin(a)*r,w=.011,lx=Math.cos(a*2.3)*.06,lz=Math.sin(a*2.3)*.06,h=.7+.3*((b*.37)%1)
    for(const [q,v] of [[-1,0],[1,0],[-.6,.55],[-.6,.55],[1,0],[.6,.55],[-.6,.55],[.6,.55],[0,1]]){pos.push(X+Math.cos(a+1.5)*w*q+lx*v*v,v*h,Z+Math.sin(a+1.5)*w*q+lz*v*v);uv.push(q*.5+.5,v);nor.push(lx*2,1,lz*2)}}

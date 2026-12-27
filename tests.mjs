@@ -503,7 +503,7 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  // Asked to land among towers, she goes up, over them and down at the port.
  const a=Object.assign(airState(),{x:-120,z:-330,h:14,hover:true}),site=choose(a);assert.equal(site.name,'Skyport');const l=begin(site);let near=99;for(let t=0;t<90&&l.at<1;t+=1/60){if(!l.go)l.go=true;fly(a,step(l,a,false,1/60)||{hover:true},{ground:floor,over,assist:true},1/60);if(t>6)near=Math.min(near,a.h-over(a.x,a.z))}
  assert(l.at>=1&&near>3,'over the roofs to the port, '+near.toFixed(1)+' clear')
- const {meter}=await import('./dist/meter.js'),m=meter();let said;for(let ms=1;ms<1100;ms+=20)said=m(ms)||said;assert(said.rate>=49&&said.rate<=51&&said.worst===20)
+ const {meter}=await import('./dist/meter.js'),m=meter();let said;for(let ms=1;ms<1100;ms+=20)said=m.read(ms)||said;assert(said.rate>=49&&said.rate<=51&&said.worst===20)
  console.log('City plan, roofs, port and frame meter passed')
 }
 {
@@ -714,7 +714,7 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  assert.equal(situation(s,places.city),'city');assert.deepEqual(bar(s,places.near).slice(0,1),['dock'],'near the city, docking comes first')
  // An order that cannot be given says why, and the same rule guards the order itself.
  assert.equal(refusal('cruise',s,at()),'');assert.match(refusal('jump',s,at({landed:true})),/orbit/);const far=charted.find(k=>k!=='Vesper'&&!linked('Vesper',k));assert.match(refusal('jump',s,at({dest:far})),/beyond one jump/);assert.match(read('order-decoy',s,at()).why,/battle/)
- s.engage('skirmish');for(let i=0;i<60;i++)s.update(.1);assert.deepEqual(bar(s,at()).slice(0,2),['fire','torpedo']);assert.match(refusal('dock',s,at()),/attack/);assert.equal(read('order-decoy',s,at()).why,'')
+ s.engage('skirmish');for(let i=0;i<60;i++)s.update(.1);assert.deepEqual(bar(s,at()).slice(0,2),['fire','torpedo']);assert.deepEqual(bar(s,{...at(),fingers:true}).slice(-2),['fire','orders'],'on a touch screen the trigger lies under the right thumb');assert.match(refusal('dock',s,at()),/attack/);assert.equal(read('order-decoy',s,at()).why,'')
  assert.equal(shortcut('gear'),'G');assert.equal(shortcut('gear',true),'X');assert.equal(shortcut('order-aim'),'L');assert.equal(shortcut('orders',true),'D▶')
  console.log('Orders, bar and wheel passed')
 }
@@ -760,6 +760,43 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  {const w=wildfires();for(let i=0;i<most+3;i++)kindle(w,i*60,0,wood);assert.equal(w.list.length,most);w.list[2].heat=0;assert(kindle(w,900,0,wood)&&w.list.length===most&&!w.list.some(f=>f.heat===0),'a dead fire gives up its place')
   const f={x:3,z:5,r:20};for(let a=0;a<6.28;a+=.1){const [x,z]=rim(f,a),d=Math.hypot(x-3,z-5);assert(d>14&&d<26)}}
  console.log('Fire in the woods passed')
+}
+{// What a finger means: taps without the browser's clicks, the stick, and choosing on the wheel.
+ const {taps,chooser,under,deflect,slop}=await import('./dist/touch.js');let t=0;const f=taps(()=>t)
+ f.press(1,50,50,'key');assert.equal(f.lift(1,54,52),'key');assert(f.echo(54,52),'the click that follows a tap is not a second one');assert(!f.echo(54,52),'the next click is')
+ f.press(1,50,50,'key');t+=2000;assert.equal(f.lift(1,50,50),'key','a slow tap is a tap');t+=900;assert(!f.echo(50,50),'a click long after the tap is one of its own')
+ f.press(1,50,50,'key');f.move(1,50,51+slop);assert.equal(f.lift(1,50,50),null,'a finger that wandered was not tapping')
+ f.press(1,0,0,'stick');f.press(2,300,300,'key');assert.equal(f.lift(2,300,300),'key','one finger taps while another holds')
+ const c=chooser((x,y)=>{const r=Math.hypot(x,y);return r<40?'hub':r>110?'outside':'order'}),go=(from,to,by)=>{c.begin(1,...from,by);c.move(1,...to);return c.end(1,...to)}
+ assert.equal(go([80,0],[80,0]),'accept','a tap gives the order');assert.equal(go([80,0],[0,80]),'accept','so does sliding on to another');assert.equal(go([80,0],[0,0]),'','sliding to the middle takes it back')
+ assert.equal(go([0,0],[0,0]),'close');assert.equal(go([200,0],[200,0]),'close');assert.equal(go([0,0],[0,0],'button'),'','held on the button and let go, the wheel stays open');assert.equal(go([0,0],[80,0],'button'),'accept')
+ c.begin(1,80,0);assert.equal(c.end(2,80,0),'','another finger has no say');assert(c.busy);c.drop(1);assert(!c.busy)
+ assert.deepEqual(deflect(3,0,50),[0,0],'the middle is at rest');let was=0;for(let r=4;r<=50;r++){const [x]=deflect(r,0,50);assert(x>=was);was=x}assert(Math.abs(was-1)<1e-9);assert(Math.abs(Math.hypot(...deflect(90,90,50))-1)<1e-9,'no faster on the diagonal')
+ assert.deepEqual(under([0,0],20,10,50),[0,0]);const far=under([0,0],400,0,50);assert(far[0]>0&&far[0]<=38,'the stick comes along, but not far')
+ console.log('Touch passed')
+}
+{// The size of the picture settles, whatever the machine, and never swings for ever.
+ const {pacer,beat}=await import('./dist/pace.js'),play=(cost,sec=240)=>{const q=pacer(),seen=[];for(let t=0;t<sec;){const dt=Math.max(1/60,Math.ceil(cost(q.size,q.lean)*60-1e-6)/60);t+=dt;if(q.step(dt))seen.push([t,q.size])}return {q,seen}}
+ assert.equal(play(()=>.009).seen.length,0,'a fast machine keeps the full picture')
+ {const {q,seen}=play(z=>.004+.019*z*z);assert(q.size<.85&&q.size>.55&&!q.lean,'a slower one draws a smaller picture');assert(seen.length<14&&seen.filter(([t])=>t>120).length<4,'and stays with it')}
+ {const {q}=play((z,lean)=>lean?.012:.05);assert(q.lean,'the last resort')}
+ {const q=pacer();let set=0;for(let i=0;i<3600;i++)set+=q.step(i%600===300?.5:1/60);assert.equal(set,0,'one long stop is not a slow machine')}
+ {const due=beat();let n=0;for(let i=0;i<120;i++)n+=due(i*1000/120,true);assert(n>=59&&n<=61,'sixty even pictures on a fast screen')}
+ {const due=beat();let n=0;for(let i=0;i<60;i++)n+=due(i*1000/60,true);assert.equal(n,60)}
+ console.log('Pace passed')
+}
+{// The woods: the same trees every time, none where they would be in the way, and a ring that keeps up.
+ const {plantWorld,tree,brush,ring,gap,flora}=await import('./dist/grove.js'),{ground:floor,sites}=await import('./dist/world.js'),{offTown}=await import('./dist/capital.js')
+ for(const key of Object.keys(flora)){
+   const kinds=plantWorld(key);let n=0;for(let i=-200;i<200;i+=3)for(let j=-200;j<200;j+=3){const o=tree(i,j);if(!o)continue;n++
+     assert(Object.values(o).every(v=>Number.isFinite(v)),key);assert(o.kind<kinds.length&&o.tall>.5&&o.tall<9);assert(Math.abs(o.y-floor(o.x,o.z))<1.2,key+' tree off the ground');assert(offTown(o.x,o.z)>0,key+' tree in the city');assert(Math.hypot(o.x-sites.pad.x,o.z-sites.pad.z)>sites.pad.r)}
+   assert(n>20,key+' has '+n+' trees')
+ }
+ plantWorld('Vesper');assert.deepEqual(tree(-50,30),tree(-50,30));let bushes=0;for(let i=-150;i<150;i+=2)for(let j=-150;j<150;j+=2)if(brush(i,j))bushes++;assert(bushes>40)
+ const a=ring({reach:60,cell:gap,make:tree,slack:3}),b=ring({reach:60,cell:gap,make:tree,slack:3}),list=r=>{const l=[];r.each(o=>l.push(o.x.toFixed(3)+' '+o.z.toFixed(3)));return l.sort()}
+ for(let x=-160;x<=-110;x+=2)while(a.move(x,90,300));while(b.move(-110,90));const near=l=>l.filter(q=>{const [x,z]=q.split(' ').map(Number);return Math.hypot(x+110,z-90)<48});assert.deepEqual(near(list(a)),near(list(b)),'the way there does not matter');assert(near(list(a)).length>10)
+ let had=0;b.about(-110,90,9,()=>had++);const gone=b.fell(-110,90,9);assert.equal(gone,had);let left=0;b.about(-110,90,9,()=>left++);assert.equal(left,0)
+ console.log('Woods passed')
 }
 {// Every key and every gamepad button that does something is on the help page.
  const {keys,bindings,keyName,padName}=await import('./dist/controls.js'),{manual}=await import('./dist/manual.js')

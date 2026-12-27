@@ -3,7 +3,8 @@
 import {paint,panel,tile,T,PI,tau,V,group,rng,lit,mesh,oval,box,cyl,ring,pipe,halo,ice,ivory,ink,rim,silver,trim,bake,screenColor} from './art.js'
 import {terrain,elevation,relief,ground as floorAt,sites,reach,horizon} from './world.js'
 import {bend,level,falls,heaven,heavens,sunward,skyShare} from './air.js'
-import {grove,wild,woodland} from './woods.js'
+import {grove,wild,flora} from './grove.js'
+import {woodland,canopy,undertrees} from './woods.js'
 import {port} from './port.js'
 import {toTown,outline,bed} from './capital.js'
 import {downtown} from './downtown.js'
@@ -37,10 +38,10 @@ const puddles=drips.replaceAll('h1(','hash2(').replaceAll('clock','time')
 function groundMaterial(shared){
  const m=new T.MeshStandardMaterial({roughness:.94,metalness:0})
  m.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,shared,town,wild,Object.fromEntries(Object.entries(scans).map(([k,value])=>[k,{value}])))
+   Object.assign(s.uniforms,shared,town,wild,canopy,Object.fromEntries(Object.entries(scans).map(([k,value])=>[k,{value}])))
    s.vertexShader='varying vec3 vLand;varying vec3 vUp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLand=position;vUp=normal;')
-   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform mat3 normalMatrix;uniform float cold,time,molten,dusk;uniform vec4 soak,gale,cover;uniform vec3 soilA,soilB,rockA,rockB;\n${noise}\n${grove}\n${daylight}\n${scan}\n${scarred}\n${puddles}\n`+s.fragmentShader
-     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );if(UNROLLED_LOOP_INDEX==0)directLight.color*=daylight(vLand).x;'))
+   s.fragmentShader=`varying vec3 vLand;varying vec3 vUp;uniform mat3 normalMatrix;uniform float cold,time,molten,dusk,frost;uniform vec4 soak,gale,cover;uniform vec3 soilA,soilB,rockA,rockB;\nuniform vec3 crowns;${noise}\n${grove}\n${undertrees}\n${daylight}\n${scan}\n${scarred}\n${puddles}\n`+s.fragmentShader
+     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );if(UNROLLED_LOOP_INDEX==0)directLight.color*=daylight(vLand).x*(1.-.9*shady);'))
      .replace('#include <color_fragment>',`#include <color_fragment>
        vec2 g=vLand.xz;vec3 pit=scarred(g);if(pit.x>.5)discard;float range=length(vViewPosition),near=1.-smoothstep(60.,420.,range),middle=1.-smoothstep(300.,1500.,range);
        float large=fbm2(g*.013),broad=fbm2(g*.0037+3.),mid=mix(.5,fbm2(g*.11),middle),cut=crag(g*.034+large*1.4),y=vLand.y;
@@ -59,8 +60,9 @@ function groundMaterial(shared){
        float show=(1.-smoothstep(140.,420.,range))*smoothstep(2.,7.,y);soil=mix(soil,soilB*vec3(.5,.62,.42)*(.7+.5*lum),dots*show*.8*smoothstep(.3,.6,large));soil=mix(soil,rockB*1.25,rocks*show*.8);}
        // Under trees the ground is dark with needles; from far off the crowns are all there is to see.
        float wood=grove(g,y)*smoothstep(.7,.82,vUp.y),crown=value2(g*.42)*.5+value2(g*.9+4.)*.5,away=smoothstep(300.,420.,range);
-       vec3 canopy=mix(vec3(.05,.1,.03),vec3(.024,.052,.016),pine)*(.55+.9*crown*middle+.45*(1.-middle))*(.75+.5*large);
-       soil=mix(soil,mix(soil*vec3(.42,.4,.36),canopy,away*.9),wood*.86);
+       shady=undertrees(g);
+       vec3 tops=crowns*(.55+.9*crown*middle+.45*(1.-middle))*(.75+.5*large);
+       soil=mix(soil,mix(soil*vec3(.5,.47,.42),tops,away*.9),wood*.86);
        vec3 c=soil;
        if(flat0<.995){
          // Cliffs take the scan from the side, in bands where the strata show.
@@ -86,10 +88,10 @@ function groundMaterial(shared){
        diffuseColor.rgb=c;
        // Young lava in the low ground, brightest in its cracks.
        float vein=pow(1.-abs(fbm2(g*.021+large)*2.-1.),20.)+.5*pow(1.-abs(value2(g*.19+mid*2.)*2.-1.),9.)*smoothstep(.52,.72,large);lava=molten*vein*smoothstep(52.,2.,y)*(.75+.25*sin(time*.7+large*30.));`)
-     .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*='+skyShare+';')
+     .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*='+skyShare+'*(1.-.4*shady);')
      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.42,damp*(1.-wet)*.8);roughnessFactor=mix(roughnessFactor,.7,snow);roughnessFactor=mix(roughnessFactor,mix(.5,.08,pools),soak.x*(1.-wet)*(1.-snow));')
-     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=mix(vec3(1.,.12,.02),vec3(1.,.55,.16),clamp(lava,0.,1.))*lava*2.4;totalEmissiveRadiance+=vec3(1.,.3,.045)*lit0*3.4;')
-     .replace('void main() {','float lava=0.,pools=0.,lit0=0.;\nvoid main() {')
+     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=mix(vec3(1.,.12,.02),vec3(1.,.55,.16),clamp(lava,0.,1.))*lava*2.4;totalEmissiveRadiance+=vec3(1.,.3,.045)*lit0*3.4;if(aglow>0.)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.6,1.25,2.2)*lantern(vLand.xz)*(.03+dusk);')
+     .replace('void main() {','float lava=0.,pools=0.,lit0=0.,shady=0.;\nvoid main() {')
      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
        {float w=3.6,c0=cut,cx=crag((g+vec2(w,0.))*.034+large*1.4),cz=crag((g+vec2(0.,w))*.034+large*1.4);
         vec3 slope=relief0+vec3(c0-cx,0.,c0-cz)*3.2*(1.-smoothstep(1100.,2600.,range))*mix(1.,.3,flat0);
@@ -145,7 +147,8 @@ function seaMesh(parent,shared){
    // Long swell everywhere, chop only where it is large enough on screen to resolve.
    float swell(vec2 p,float t,float f){return .34*value2(p*.031+vec2(t*.05,t*.03))+mix(.12,.32,f)*value2(p*.09+vec2(t*.12,t*.05))+f*(.2*value2(p*.31-vec2(t*.19,-t*.11))+.1*value2(p*.9+vec2(-t*.35,t*.4))+.045*value2(p*2.7+t*.6));}
    void main(){
-    float range=length(toEye);vec3 view=toEye/range,sun=sunward;
+    // What the water shows of itself is as bright as the light that falls on it.
+    float range=length(toEye);vec3 view=toEye/range,sun=sunward,light=min(vec3(1.),mix(hazeTint,gloom.rgb*1.1,gloom.a)*1.2);
     float fine=1.-smoothstep(40.,620.,range),e=.3+range*.006,h=swell(at,time,fine);
     // Thrusters blow a dish in the water and drive ripples out of it.
     float q=length(at-wash.xy),blown=wash.z*smoothstep(34.,5.,q),beat=q*2.4-time*15.;h+=blown*sin(beat)*.16;
@@ -155,16 +158,16 @@ function seaMesh(parent,shared){
     if(!gl_FrontFacing){
       // From below: a bright window overhead, dark mirror toward the horizon.
       float window=smoothstep(.52,.86,abs(view.y)+(h-.5)*.32);
-      vec3 c=mix(haze*.7,vec3(.42,.78,.86)*mix(1.,.55,gloom.a),window)+vec3(.7,.9,.9)*pow(window,6.)*.35;
+      vec3 c=mix(haze*.7,vec3(.42,.78,.86)*light,window)+vec3(.7,.9,.9)*light*pow(window,6.)*.35;
       gl_FragColor=vec4(mix(c,haze,1.-exp(-pow(range*hazeDensity,2.))),fade);${screenColor}return;
     }
     float fresnel=.03+.97*pow(1.-max(0.,dot(n,view)),5.);
     vec3 r=reflect(-view,n);r.y=abs(r.y);
     vec3 sky=heaven(r);
     float body=1.-exp(-max(0.,under)*.055);
-    vec3 water=mix(shoal,abyss,body)*(.86+.3*h);
+    vec3 water=mix(shoal,abyss,body)*(.86+.3*h)*light;
     vec3 c=mix(water,mix(sky,haze,.35*molten),fresnel);c+=molten*vec3(1.,.2,.04)*(.12+.5*pow(value2(at*.05+time*.05),4.))*(1.-fresnel);
-    c+=vec3(1.,.93,.8)*(pow(max(0.,dot(r,sun)),420.)*3.+pow(max(0.,dot(r,sun)),46.)*.16);
+    c+=vec3(1.,.93,.8)*pow(starlight,vec3(.45))*(pow(max(0.,dot(r,sun)),420.)*3.+pow(max(0.,dot(r,sun)),46.)*.16);
     float surf=1.-smoothstep(.2,3.4,under+(value2(at*.35+time*.2)-.5)*2.6);
     float caps=smoothstep(.69-.13*soak.z,.82-.1*soak.z,h)*mix(fine,1.,.4*soak.z)*smoothstep(12.,40.,under)*(.5+.35*soak.z);
     // Foam drawn out in long lines by a gale.
@@ -172,7 +175,7 @@ function seaMesh(parent,shared){
     // What the jets throw up runs outward. It is drawn twice, half a beat apart, and each fades while it starts over.
     float churn=0.;if(blown>0.){vec2 out0=(at-wash.xy)/max(q,1.);float f1=fract(time*1.1),f2=fract(time*1.1+.5);churn=mix(value2(at*.9-out0*f1*6.+3.)*.6+value2(at*2.7-out0*f1*8.)*.4,value2(at*.9-out0*f2*6.+9.)*.6+value2(at*2.7-out0*f2*8.+5.)*.4,abs(2.*f1-1.));}
     float foam=clamp(surf*(.35+.65*value2(at*1.9-time*.4))+caps+blown*smoothstep(.42,.8,churn),0.,1.);
-    c=mix(c,vec3(.86,.92,.95)*mix(vec3(1.),haze*1.1,.35+.65*gloom.a),foam);
+    c=mix(c,vec3(.86,.92,.95)*light,foam);
     float clear=clamp(.38+body*.9+fresnel+foam,0.,1.)*smoothstep(-.25,.15,under);
     if(hazeDensity>0.)c=mix(c,heaven(vec3(-view.x,max(-view.y,.015),-view.z)),1.-exp(-pow(range*hazeDensity,2.)));
     gl_FragColor=vec4(c,fade*clear);${screenColor}
@@ -269,7 +272,7 @@ export function landscape(parent){
  const city=downtown(land)
 
  // The valley is faded in behind the limb while the ship is still above the cloud.
- const ground=group(land),fixed=new Set([sky,moon,ground,near,forest.mesh,city.root])
+ const ground=group(land),fixed=new Set([sky,moon,ground,near,...forest.meshes,city.root])
  for(const child of [...land.children])if(!fixed.has(child))ground.add(child)
  const copies=new Map()
  ground.traverse(o=>{
@@ -291,11 +294,10 @@ export function landscape(parent){
    shared.time.value=time;shared.fade.value=value
    // These shaders mix in display space, so hand them the haze as it looks on screen.
    if(fog){shared.haze.value.copy(fog.color).convertLinearToSRGB();shared.hazeDensity.value=fog.density}
- },setBiome({cold,zenith,soil,rock,frost,sea,moon:[x,y,size,tint],glow=0,woods=[0,0,0],city:who}){
-   city.settle({...who,bare:!cold&&!woods[0]})
-   ;[wild.thick.value,wild.pine.value,wild.autumn.value]=woods
+ },setBiome({cold,zenith,soil,rock,frost,sea,moon:[x,y,size,tint],glow=0,city:who},key){
+   const {alive}=flora[key];forest.dress(key);city.settle({...who,bare:!cold&&!alive})
    shared.cold.value=cold;shared.frost.value=frost;heavens.zenith.value.set(...zenith);shared.molten.value=glow
-   shared.soilA.value.set(...soil[0]);shared.soilB.value.set(...soil[1]);town.green.value.set(...soil[1]).multiplyScalar(1.05);town.cover.value.set(...(cold?[.72,.78,.85,.8]:glow?[.028,.027,.029,.8]:woods[0]?[0,0,0,0]:[...soil[0].map(v=>v*.95),.5]));shared.rockA.value.set(...rock[0]);shared.rockB.value.set(...rock[1]);shared.shoal.value.set(...sea[0]);shared.abyss.value.set(...sea[1])
+   shared.soilA.value.set(...soil[0]);shared.soilB.value.set(...soil[1]);town.green.value.set(...soil[1]).multiplyScalar(1.05);town.cover.value.set(...(cold?[.72,.78,.85,.8]:glow?[.028,.027,.029,.8]:alive?[0,0,0,0]:[...soil[0].map(v=>v*.95),.5]));shared.rockA.value.set(...rock[0]);shared.rockB.value.set(...rock[1]);shared.shoal.value.set(...sea[0]);shared.abyss.value.set(...sea[1])
    moon.position.x=x;moon.position.y=y;moon.scale.setScalar(size);moon.material.color.set(tint)
  }}
 }

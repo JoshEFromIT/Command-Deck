@@ -62,12 +62,12 @@ const seen=uniforms=>new T.ShaderMaterial({...flame,side:T.BackSide,uniforms,
   float near=exp(-b*b*1.5),far=smoothstep(.12,.7,b)*exp(-b*.75),strand=smoothstep(.44,.84,s),flick=.88+.12*sin(time*31.)*sin(time*17.3);
   float t=power*(near*(.26+.7*s)+far*strand*.75)*flick,k=clamp(power*(near*(.1+.6*s)+far*(strand*.55+.05)),0.,1.);
   gl_FragColor=vec4(hot(t)*(.4+.75*t)*k,k*.7);${finishColor}}`})
-export function entryFX(scene,hull){
+export function entryFX(scene,hull,lights){
  const uniforms={time:{value:0},power:{value:0},into:{value:V(0,0,-1)}},flow=group(hull),form=cone()
  for(let k=0;k<3;k++){const o=mesh(flow,form,shell(uniforms,k));o.renderOrder=3+k;o.castShadow=o.receiveShadow=false}
  embers(flow,uniforms)
  const visor=group(scene),fire=mesh(visor,new T.SphereGeometry(300,40,24),seen(uniforms));fire.frustumCulled=false;fire.castShadow=fire.receiveShadow=false
- const lamp=new T.PointLight(0xff8a48,0,60,1.4);hull.add(lamp)
+ const lamp=new T.PointLight(0xff8a48,0,60,1.4);lights.carry(hull,lamp)
  const way=V(),turn=new T.Quaternion(),bow=V(0,0,-1);let seared=0
  return {roots:[visor],update(s,p,dt,eye){
    const a=p.air,on=p.airborne&&a.plasma>.012,k=on?Math.min(1.35,a.plasma*.92):0,outside=p.out||p.ground

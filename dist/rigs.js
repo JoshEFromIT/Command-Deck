@@ -16,8 +16,7 @@ function studio(dome,cards){
   }
   return scene
 }
-export function reflections(renderer){
-  let source=new T.PMREMGenerator(renderer)
+export function reflections(source){
   const outside=[[[.42,.62,1],[.95,.85,.74],[.24,.2,.17]],[[[14,15,20],7,7,0xfff0d2,22]]]
   const develop=(dome,cards,blur)=>{
     const scene=studio(dome,cards),map=source.fromScene(scene,blur).texture
@@ -28,17 +27,15 @@ export function reflections(renderer){
     // Key from the bow quarter, long strips for highlights along the hull, planet glow to port.
     space:develop([[.035,.05,.09],[.02,.028,.05],[.012,.018,.034]],[
       [[-14,25,-29],12,8,0xfff0d8,4.5],[[3,20,4],3.4,34,0xdcebff,1.5],[[20,5,12],9,24,0x66b4ff,1.05],[[-20,4,10],1.6,34,0xbfe0ff,1.5],[[0,-20,-3],14,20,0x4b86c4,.3]],.02),
-    day:develop(...outside,.03),
     cabin:develop([[.86,.93,1],[.6,.66,.74],[.24,.27,.32]],[
       [[0,20,0],5,34,0xf7fbff,5.5],[[12,18,0],2.5,34,0xeaf4ff,4],[[-12,18,0],2.5,34,0xeaf4ff,4],[[0,3,-20],26,9,0x26456e,1.3]],.03)
   }
-  source.dispose()
-  // The open sky where nothing photographs it: by day, and in two or three steps down to night. The
-  // darker ones are only made when somebody stays out that long.
-  const darker=[];maps.sky=k=>{
-    const step=k>.8?0:k>.42?1:k>.2?2:3;if(!step)return maps.day
-    if(!darker[step]){source=new T.PMREMGenerator(renderer);const by=[1,.6,.3,.075][step],[dome,[[at,w,h,color,gain]]]=outside;darker[step]=develop(dome.map((c,i)=>c.map(v=>v*by*(i===1&&step===1?.9:1))),[[at,w,h,step<3?0xffcf98:0xbcd0ff,gain*by*by]],.03);source.dispose()}
-    return darker[step]
+  // The open sky where nothing photographs it: by day, and in three steps down to night. Each is
+  // only made when somebody is out at that hour.
+  const skies=[];maps.sky=k=>{
+    const step=k>.8?0:k>.42?1:k>.2?2:3
+    if(!skies[step]){const by=[1,.6,.3,.075][step],[dome,[[at,w,h,color,gain]]]=outside;skies[step]=develop(dome.map((c,i)=>c.map(v=>v*by*(i===1&&step===1?.9:1))),[[at,w,h,!step?color:step<3?0xffcf98:0xbcd0ff,gain*by*by]],.03)}
+    return skies[step]
   }
   return maps
 }

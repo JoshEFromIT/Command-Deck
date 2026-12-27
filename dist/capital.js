@@ -3,7 +3,7 @@
 // this one plan, so what you see is what you can land on, hit or fly into.
 //
 // Town coordinates: `u` runs inland from the harbour and `v` runs south, in units of six metres.
-const {cos,sin,hypot,min,max,abs,floor,PI,round,exp,sign,atan2}=Math
+const {cos,sin,hypot,sqrt,min,max,abs,floor,PI,round,exp,sign,atan2}=Math
 export const origin={x:-20,z:-440},turn=.1
 const C=cos(turn),S=sin(turn)
 export const toTown=(x,z)=>{const a=x-origin.x,b=z-origin.z;return [a*C+b*S,b*C-a*S]}
@@ -16,11 +16,11 @@ const smooth=(a,b,x)=>{x=min(1,max(0,(x-a)/(b-a)));return x*x*(3-2*x)}
 export const dice=seed=>()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t^=t+Math.imul(t^t>>>7,61|t);return ((t^t>>>14)>>>0)/4294967296}
 
 // ---- Ground. Distances are negative inside, as is usual for shapes described this way.
-const box=(u,v,cu,cv,a,b,r)=>{const x=abs(u-cu)-a+r,y=abs(v-cv)-b+r;return hypot(max(x,0),max(y,0))+min(max(x,y),0)-r}
+const box=(u,v,cu,cv,a,b,r)=>{const x=abs(u-cu)-a+r,y=abs(v-cv)-b+r,p=max(x,0),q=max(y,0);return sqrt(p*p+q*q)+min(max(x,y),0)-r}
 const mid=[(bounds.west+bounds.east)/2,(bounds.north+bounds.south)/2],half=[(bounds.east-bounds.west)/2,(bounds.south-bounds.north)/2]
 // The landward edge wanders, as the edges of cities do; the sea wall is straight.
 const stray=(u,v)=>smooth(bounds.west+20,bounds.west+90,u)*(8*sin(u*.031+1.3)*sin(v*.027+.4)+5*sin(u*.083+2)*sin(v*.071)-3)
-export const outline=(u,v)=>box(u,v,...mid,...half,bounds.round)-stray(u,v)
+export const outline=(u,v)=>box(u,v,mid[0],mid[1],half[0],half[1],bounds.round)-stray(u,v)
 export const channel={half:10.5,at:u=>14+13*sin(u*.0175+.8),end:150,pond:23,basin:[-196,6,36,38,9]}
 export function water(u,v){
  const {half:w,at,end,pond,basin}=channel
@@ -244,8 +244,10 @@ export function open(x,z,r){
 // First thing a line meets: `t` along it, the lot, and which face. Boxes stand in for buildings.
 // Lots whose number is in `skip` are looked through.
 export function trace(from,dir,far,skip=null){
- const {index}=plan();let best=null
+ const {index}=plan(),flat=hypot(dir[0],dir[2]);let best=null
  const visit=o=>{
+   // Most of them are passed at a distance.
+   if(abs((o.x-from[0])*dir[2]-(o.z-from[2])*dir[0])>flat*sqrt(o.w*o.w+o.d*o.d)/2+1e-6)return
    const [a,y,b]=within(o,...from),t=turn+o.turn,c=cos(t),s=sin(t),p=[a,y,b],d=[dir[0]*c+dir[2]*s,dir[1],dir[2]*c-dir[0]*s],lo=[-o.w/2,0,-o.d/2],hi=[o.w/2,standing(o),o.d/2]
    let near=0,out=far,face=[0,0,0]
    for(let k=0;k<3;k++){
@@ -262,7 +264,7 @@ export function trace(from,dir,far,skip=null){
    if(near<out&&(!best||near<best.t))best={t:near,lot:o,n:[face[0]*c-face[2]*s,face[1],face[0]*s+face[2]*c],inside:near===0}
  }
  // Walk the squares under the line, nearest first, and stop at the first that holds a hit.
- const flat=hypot(dir[0],dir[2]),step=square*.5/max(flat,.05),seen=new Set()
+ const step=square*.5/max(flat,.05),seen=new Set()
  for(let t=0;t<=far+step;t+=step){
    for(const o of index.at(from[0]+dir[0]*t,from[2]+dir[2]*t))if(!seen.has(o.id)){seen.add(o.id);if(!skip?.has(o.id))visit(o)}
    if(best&&best.t<t-step)break

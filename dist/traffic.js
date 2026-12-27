@@ -8,7 +8,7 @@ import {long,cross,lane,dry,channel,dice,origin,turn,bounds,toWorld,level} from 
 import {surface,shared,view} from './masonry.js'
 import {bend} from './air.js'
 import {sea} from './aero.js'
-const {min,max,floor,ceil,abs,hypot,sin,cos,PI}=Math
+const {min,max,floor,ceil,abs,hypot,sqrt,sin,cos,PI}=Math
 export const beat=15                     // seconds for the lights to go round once
 
 // Where the crossings are along each kind of street, for the shader.
@@ -87,7 +87,7 @@ function cars(parent){
      toEye.multiplyMatrices(camera.matrixWorldInverse,land.matrixWorld);const e=camera.projectionMatrix.elements,kx=1/e[0],ky=1/e[5],lx=hypot(1,kx),ly=hypot(1,ky),out=[near,far],used=[0,0]
      for(const c of lines){
        let p=c.still;if(!p){const k=floor(t/beat+c.axis*.5),b=c.from+(((c.b+c.dir*k)%c.count)+c.count)%c.count;p=c.nodes[c.dir>0?b+1:b]}
-       at.set(p[0],p[1],p[2]).applyMatrix4(toEye);const d=-at.z,away=hypot(at.x,at.y,at.z)-c.r
+       at.set(p[0],p[1],p[2]).applyMatrix4(toEye);const d=-at.z,away=sqrt(at.x*at.x+at.y*at.y+d*d)-c.r
        if(d<-c.r||away>reach||abs(at.x)>d*kx+c.r*lx||abs(at.y)>d*ky+c.r*ly)continue
        const l=away<fine?0:1,o=out[l],m=min(ceil(c.n*share*(away>reach*.6?.6:1)),o.room-used[l]);for(let i=0;i<m;i++)o.id.array[used[l]++]=c.first+i
      }

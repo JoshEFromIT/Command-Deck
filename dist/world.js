@@ -81,6 +81,14 @@ export function elevation(x,z){
  const a=heights[j*n+i],b=heights[j*n+i+1],c=heights[j*n+n+i],d=heights[j*n+n+i+1]
  return fx+fz<1?a+(b-a)*fx+(c-a)*fz:d+(c-d)*(1-fx)+(b-d)*(1-fz)
 }
+// The same with the slope: height, and how much it rises along x and along z.
+export function lie(x,z){
+ const {n,heights,line}=terrain(),at=v=>Math.min(cells-1e-6,Math.max(0,(unwarp(v)+1)*.5*cells))
+ const u=at(x),v=at(z),i=Math.floor(u),j=Math.floor(v),w=line[i+1]-line[i],d=line[j+1]-line[j]
+ const fx=(Math.min(line[i+1],Math.max(line[i],x))-line[i])/w,fz=(Math.min(line[j+1],Math.max(line[j],z))-line[j])/d
+ const a=heights[j*n+i],b=heights[j*n+i+1],c=heights[j*n+n+i],e=heights[j*n+n+i+1]
+ return fx+fz<1?[a+(b-a)*fx+(c-a)*fz,(b-a)/w,(c-a)/d]:[e+(c-e)*(1-fx)+(b-e)*(1-fz),(e-c)/w,(e-b)/d]
+}
 // What the ship would touch: the pad deck, a street of the city, or the mesh.
 export const ground=(x,z)=>Math.hypot(x,z)<sites.pad.r?0:street(x,z)??elevation(x,z)
 export const shallow=(x,z)=>ground(x,z)<sea-.5

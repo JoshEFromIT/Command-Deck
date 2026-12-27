@@ -21,6 +21,7 @@ Then open <http://127.0.0.1:8080/>. A landscape screen gives the view more room.
 - **Weapons over a planet.** Beams, missile salvos, torpedoes with up to three warheads and a rail gun hit whatever stands in their way. Walls open on the rooms behind them, blocks lose a side, fires spread from house to house, towers lean and fall on their neighbours, and craters stay. A camera can ride along with a shot. The city sounds its sirens and clears out, and the ship asks for your word before it fires where people still are.
 - **Crashes.** Houses give way to her, and a tower holds her until she has forced her way through, then falls. Hillsides throw her off, and the sea lets her skip or swallows her. Each blow opens the hull where it lands, and a hard one takes an engine off. The crew climb over obstacles until you hold the dive for a second. **Pause → Collision guard → Off** leaves that to you.
 - **Weather and hours.** Every world has its own run of weather, from fair to its worst: thunderstorms, blizzards, ash falls, dust storms, dry lightning. Streets get wet and dry again, gusts lean on the ship, lightning finds the tallest tower, and woods set alight burn downwind until it rains. By night the street lamps and windows come on. **Pause → Weather** and **Time of day** choose for you.
+- **Woods** that suit each world: firs and aspens, palms and figs, burnt trunks, or plants that glow at night. Trees throw shadows, lean in the wind, burn, and carry snow.
 - **A damage board** that keeps the account: lives lost, people evacuated, buildings and property, by kind and by cause, and what it has cost the ship.
 - **Concord**, a harbour city inside a sphere, with a piloted approach, a berth and six districts to walk.
 - **Twelve missions**: supply, rescue, medevac, survey and evacuation. Progress is kept in the browser.
@@ -59,6 +60,20 @@ The quiet display shows an instrument only when it matters. Clear leaves nothing
 
 Push to dive and pull to climb. Pause has a switch for that, along with the alarm sound, damage level, ship finish and home port. Motion effects → Gentle reduces camera shake and starts on when your system asks for reduced motion. Frame rate → Shown puts the speed of the game in the corner, which helps when choosing a graphics setting.
 
+### On a touch screen
+
+| To do this | Use |
+| --- | --- |
+| Steer or walk | The ring at the lower left. It comes to your thumb |
+| Thrust; in the hover, up and down | The lever on the right |
+| Give any order | Tap **Orders**, then tap an order or slide to it and let go. Or hold **Orders** and slide straight to it |
+| Walk somewhere, use something, aim, lock on | Tap it |
+| Look around, come closer | Drag, pinch |
+| Draw the beams across the ground | Hold **Beams** and slide |
+| Missile salvo, heavier torpedoes | Hold **Missile** or **Torpedo** |
+
+The first line of the pause menu names the build, which is worth quoting when you report something.
+
 ## How the code is organised
 
 Everything is plain ES modules in `dist/`. Ten ideas hold it together.
@@ -68,13 +83,13 @@ Everything is plain ES modules in `dist/`. Ten ideas hold it together.
 3. **One flight model, several pilots.** `autopilot.js` holds interchangeable programmes that look at the flight and return the same stick input a person would give. `conn.js` stands between the hands and the model, and decides who is flying.
 4. **One table for one machine.** `thrusters.js` lists the 26 nozzles: where each sits, which way it blows and how strong it is. The physics asks it for a push, `jets.js` draws whatever is burning and `hearing.js` listens to it, so what you see is what moves her. `landing.js` is a state machine written the same way, as a list of steps that say how to fly and when they are done.
 5. **One plan for one place.** `capital.js` is the coast city as data: its ground, streets, water and every building. The renderer (`downtown.js`, `masonry.js`, `traffic.js`), the flight model, the camera, the landing computer and the tests all read it, so a roof you can see is a roof you can hit. Wall types are a table in `fronts.js`, and the shader works out windows, sills and rooms from it for each pixel, so a building stays a few triangles. `rooftops.js` furnishes the roofs from the same plan.
-6. **Work moves to the GPU or to idle frames.** Trees, buildings, traffic, dust, clouds and ground detail are placed in shaders or drawn as instances, and only what is in view is sent. Rooms and landscapes you have not reached yet are prepared while nothing else is happening.
-7. **The screen is worked out from the state.** `hud.js` says what belongs on the display, `status.js` what the ship says, and `orders.js` which orders there are and what stands in their way. They are plain functions, so a test can ask what is on the screen in any situation. `screen.js`, `marks.js` and `wheel.js` draw the answer and touch an element only when its value is new. A key, a gamepad button, the bar and the wheel all end in the same table of orders in `game.js`.
+6. **Work moves to the GPU or to idle frames.** Trees, buildings, traffic, dust, clouds and ground detail are placed in shaders or drawn as instances, and only what is in view is sent. `rehearsal.js` is a queue that makes every shader and picture before it is first needed, a few milliseconds per frame, starting behind the title. A deck is built by a generator that stops after each fitting, so it comes together during the lift ride without holding it up. `places.js` leaves out of the count whatever is hidden, and `fixtures.js` lends a fixed set of lamps to whoever needs one, because another number of lamps would mean another shader for every surface. If all that is not enough, `pace.js` draws a smaller picture. It is a feedback loop that backs off when a larger picture could not be kept up, so it settles instead of swinging.
+7. **The screen is worked out from the state.** `hud.js` says what belongs on the display, `status.js` what the ship says, and `orders.js` which orders there are and what stands in their way. They are plain functions, so a test can ask what is on the screen in any situation. `screen.js`, `marks.js` and `wheel.js` draw the answer and touch an element only when its value is new. A key, a gamepad button, the bar and the wheel all end in the same table of orders in `game.js`. `touch.js` works out what a finger means from presses, moves and lifts alone, because browsers do not agree on what deserves a click.
 8. **Losses are booked twice.** `tally.js` is a double-entry ledger. A loss is entered at the moment it happens, once under what was lost and once under what caused it, and the cause travels along with falling debris and spreading fire. The two sides must always add up, and the tests check that they do. `report()` reads the ledger and `board.js` draws the answer. Neither can change it.
 9. **A crash is an exchange of energy.** `collide.js` runs inside the flight model's fixed step. A building has only so much energy to give, and takes it out of her speed for as long as she forces her way in. Stopping in a wall, scraping along it and ploughing through a street all follow from that one rule, at any frame rate. It reports each blow as an event. `crash.js` is a table with one row per kind of blow: what it does to the hull, the crew and the clock. When a part is torn off, the ship hands it to `castoff.js`, and from then on it belongs to the land. `perch.js` keeps the outside camera where it can see her among the towers.
 10. **One weather for everything.** `climate.js` is a table of weathers and a small state machine that moves along it one step at a time. Light, cloud, rain, wind, wet streets, sound and the flight model all read the same few numbers from it, so they can never disagree. It is handed its dice and told where lightning may strike, which lets a test live through a storm in a moment and get the same one every time. `tempest.js` draws what falls, `lamps.js` lights the streets and `wildfire.js` works out how a fire moves through the woods.
 
-`game.js` runs the frame loop and turns actions into calls. `lens.js` is the picture pipeline: ambient shadow, weather, bloom, then film response.
+`grove.js` says where every plant stands, always the same ones, and `woods.js` draws them as pictures that `arbor.js` has taken of a few grown trees from all sides. `game.js` runs the frame loop and turns actions into calls. `lens.js` is the picture pipeline: ambient shadow, weather, bloom, then film response.
 
 `textures.py`, `surfaces.py` and `sounds.py` made the bundled textures and recordings from their sources. You only need them to change those files.
 

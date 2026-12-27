@@ -1,5 +1,7 @@
 import {coat} from './livery.js'
 export const T=window.THREE, PI=Math.PI, tau=2*PI,V=(...args)=>new T.Vector3(...args)
+// Lamps that are dark, or too far off to reach a surface, cost nothing there.
+{const c=T.ShaderChunk,own='RE_Direct( directLight';c.lights_fragment_begin=c.lights_fragment_begin.replace(own,'if(directLight.visible)'+own)}
 export function rng(seed=1){return ()=>((seed=seed*16807%2147483647)/2147483647)}
 export function group(parent,x=0,y=0,z=0){
   const o=new T.Group()
@@ -13,16 +15,42 @@ export function paint(w,h,draw){
 // Effect shaders author colour as it should look on screen. Decoding here and encoding with
 // three's chunk gives the same result on the canvas and in the linear HDR target.
 export const screenColor='\ngl_FragColor.rgb=pow(max(gl_FragColor.rgb,0.),vec3(2.2));\n#include <colorspace_fragment>\n'
-export function lit(color,opt={}){return new T.MeshBasicMaterial({color,toneMapped:false,...opt})}
+// Glass seen from both sides is drawn once. Drawn as back and front, it would be set up anew twice a frame.
+export function lit(color,opt={}){return new T.MeshBasicMaterial({color,toneMapped:false,forceSinglePass:true,...opt})}
 export function finish(color,metalness=.2,roughness=.46,opt={}){
-  return new T.MeshStandardMaterial({color,metalness,roughness,...opt})
+  return new T.MeshStandardMaterial({color,metalness,roughness,forceSinglePass:true,...opt})
 }
-const loader=new T.TextureLoader()
+// A phone has a fraction of the memory of a desktop, and fewer pixels to show a picture on. There
+// anything larger than `most` is halved before it goes to the graphics chip, which leaves a quarter.
+export const handheld=matchMedia('(pointer:coarse)').matches
+export function lighten(map,most=1024){
+  const from=map.image,w=from?.width,h=from?.height,{source}=map;let k=1;if(!handheld||!w)return map
+  while(Math.max(w,h)*k>most)k/=2
+  if(k===1)return map
+  const c=document.createElement('canvas');c.width=w*k;c.height=h*k;const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(from,0,0,c.width,c.height)
+  map.image=c;map.needsUpdate=true
+  // Once it has been sent, the canvas gives its memory back and the file as it came stands in again.
+  source.sent=()=>{source.sent=null;source.data=from;c.width=c.height=0};map.onUpdate=()=>source.sent?.();return map
+}
+// The same for a model that has just arrived. Cut-out pictures keep their size: halved, their edges would turn dark.
+export function slim(root,most){
+  if(handheld)root.traverse(o=>{const m=o.material;if(m&&!m.alphaTest&&!m.transparent)for(const k of ['map','normalMap','roughnessMap','metalnessMap','aoMap'])if(m[k])lighten(m[k],most)})
+  return root
+}
+const loader=new T.TextureLoader(),shelf=new Map()
+export const picture=(url,most)=>loader.load(url,map=>lighten(map,most))
+// Every surface is fetched, kept and sent to the graphics chip once, however many materials wear it.
 export function tile(file,color=false,repeat=1){
-  const map=loader.load('assets/'+file+'.jpg')
-  map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(repeat,repeat);map.anisotropy=8
-  if(color)map.colorSpace=T.SRGBColorSpace
-  return map
+  const key=file+(color?'*':'');let one=shelf.get(key),map
+  if(one){
+    // three takes a copy for a new picture, and would send the same one again.
+    const {source}=one.map,v=source.version;map=one.map.clone();source.version=v
+    if(one.here)map.version=1;else{map.version=0;one.rest.push(map)}
+  }else{
+    one={rest:[]};shelf.set(key,one);map=one.map=loader.load('assets/'+file+'.jpg',()=>{lighten(map);one.here=true;for(const m of one.rest)m.version=1})
+    map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8;if(color)map.colorSpace=T.SRGBColorSpace
+  }
+  map.onUpdate=()=>map.source.sent?.();map.repeat.set(repeat,repeat);return map
 }
 // Material from a baked surface: see surfaces.py for how the maps are made.
 export function surfaced(name,{color=0xffffff,relief=1,repeat=1,...options}={}){
@@ -150,10 +178,15 @@ export function halo(p,x,y,z,w,h,col,opacity=1){
   let o=new T.Sprite(new T.SpriteMaterial({map:haloMap,toneMapped:false,color:col,blending:T.AdditiveBlending,depthWrite:false,opacity}))
   o.position.set(x,y,z);o.scale.set(w,h,1);p.add(o);return o
 }
-// Static batches retain per-material lighting while keeping the mobile draw count low.
-export function bake(root){
+// Static batches retain per-material lighting while keeping the mobile draw count low. Corners
+// that come out the same are kept once: a shape built triangle by triangle repeats each of them up
+// to six times, and the graphics chip would have to work out every one.
+let slots=new Int32Array(1<<12),marks=new Int32Array(1<<12)
+export function bake(root){for(const _ of baking(root));}
+// The same in steps, one for each material, for work that is spread over many frames.
+export function* baking(root){
   root.updateWorldMatrix(true,true)
-  let inv=root.matrixWorld.clone().invert(),sets=new Map()
+  const inv=root.matrixWorld.clone().invert(),sets=new Map(),to=new T.Matrix4(),turn=new T.Matrix3(),{round,imul,hypot}=Math
   root.traverse(o=>{
     if(!o.isMesh||o.material.transparent||o.userData.keep)return
     let m=o.material
@@ -162,17 +195,35 @@ export function bake(root){
   })
   for(let [m,items] of sets){
     if(items.length<2)continue
-    const pos=[],norm=[],uv=[],ind=[]
-    for(let o of items){
-      const g=o.geometry.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)),i=pos.length/3
-      const index=g.index?.array
-      for(let j=0;j<(index?index.length:g.attributes.position.count);j++)ind.push(i+(index?index[j]:j))
-      for(const [a,b] of [[pos,'position'],[norm,'normal'],[uv,'uv']])for(let v of g.attributes[b].array)a.push(v)
-      o.removeFromParent();g.dispose()
+    let corners=0,links=0,n=0,k=0
+    for(const {geometry:g} of items){const c=g.attributes.position.count;corners+=c;links+=g.index?g.index.count:c}
+    const pos=new Float32Array(corners*3),norm=new Float32Array(corners*3),uv=new Float32Array(corners*2),ind=new Uint32Array(links)
+    for(const o of items){
+      const {index,attributes:{position:{array:p,count},normal:{array:q},uv:{array:t}}}=o.geometry,first=n
+      const e=to.multiplyMatrices(inv,o.matrixWorld).elements,f=turn.getNormalMatrix(to).elements
+      // A shape that already shares its corners is taken as it is.
+      const loose=!index||index.count<count*2;let size=16;while(size<count*2)size*=2
+      if(loose){if(slots.length<size){slots=new Int32Array(size);marks=new Int32Array(size*4)}slots.fill(0,0,size)}
+      const at=loose?new Uint32Array(count):null
+      for(let j=0;j<count;j++){
+        const x=p[j*3],y=p[j*3+1],z=p[j*3+2],a=q[j*3],b=q[j*3+1],c=q[j*3+2],u=t[j*2],v=t[j*2+1]
+        if(loose){
+          const m0=round(x*65536),m1=round(y*65536),m2=round(z*65536),m3=round(a*500),m4=round(b*500),m5=round(c*500),m6=round(u*4096),m7=round(v*4096)
+          let h=imul(m0,73856093)^imul(m1,19349663)^imul(m2,83492791)^imul(m3,49979687)^imul(m4,67867979)^imul(m5,86028121)^imul(m6,15485863)^imul(m7,32452843);h=(h^h>>>15)&size-1
+          let s;while(s=slots[h]){const w=(s-1)*8;if(marks[w]===m0&&marks[w+1]===m1&&marks[w+2]===m2&&marks[w+3]===m3&&marks[w+4]===m4&&marks[w+5]===m5&&marks[w+6]===m6&&marks[w+7]===m7)break;h=h+1&size-1}
+          if(s){at[j]=first+s-1;continue}
+          const w=(n-first)*8;marks[w]=m0;marks[w+1]=m1;marks[w+2]=m2;marks[w+3]=m3;marks[w+4]=m4;marks[w+5]=m5;marks[w+6]=m6;marks[w+7]=m7;slots[h]=n-first+1;at[j]=n
+        }
+        const nx=f[0]*a+f[3]*b+f[6]*c,ny=f[1]*a+f[4]*b+f[7]*c,nz=f[2]*a+f[5]*b+f[8]*c,l=1/(hypot(nx,ny,nz)||1),i=n*3
+        pos[i]=e[0]*x+e[4]*y+e[8]*z+e[12];pos[i+1]=e[1]*x+e[5]*y+e[9]*z+e[13];pos[i+2]=e[2]*x+e[6]*y+e[10]*z+e[14]
+        norm[i]=nx*l;norm[i+1]=ny*l;norm[i+2]=nz*l;uv[n*2]=u;uv[n*2+1]=v;n++
+      }
+      if(index)for(let j=0;j<index.count;j++){const c=index.array[j];ind[k++]=at?at[c]:first+c}
+      else for(let j=0;j<count;j++)ind[k++]=at[j]
+      o.removeFromParent()
     }
-    const g=new T.BufferGeometry()
-    g.setIndex(ind)
-    for(const [a,b,num] of [[pos,'position',3],[norm,'normal',3],[uv,'uv',2]])g.setAttribute(b,new T.Float32BufferAttribute(a,num))
-    mesh(root,g,m)
+    const g=new T.BufferGeometry();g.setIndex(new T.BufferAttribute(n>65535?ind:new Uint16Array(ind),1))
+    for(const [name,a,size] of [['position',pos,3],['normal',norm,3],['uv',uv,2]])g.setAttribute(name,new T.BufferAttribute(a.slice(0,n*size),size))
+    mesh(root,g,m);yield
   }
 }

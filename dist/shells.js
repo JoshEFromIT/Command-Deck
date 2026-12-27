@@ -37,7 +37,7 @@ const surfaces={promenade:[terrazzo,2.4],theatre:[plush,2],library:[parquet,2.6]
  concourse:[paving,3],atrium:[paving,3],fleet:[night,3],dome:[night,3],registry:[quiet,2],personnel:[quiet,2],drydock:[quiet,2],council:[parquet,2.6],archive:[parquet,2.6],lounge:[parquet,2.6],inn:[parquet,2.6],family:[parquet,2.6],yard:[serviceDeck,2.4],ward:[wet,1.6],theatres:[wet,1.6],pharmacy:[wet,1.6],park:[lawn,3.4]}
 export const stone=terrazzo,wood=parquet
 const plain=(p,m,x,y,z,w,d,size)=>{const g=new T.PlaneGeometry(w,d),uv=g.attributes.uv;for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*w/size,uv.getY(i)*d/size);const o=mesh(p,g,m,x,y,z);o.rotation.x=-PI/2;return o}
-const pane=new T.MeshStandardMaterial({color:0x9fc4d8,metalness:.1,roughness:.05,transparent:true,opacity:.14,depthWrite:false,side:T.DoubleSide})
+const pane=new T.MeshStandardMaterial({color:0x9fc4d8,metalness:.1,roughness:.05,transparent:true,opacity:.14,depthWrite:false,side:T.DoubleSide,forceSinglePass:true})
 export const glassPane=pane
 
 // Above the first storey: tall panels between pilasters, each with its own line of light.
@@ -94,17 +94,17 @@ function flight(p,s){
    pipe(p,silver,P(0,1),P(1,1),.032);for(let i=0;i<=4;i++)pipe(p,trim,P(i/4,0),P(i/4,1),.018);for(const y of [.35,.67])pipe(p,trim,P(0,y),P(1,y),.01)
  }
 }
-export function build(deck,level,gate){
+export function* build(deck,level,gate){
  const plan=deckOf(deck),list=rooms.filter(r=>r.deck===deck),p=group(level),sun=lit(0xfff0d2),roofs=[]
  for(const r of list){
-   const cx=(r.x[0]+r.x[1])/2,cz=(r.z[0]+r.z[1])/2,w=r.x[1]-r.x[0],d=r.z[1]-r.z[0],[surface,size]=surfaces[r.use]||[plan.tone==='work'?serviceDeck:floorM,2]
+   yield;const cx=(r.x[0]+r.x[1])/2,cz=(r.z[0]+r.z[1])/2,w=r.x[1]-r.x[0],d=r.z[1]-r.z[0],[surface,size]=surfaces[r.use]||[plan.tone==='work'?serviceDeck:floorM,2]
    if(r.h<5){ground(p,cx,cz,w,d,0,surface);if(r.passage&&plan.tone!=='work')box(p,runner,0,.006,cz,2.9,.012,d);if(r.passage)for(const s of [-1,1])box(p,glowLine,1.52*s,.004,cz,.02,.01,d);continue}
    plain(p,surface,cx,0,cz,w,d,size)
    if(r.use!=='garden'&&r.use!=='park')for(const s of [-1,1])box(p,ink,cx+s*(w/2-.13),.009,cz,.135,.012,d)
    if(r.view.includes('r')){vault(p,r,r.use==='garden'||r.use==='park'?sun:null);roofs.push(r)}else if(r.use!=='lightroom')overhead(p,r,plan.tone==='work')
  }
  for(const w of walls(deck)){
-   const len=w.b-w.a,m=(w.a+w.b)/2,turned=w.axis==='z',x=turned?w.at:m,z=turned?m:w.at,yaw=turned?PI/2:0,owners=w.rooms.map(id=>rooms.find(r=>r.id===id)),under=owners.find(r=>r.view.includes('r')&&turned),tall=under?springing(under)+.3:w.tall
+   yield;const len=w.b-w.a,m=(w.a+w.b)/2,turned=w.axis==='z',x=turned?w.at:m,z=turned?m:w.at,yaw=turned?PI/2:0,owners=w.rooms.map(id=>rooms.find(r=>r.id===id)),under=owners.find(r=>r.view.includes('r')&&turned),tall=under?springing(under)+.3:w.tall
    if(w.glass&&tall>5){
      const q=group(p,x,0,z),n=Math.max(1,Math.round(len/4.8));q.rotation.y=yaw
      for(let i=0;i<n;i++)viewport(q,len*((i+.5)/n-.5),len/n,{low:.9,high:tall-.8,top:tall})
@@ -116,7 +116,7 @@ export function build(deck,level,gate){
    if(tall>5){const sides=owners.length===1?[{p:1,s:-1,f:1,a:-1}[w.side]]:owners.map(r=>r.h>5?Math.sign(((turned?(r.x[0]+r.x[1]):(r.z[0]+r.z[1]))/2-w.at)):0).filter(Boolean);upper(p,w.axis,w.at,w.a,w.b,tall,sides)}
  }
  for(const [x,z,turned,label] of plan.doors){
-   gate(deck,p,x,z,turned?PI/2:0,label)
+   yield;gate(deck,p,x,z,turned?PI/2:0,label)
    const near=list.filter(r=>x>=r.x[0]-.1&&x<=r.x[1]+.1&&z>=r.z[0]-.1&&z<=r.z[1]+.1),tall=Math.max(...near.map(r=>r.h))
    if(tall>5&&!near.every(r=>r.use==='lightroom'||r.h<5))upper(p,turned?'z':'x',turned?x:z,(turned?z:x)-1.92,(turned?z:x)+1.92,near.some(r=>r.view.includes('r')&&turned)?springing(near.find(r=>r.h===tall)):tall,near.filter(r=>r.h>5).map(r=>Math.sign((turned?(r.x[0]+r.x[1]):(r.z[0]+r.z[1]))/2-(turned?x:z))))
  }
@@ -124,7 +124,7 @@ export function build(deck,level,gate){
  // Service points along the passage, between its frames and clear of its doors.
  const hall=list[0],clear=(z,s)=>!plan.doors.some(([x,dz,t])=>t&&Math.sign(x)===s&&Math.abs(dz-z)<2.7)
  for(const s of [-1,1]){
-   for(let z=38.4;z>hall.z[0]+.4;z-=4)if(clear(z,s))arch(p,ivory,s,{z,half:2.72,wide:.3,deep:.46})
+   yield;for(let z=38.4;z>hall.z[0]+.4;z-=4)if(clear(z,s))arch(p,ivory,s,{z,half:2.72,wide:.3,deep:.46})
    for(let z=36.4,k=0;z>hall.z[0]+1;z-=4,k++){if(!clear(z,s))continue;const yaw=-s*PI/2,x=s*2.62;if((k+deck+(s>0?1:0))%3===0)crawlway(p,x-s*.03,z,yaw,String(deck+1).padStart(2,'0')+'-'+(20+k*2+(s>0?1:0)));else if((k+deck)%3===1)comm(p,x-s*.02,1.62,z,yaw);else locker(p,x-s*.02,z,yaw,k%2?'EMERGENCY SUIT':'FIRE CONTROL')}
  }
  if(hall.view.includes('f'))sign(p,String(deck+1).padStart(2,'0')+'    •    '+plan.name.toUpperCase(),0,3.98,hall.z[0]+.26,4,.4)

@@ -31,7 +31,7 @@ export function cityView(scene){
    sun.set(...sunward).applyQuaternion(city.root.quaternion);city.lit(sun,!p.out)
    city.quay.visible=!!ashore||!(p.docked&&p.walk&&!p.out&&p.deck===0&&p.x>16)
    city.hall.visible=!inHall
-   city.update(s,cam,d,{alert:s.alert&&d?.6:0,tall})
+   city.update(s,cam,d,{alert:s.alert&&d?.6:0,tall,near})
   },
   // The ship herself, as people ashore see her: at her berth, at their own scale.
   berthed(hull){const r=city?.root;hull.visible=!!r?.visible;if(!r)return;hull.position.set(...berth).multiplyScalar(6).applyQuaternion(r.quaternion).add(r.position);hull.quaternion.copy(r.quaternion);hull.scale.setScalar(6);hull.updateMatrixWorld(true)},

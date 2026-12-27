@@ -19,7 +19,9 @@ const base='/Command-Deck/',server=createServer(async(q,r)=>{
 }).listen(0,'127.0.0.1');await new Promise(done=>server.on('listening',done))
 const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}),faults=[]
 try{
- const page=await browser.newPage({viewport:{width:640,height:360}})
+ const page=await browser.newPage({viewport:{width:640,height:360},hasTouch:true})
+ // Safari sends a click only to what it takes to be clickable, so nothing here may depend on others.
+ await page.addInitScript(()=>addEventListener('click',e=>{if(e.isTrusted&&!e.target.closest('button,a,input'))e.stopImmediatePropagation()},true))
  page.on('pageerror',e=>faults.push(e.message));page.on('console',m=>{if(m.type()==='error')faults.push(m.text())})
  page.on('response',r=>{if(r.status()>399&&!r.url().endsWith('favicon.ico'))faults.push(r.status()+' '+r.url())})
  await page.goto('http://127.0.0.1:'+server.address().port+base)
@@ -29,6 +31,9 @@ try{
  const press=async key=>{await page.keyboard.press(key);await drawn(2);await page.waitForTimeout(250);assert.deepEqual(faults,[],'after pressing '+key)}
  const becomes=async(name,now)=>{await page.waitForFunction(([name,now])=>document.body.dataset[name]===now,[name,now],{timeout:60000}).catch(()=>{});assert.equal(await page.evaluate(name=>document.body.dataset[name],name),now)}
  const wheel=state=>page.waitForSelector('#wheel',{state,timeout:60000})
+ // With fingers: the wheel opens, an order on it opens the ship's systems, and they close again.
+ const tap=async (what,which=0)=>{const b=await page.locator(what).nth(which).boundingBox();assert.ok(b,what+' is not there to tap');await page.touchscreen.tap(b.x+b.width/2,b.y+b.height/2);await drawn(2);assert.deepEqual(faults,[],'after tapping '+what)}
+ await tap('#bar [data-act=orders]');await wheel('visible');await tap('#wheel .pages button',2);await tap('.wedge',4);await wheel('hidden');await page.waitForSelector('article[data-menu=systems]',{timeout:60000});await tap('#close');await page.waitForSelector('#overlay',{state:'hidden',timeout:60000})
  // Bridge, every display setting, the orders wheel, on foot, map, back to the chair, settings, exterior.
  await press('v');for(const now of ['clear','full','quiet']){await press('i');await becomes('display',now)}
  await press('Tab');await wheel('visible');await press('r');await press('Tab');await wheel('hidden')

@@ -364,14 +364,21 @@ export function interior(scene,screens){
 
  const special=annex({levels,ground,end,wall,seat,desk,plant,instrument,screen,block,sofa,shadow,shadowMat})
  const people=populate(levels)
- // The larger decks are built when they are first wanted: while the lift is on its way, or in a
- // quiet moment before. Until the drawings have loaded the deck simply waits.
- const built=new Map();let yard=null,crewed=null
+ // The larger decks are built when they are first wanted: while the lift is on its way, a little
+ // in every frame. Until the drawings have loaded the deck simply waits.
+ const built=new Map(),jobs=new Map(),fresh=[];let yard=null,crewed=null
  const yardReady=()=>yard??=import('./outfit.js').then(m=>{crewed=m;return m})
- function prepare(d){if(d<FIRST||built.has(d)||!crewed)return built.get(d);const made=crewed.outfit(d,levels[d],{gate,screens});people.staff(d);built.set(d,made);return made}
+ function* construct(d){const made=yield*crewed.outfit(d,levels[d],{gate,screens});yield*people.staff(d);built.set(d,made);fresh.push(levels[d])}
+ // Goes on with a deck for about `ms`, or until it stands. Gives the deck once it does.
+ function prepare(d,ms=Infinity){
+   if(d<FIRST||built.has(d)||!crewed)return built.get(d)
+   if(!jobs.has(d))jobs.set(d,construct(d))
+   const job=jobs.get(d),end=performance.now()+ms;let step;do step=job.next();while(!step.done&&performance.now()<end)
+   if(step.done)jobs.delete(d);return built.get(d)
+ }
  return {root,levels,cab,people,special,furnished,doors,buttons,blockers:obstacles,built,prepare,fetch:yardReady,
-   // Loads the drawings, then builds a deck or, with none named, the next one still to do.
-   async ready(d){await yardReady();return prepare(d??[...Array(decks.length).keys()].slice(FIRST).find(i=>!built.has(i)))},
+   // Decks finished since the last time somebody asked.
+   finished:()=>fresh.splice(0),
    canMove(x,z,d,docked=false,physical=false){
      if(physical)for(const door of doors){
        if(door.d!==d)continue
@@ -406,9 +413,9 @@ export function interior(scene,screens){
    },
    update(s,p,dt){
      const {deck,x,z,lift}=p
-     // Work that takes a moment is done behind closed lift doors.
-     if(lift?.seal>.98&&lift.to>=FIRST&&!built.has(lift.to))prepare(lift.to)
-     if(deck>=FIRST&&!built.has(deck)){yardReady();prepare(deck)}
+     // The deck ahead goes up while the lift moves. Whatever is left is done when she stands on it.
+     if(lift&&lift.to>=FIRST&&!built.has(lift.to)){yardReady();prepare(lift.to,5)}
+     if(deck>=FIRST&&!built.has(deck)&&!(lift&&(lift.car||lift.seal>.5))){yardReady();prepare(deck)}
      built.get(deck)?.update(s,p,dt)
      // The ship's alarms do not colour the city's lights.
      const visible=room(x,z,deck),alert=s.alert&&!ashore(deck)

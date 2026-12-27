@@ -1,6 +1,7 @@
 // The ship's camera: renders the scene in linear HDR, then adds bloom, a faint
-// anamorphic streak and a vignette before tone mapping. On hardware that is too slow
-// or has no float targets, `render` draws straight to the canvas instead.
+// anamorphic streak and a vignette before tone mapping. On hardware that is too slow for
+// that, `enabled` is off and only the tone mapping is left. The scene is drawn into the same
+// kind of target either way, so every material needs one shader, whatever the settings are.
 // Two scales share its depth: a room in metres, and a world outside in units of six. See `split`.
 import {T} from './art.js'
 import {airPasses} from './air.js'
@@ -81,7 +82,7 @@ const streakPass=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;
     gl_FragColor=vec4(o/w,1.);
   }`
 // three's own chunks do the tone mapping and encoding, so both render paths share one curve.
-const develop=`varying vec2 st;uniform sampler2D source,bloom,streak,shade;uniform float strength,strain,seed,aspect;
+const develop=`varying vec2 st;uniform sampler2D source,bloom,streak,shade;uniform float strength,strain,seed,aspect,full;
   float grain(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))+seed));}
   void main(){
     vec2 c=st-.5;float r=dot(c*vec2(min(aspect,1.8)/1.4,1.),c*vec2(min(aspect,1.8)/1.4,1.));
@@ -90,10 +91,12 @@ const develop=`varying vec2 st;uniform sampler2D source,bloom,streak,shade;unifo
       o.r=texture2D(source,st-c*r*strain*.05).r;
       o.b=texture2D(source,st+c*r*strain*.05).b;
     }
-    // Lamps and screens emit light, so occlusion fades out with brightness.
-    o*=mix(texture2D(shade,st).r,1.,smoothstep(.55,1.3,max(o.r,max(o.g,o.b))));
-    o+=texture2D(bloom,st).rgb*strength;
-    o+=texture2D(streak,st).rgb*vec3(.42,.78,1.)*strength*.55;
+    if(full>.5){
+      // Lamps and screens emit light, so occlusion fades out with brightness.
+      o*=mix(texture2D(shade,st).r,1.,smoothstep(.55,1.3,max(o.r,max(o.g,o.b))));
+      o+=texture2D(bloom,st).rgb*strength;
+      o+=texture2D(streak,st).rgb*vec3(.42,.78,1.)*strength*.55;
+    }
     o*=1.-smoothstep(.16,1.05,r)*.42;
     gl_FragColor=vec4(o,1.);
     #include <tonemapping_fragment>
@@ -111,9 +114,10 @@ export function lens(renderer){
   const up=pass(upsample,{texel:new T.Vector2(),gain:1},{blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,transparent:true})
   const smear=pass(streakPass,{texel:new T.Vector2()})
   const crease=pass(occlusion,{texel:new T.Vector2(),project:new T.Vector2(),range:new T.Vector2(),radius:.6,split:1}),settle=pass(soften,{texel:new T.Vector2()})
-  const print=pass(develop,{bloom:null,streak:null,shade:null,strength:.5,strain:0,seed:0,aspect:1},{toneMapped:true})
-  const air=airPasses(pass),size=new T.Vector2(),target=(w,h,options)=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false,...options})
-  let film,chain=[],streak,shade=[],lit,mist=[],grain=0
+  const print=pass(develop,{bloom:null,streak:null,shade:null,strength:.5,strain:0,seed:0,aspect:1,full:1},{toneMapped:true})
+  const air=airPasses(pass),cold=[down,up,smear,crease,settle,print,air.march,air.settle,air.cast],size=new T.Vector2(),target=(w,h,options)=>new T.WebGLRenderTarget(w,h,{type:supported?T.HalfFloatType:T.UnsignedByteType,depthBuffer:false,...options})
+  const plate=(w,h,full)=>target(w,h,{samples:4,depthBuffer:true,...full&&{depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)}})
+  let film,chain=[],streak,shade=[],lit,mist=[],grain=0,trial=null,asked=false
   // While the eye is indoors, whatever belongs to the room is drawn into the front half of the
   // depth buffer. So a tower that scrapes past the hull can be seen through the window and
   // nowhere else, however close it comes. The room gives up one bit of depth for that.
@@ -122,9 +126,8 @@ export function lens(renderer){
   const belongs=o=>{let k=rooms.get(o);if(k===undefined){let q=o;while(q&&!q.userData.indoors)q=q.parent;rooms.set(o,k=!!q)}return k}
   const range=on=>{if(on!==front){front=on;gl.depthRange(0,on?split:1)}}
   renderer.renderBufferDirect=(camera,scene,geometry,material,object,group)=>{range(split<1&&camera===eye&&belongs(object));plain(camera,scene,geometry,material,object,group)}
-  function allocate(w,h){
-    release()
-    film=target(w,h,{samples:4,depthBuffer:true,depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)})
+  function allocate(w,h,full){
+    release();film=plate(w,h,full);if(!full)return
     shade=[0,1].map(()=>target(w>>1,h>>1))
     for(let i=0;i<LEVELS;i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);chain.push(target(w,h))}
     streak=target(chain[2].width,chain[2].height)
@@ -148,21 +151,42 @@ export function lens(renderer){
     draw(air.cast,film,lit)
     if(!near.length)return
     const back=scene.background,seen=camera.layers.mask;scene.background=null;camera.layers.mask=2
+    // The lamps shine on both. With another number of lamps every surface would be set up anew.
+    for(const o of scene.children)if(o.isLight)o.layers.mask=3
     for(const o of near)o.layers.mask=2
     renderer.render(scene,camera);range(false)
     for(const o of near)o.layers.mask=1
     camera.layers.mask=seen;scene.background=back
   }
   return {supported,enabled:supported,release,get depth(){return film?.depthTexture||null},prepare:air.pump,tap:air.tap,
+    // Two tiny plates, of the kinds the scene is drawn into. What is drawn here is seen by nobody, but
+    // it leaves the shader, the pictures and the shape on the graphics chip, ready for the real thing.
+    rehearse(draw,once=false){
+      trial??=[plate(8,8,supported),target(8,8,{depthBuffer:true})]
+      const shadows=renderer.shadowMap.needsUpdate,was=split;renderer.shadowMap.needsUpdate=false;split=1;range(false)
+      for(const t of once?[trial[0]]:trial){renderer.setRenderTarget(t);draw()}
+      renderer.setRenderTarget(null);renderer.shadowMap.needsUpdate=shadows;split=was
+    },
+    // The same for the passes above: all shaders are asked for, and each is used as soon as it is
+    // there. Says whether there are more to come.
+    warm(){
+      if(!asked){asked=true;this.rehearse(()=>{for(const m of cold){screen.material=m;renderer.compile(stage,view)}},true)}
+      const i=cold.findIndex(m=>renderer.properties.get(m).currentProgram.isReady());if(i<0)return cold.length>0
+      const [m]=cold.splice(i,1);this.rehearse(()=>{screen.material=m;renderer.render(stage,view)},true);return cold.length>0
+    },
     // `indoors` says that the eye is in a room, and the rest of the scene outside it.
     render(scene,camera,{strength=.5,strain=0,time=0,contact=.6,indoors=false,weather:state=null}={}){
-      split=indoors?.5:1;eye=camera
-      if(!this.enabled){
-        if(film)release()
-        renderer.render(scene,camera);range(false);return
+      split=indoors?.5:1;eye=camera;scene.updateMatrixWorld()
+      const full=this.enabled;renderer.getDrawingBufferSize(size)
+      if(film?.width!==size.x||film?.height!==size.y||!film.depthTexture===full)allocate(size.x,size.y,full)
+      const show=frame=>{
+        print.uniforms.full.value=+full;print.uniforms.strength.value=strength;print.uniforms.strain.value=strain
+        print.uniforms.seed.value=time%1;print.uniforms.aspect.value=size.x/size.y;draw(print,frame,null)
       }
-      renderer.getDrawingBufferSize(size)
-      if(film?.width!==size.x||film?.height!==size.y)allocate(size.x,size.y)
+      if(!full){
+        renderer.setRenderTarget(film);renderer.render(scene,camera);range(false)
+        const auto=renderer.autoClear;renderer.autoClear=false;show(film);renderer.autoClear=auto;return
+      }
       // What lies in front of the air is held back until the air has been drawn.
       for(const o of state?.near||[])o.layers.mask=2
       renderer.setRenderTarget(film);renderer.render(scene,camera)
@@ -178,9 +202,7 @@ export function lens(renderer){
       draw(smear,chain[2],streak)
       for(let i=LEVELS-1;i>0;i--){up.uniforms.gain.value=i===LEVELS-1?.9:1;draw(up,chain[i],chain[i-1])}
       Object.assign(print.uniforms.bloom,{value:chain[0].texture});print.uniforms.streak.value=streak.texture;print.uniforms.shade.value=shade[1].texture
-      print.uniforms.strength.value=strength;print.uniforms.strain.value=strain
-      print.uniforms.seed.value=time%1;print.uniforms.aspect.value=size.x/size.y
-      draw(print,frame,null)
+      show(frame)
       renderer.autoClear=auto;renderer.shadowMap.needsUpdate=shadows
     }}
 }

@@ -13,6 +13,7 @@ globalThis.self=globalThis
 globalThis.THREE=T
 globalThis.createImageBitmap=async()=>({width:512,height:512,close(){}})
 globalThis.Path2D=class{}
+globalThis.matchMedia=()=>({matches:false})
 // The model loader decodes a one pixel image to find out whether WebP is supported.
 globalThis.Image=class{set src(_){this.height=1;queueMicrotask(()=>this.onload?.())}}
 const ctx=new Proxy({},{get:(o,k)=>o[k]??(()=>ctx)})
@@ -33,8 +34,9 @@ const {damageArt}=await import('./dist/faults.js')
 const {amenities}=await import('./dist/amenities.js')
 const {harbor}=await import('./dist/harbor.js')
 const {rescuePod}=await import('./dist/rescue.js')
+const {fixtures}=await import('./dist/fixtures.js')
 const scene=new T.Scene(),s=new Ship(),panels=displays(),inside=interior(scene,panels.screens)
-const hull=cruiser(scene),fx=weaponry(scene,hull.hull),sky=universe(scene),cinema=filmicFX(scene,hull,sky),warp=warpEffect(scene)
+const ceiling=fixtures(scene),hull=cruiser(scene),fx=weaponry(scene,hull.hull,ceiling),sky=universe(scene),cinema=filmicFX(scene,hull,sky,ceiling),warp=warpEffect(scene)
 const station=harbor(scene,hull.hull),faults=damageArt(inside),facilities=amenities(inside,panels),rescue=rescuePod(scene,inside)
 await Promise.all(loads)
 assert.equal(loads.length,30)
@@ -42,7 +44,7 @@ let p={deck:0,x:0,z:41.5,look:0,levelY:0,docked:false,air:skyState(),nav:navStat
 p.motion=motionState({orbit:0,elev:.2})
 for(let d=0;d<decks.length;d++){
  // The larger decks are built on demand, so that is part of what is tested.
- if(d>5){assert(!inside.built.has(d));await inside.ready(d);await Promise.all(loads);assert(inside.built.has(d))}
+ if(d>5){assert(!inside.built.has(d));await inside.fetch();inside.prepare(d);await Promise.all(loads);assert(inside.built.has(d))}
  p.deck=d;p.levelY=-6*d;p.z=41.5
  assert(inside.canMove(0,p.z,d))
  assert(!inside.canMove(0,39,d,false,true))
@@ -126,6 +128,8 @@ for(let i=0;i<275;i++){
 }
 scene.updateMatrixWorld(true)
 scene.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite),'invalid transform '+o.type))
+// With another number of lamps every surface would need another shader, so nobody adds one of their own.
+{let lamps=0;scene.traverse(o=>{if(o.isPointLight||o.isSpotLight)lamps++});assert.equal(lamps,4)}
 console.log('All fourteen decks, service paths, Haven, thirty models, animated crew, combat and ship transforms passed')
 
 import {flySpace,ease} from './dist/motion.js'

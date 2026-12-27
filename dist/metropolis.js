@@ -45,6 +45,8 @@ const pale=(o,c=0xcfd6dd,m=.32,r=.42)=>civic(new T.MeshStandardMaterial({color:c
 const kits=()=>({
  pearl:pale({panel:4}),arch:pale({panel:6,line:[2.5,.22]},0xd6dce2),
  side:pale({panel:2.4,rows:[1.15,.7,.52,.85,9.3,.3],line:[5,.14]}),
+ // What there is many of has its own: a surface serves either single things or crowds.
+ train:pale({panel:2.4,rows:[1.15,.7,.52,.85,9.3,.3],line:[5,.14]}),skiff:pale({panel:4}),
  hull:pale({panel:5,rows:[1.6,3,.7,1.2,1e6,.45]}),gatehouse:pale({panel:4,rows:[1.5,30,.7,1.1,90,.35],line:[24,.3]},0xc8d0d8),
  heart:pale({panel:5,rows:[1.7,8,.8,1.2,166,.32],line:[88,.4]},0xc2ccd6),
  dock:pale({panel:2.2,rows:[1.25,1.2,.55,1,4.2,.4],line:[.5,.1,[1,.72,.36]]},0xaab4be,.45,.45),
@@ -160,7 +162,7 @@ export function metropolis(scene,{lite=false}={}){
 
  // Transit: clear tubes from the heart to every district and on to the hoops, with trains in them.
  const lines=[],glassTube=tube()
- const run=pts=>{const c=new T.CatmullRomCurve3(pts.map(p=>V(...p)));c.arcLengthDivisions=120;const l=c.getLength(),g=new T.TubeGeometry(c,Math.ceil(l/7),1.5,10);const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*l);fix(g,glassTube);fix(new T.TubeGeometry(c,Math.ceil(l/9),.2,5),k.frame);lines.push({c,l})}
+ const run=pts=>{const c=new T.CatmullRomCurve3(pts.map(p=>V(...p)));c.arcLengthDivisions=120;const l=c.getLength(),g=new T.TubeGeometry(c,Math.ceil(l/7),1.5,10);const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*l);fix(g,glassTube);fix(new T.TubeGeometry(c,Math.ceil(l/9),.2,5),k.frame);const n=Math.ceil(l/3),at=c.getSpacedPoints(n);lines.push({l,n,at,way:at.map((_,i)=>c.getTangentAt(i/n))})}
  for(const d of discs){
    const {right,up,fwd}=frameOf(d.up),u=unit(d.at),near=hoops.map(q=>{const h=d.at[0]*q.axis[0]+d.at[1]*q.axis[1]+d.at[2]*q.axis[2],flat=unit(add(d.at,q.axis,-h));return flat.map(v=>v*(inner-1))}).sort((a,b)=>hypot(...add(a,d.at,-1))-hypot(...add(b,d.at,-1)))
    run([u.map(v=>v*core.r*.98),add(u.map(v=>v*core.r*1.7),up,8),add(add(d.at,u,-d.r*.9),up,-d.r*.18),add(d.at,up,-d.r*.26)])
@@ -168,7 +170,7 @@ export function metropolis(scene,{lite=false}={}){
    for(let j=0;j<3;j++){const a=j/3*tau+.4,foot=add(add(add(d.at,right,cos(a)*d.r*.86),fwd,sin(a)*d.r*.86),up,-6);fix(beam(foot,near[j%2].map((v,i)=>v+(i===j?16:-8)),.9,.9),k.pearl)}
  }
  for(const d of hub)for(const s of [-1,1]){const f=about(d);run([d.map(v=>v*core.r),add(d.map(v=>v*150),f.a,s*30),add(d.map(v=>v*320),f.a,s*38),add(d.map(v=>v*437),f.a,s*26)])}
- const carG=merge([beam([0,0,-3.4],[0,0,3.4],1.5,1.5),beam([0,0,-3.9],[0,0,3.9],1,1.1)]),cars=new T.InstancedMesh(carG,k.side,lines.length*2),noses=new T.InstancedMesh(new T.SphereGeometry(.55,10,8),k.white,lines.length*2);for(const o of [cars,noses]){o.frustumCulled=false;o.userData.keep=true;root.add(o)}
+ const carG=merge([beam([0,0,-3.4],[0,0,3.4],1.5,1.5),beam([0,0,-3.9],[0,0,3.9],1,1.1)]),cars=new T.InstancedMesh(carG,k.train,lines.length*2),noses=new T.InstancedMesh(new T.SphereGeometry(.55,10,8),k.white,lines.length*2);for(const o of [cars,noses]){o.frustumCulled=false;o.userData.keep=true;root.add(o)}
 
  // Planting: the banks of the canals, and the parks.
  const seeds=[],count=lite?900:2600;for(let i=0;i<count;i++){
@@ -183,23 +185,40 @@ export function metropolis(scene,{lite=false}={}){
  for(const [m,list] of pierHeap)put(merge(list),m,quay)
  for(const [m,list] of houseHeap)put(merge(list),m,house)
  // Aircraft and tugs: lights on long loops, each a point that never quite vanishes.
- const flights=Array.from({length:lite?90:240},(_,i)=>{const n=V().randomDirection(),q=frameOf(n.toArray()),rad=90+r()*330,k=i%6===0?640+r()*110:rad;return {q,rad:k,h:(r()-.5)*(k>500?120:sqrt(max(0,410**2-k*k))),v:(i%2?1:-1)*(5+r()*11)/k*2,a:r()*tau,warm:r()<.5}}),fp=new Float32Array(flights.length*3)
+ const flights=Array.from({length:lite?90:240},(_,i)=>{const n=V().randomDirection(),q=frameOf(n.toArray()),rad=90+r()*330,k=i%6===0?640+r()*110:rad;return {...q,rad:k,h:(r()-.5)*(k>500?120:sqrt(max(0,410**2-k*k))),v:(i%2?1:-1)*(5+r()*11)/k*2,a:r()*tau,warm:r()<.5}}),fp=new Float32Array(flights.length*3)
  const lights=lamps(lampList),swarm=lamps(flights.map(f=>[0,0,0,f.warm?0xffe0b0:0xa8dcff,1.1]));root.add(lights,swarm);swarm.geometry.setAttribute('position',new T.BufferAttribute(fp,3))
- const skiffG=merge([beam([0,0,-2.2],[0,0,2.2],1.5,.9),beam([-1.9,-.1,.8],[1.9,-.1,.8],1.6,.24,[0,1,0])]),skiffs=new T.InstancedMesh(skiffG,k.pearl,flights.length);skiffs.frustumCulled=false;skiffs.userData.keep=true;root.add(skiffs)
+ const skiffG=merge([beam([0,0,-2.2],[0,0,2.2],1.5,.9),beam([-1.9,-.1,.8],[1.9,-.1,.8],1.6,.24,[0,1,0])]),skiffs=new T.InstancedMesh(skiffG,k.skiff,flights.length);skiffs.frustumCulled=false;skiffs.userData.keep=true;root.add(skiffs)
 
  // Glass last: it is drawn over everything, far side first.
  const back=put(new T.SphereGeometry(R,96,64),canopy(T.BackSide)),front=put(new T.SphereGeometry(R,96,64),canopy(T.FrontSide));back.renderOrder=-1;front.renderOrder=6
  const field=put(new T.CircleGeometry(gate.bore,72),curtain());field.position.z=gate.z;field.renderOrder=5;const rear=put(new T.CircleGeometry(gate.bore,72),field.material);rear.position.z=-gate.z;rear.renderOrder=5
- let ripple=99
- const inverse=new T.Matrix4(),eye=V(),Q=V(),W=V(),turn=new T.Quaternion()
+ let ripple=99,round=0
+ const inverse=new T.Matrix4(),eye=V(),at=V(),way=V(),one=V(1,1,1),bow=V(0,0,1),turn=new T.Quaternion()
+ // Each skiff keeps to its circle, bow along it. Written straight into the list that is drawn.
+ function soar(t){
+   const m=skiffs.instanceMatrix.array;for(let i=0;i<flights.length;i++){
+     const {right:a,up:b,fwd:c,rad,h,v,a:from}=flights[i],q=from+t*v*.5,x=cos(q),y=sin(q),s=v<0?1:-1,j=i*16,k=i*3
+     for(let n=0;n<3;n++){m[j+n]=(a[n]*x+c[n]*y)*s;m[j+4+n]=b[n];m[j+8+n]=(c[n]*x-a[n]*y)*s;m[j+12+n]=fp[k+n]=(a[n]*x+c[n]*y)*rad+b[n]*h}
+     m[j+15]=1
+   }
+   swarm.geometry.attributes.position.needsUpdate=skiffs.instanceMatrix.needsUpdate=true
+ }
+ function ride(t){
+   for(let i=0;i<lines.length;i++)for(let j=0;j<2;j++){
+     const {l,n,at:stops,way:ways}=lines[i],go=((t*17/l+j*.5+i*.137)%2+2)%2,u=(smooth(go>1?2-go:go)*.985+.0075)*n,a=floor(u),f=u-a
+     at.copy(stops[a]).lerp(stops[a+1],f);way.copy(ways[a]).lerp(ways[a+1],f).normalize();turn.setFromUnitVectors(bow,way)
+     cars.setMatrixAt(i*2+j,mm.compose(at,turn,one));noses.setMatrixAt(i*2+j,mm.setPosition(at.addScaledVector(way,go>1?-3.9:3.9)))
+   }
+   cars.instanceMatrix.needsUpdate=noses.instanceMatrix.needsUpdate=true
+ }
  return {root,quay,hall:house,towers,sun:V(...sunward),
   // `d` is the docking computer's state, or null in open space. `scale` is how large the city is drawn.
-  update(s,camera,d,{alert=0,tall=720}={}){
+  update(s,camera,d,{alert=0,tall=720,near=1}={}){
    if(!root.visible)return
-   root.updateMatrixWorld(true);city.toCity.value.copy(inverse.copy(root.matrixWorld).invert());city.eyeCity.value.copy(eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse));city.clock.value=s.t;city.alarm.value+=(alert-city.alarm.value)*.04
+   root.updateWorldMatrix(true,false);city.toCity.value.copy(inverse.copy(root.matrixWorld).invert());city.eyeCity.value.copy(eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse));city.clock.value=s.t;city.alarm.value+=(alert-city.alarm.value)*.04
    for(const o of [lights,swarm])o.material.uniforms.tall.value=tall
-   const t=s.t;flights.forEach((f,i)=>{const a=f.a+t*f.v*.5,p=add(add(add([0,0,0],f.q.right,cos(a)*f.rad),f.q.fwd,sin(a)*f.rad),f.q.up,f.h);fp.set(p,i*3);W.set(...add(f.q.right.map(v=>-v*sin(a)*Math.sign(f.v)),f.q.fwd,cos(a)*Math.sign(f.v)));mm.lookAt(Q.set(0,0,0),W,V(...f.q.up)).setPosition(...p);skiffs.setMatrixAt(i,mm)});swarm.geometry.attributes.position.needsUpdate=skiffs.instanceMatrix.needsUpdate=true
-   lines.forEach(({c,l},i)=>{for(const j of [0,1]){const go=((t*17/l+j*.5+i*.137)%2+2)%2,x=go>1?2-go:go,u=smooth(x)*.985+.0075,at=c.getPointAt(u),dir=c.getTangentAt(u);turn.setFromUnitVectors(V(0,0,1),dir);mm.compose(at,turn,W.set(1,1,1));cars.setMatrixAt(i*2+j,mm);mm.setPosition(at.addScaledVector(dir,go>1?-3.9:3.9));noses.setMatrixAt(i*2+j,mm)}});cars.instanceMatrix.needsUpdate=noses.instanceMatrix.needsUpdate=true
+   // From far off nobody can tell whether her traffic moves with every picture or every sixth.
+   if(near>0||round++%6===0){soar(s.t);ride(s.t)}
    const hold=d?.clamp||0;arms.forEach((g,i)=>g.rotation.z=(1-smooth(hold))*1.05*(i?1:1));bridge.scale.x=.4+(abs(port-face)-.4)*smooth(d?.bridge||0)
    k.amber.color.set(hold>.98?0x62ffd2:0xffb35c)
    if(d){const near=abs(d.z-gate.z);field.material.uniforms.hull.value=max(0,1-near/30);field.material.uniforms.where.value.set(d.x,d.y);if(near<6&&ripple>4)ripple=0;ripple+=1/60;front.material.uniforms.ripple.value=back.material.uniforms.ripple.value=ripple>8?0:ripple}

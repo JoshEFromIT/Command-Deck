@@ -5,7 +5,7 @@ import {T,V,PI,tau,group,mesh,box,rounded,cyl,ring,pipe,oval,panel,halo,lit,fini
 import {cloth,serviceDeck} from './materials.js'
 import {walnut,pearl,ash,gloss,glowLine,lightStrip,shadow,shadowMat} from './joinery.js'
 import {lathe,curve,screenOn,rubber,brass,steel,warm,gravel,tan} from './props.js'
-import {meadow,bed} from './flora.js'
+import {meadow,bed,clearance} from './flora.js'
 import {dress} from './gallery.js'
 import {hoops,discs,hoop,core,gate,R,plots,frameOf,add,berth} from './concord.js'
 import {districts} from './districts.js'
@@ -162,7 +162,7 @@ export const civicTrims={
  inn(p,r){dress(p,r,[[-1,.72,'slats',4],[-1,.72,3,1]])},
  park(p,r,c){
   const path=(pts,w)=>{const k=new T.CatmullRomCurve3(pts.map(([x,z])=>V(x,0,z))),n=80,pos=[],uv=[],idx=[];for(let i=0;i<=n;i++){const a=k.getPoint(i/n),d=k.getTangent(i/n);for(const s of [-1,1]){pos.push(a.x-d.z*w*s,.012,a.z+d.x*w*s);uv.push(s*w/2.4,i/n*k.getLength()/2.4)}if(i<n)idx.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2)}const g=new T.BufferGeometry();g.setIndex(idx);g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();mesh(p,g,gravel);return k}
-  const ways=[path([[0,33],[0,27],[1.2,18],[-1,8],[.8,-3],[-.6,-11],[0,-17]],1.5),path([[1.4,23],[9.6,17.6],[16.6,7.4],[19.4,-1],[15.4,-8.4],[6,-7],[.8,-4]],1),path([[-.8,22],[-9.6,17],[-17.4,8],[-16,-3],[-7.6,-5],[-.4,-6]],1),path([[-17.4,24.8],[-8,24.8],[0,24.8],[8,24.8],[17.4,24.8]],4.1)],line=ways.flatMap(k=>k.getPoints(90)),off=(x,z)=>line.reduce((m,k)=>min(m,Math.hypot(k.x-x,k.z-z)),9)
+  const ways=[path([[0,33],[0,27],[1.2,18],[-1,8],[.8,-3],[-.6,-11],[0,-17]],1.5),path([[1.4,23],[9.6,17.6],[16.6,7.4],[19.4,-1],[15.4,-8.4],[6,-7],[.8,-4]],1),path([[-.8,22],[-9.6,17],[-17.4,8],[-16,-3],[-7.6,-5],[-.4,-6]],1),path([[-17.4,24.8],[-8,24.8],[0,24.8],[8,24.8],[17.4,24.8]],4.1)],line=ways.flatMap(k=>k.getPoints(90)),off=clearance(line)
   meadow(p,{x:[-25.4,25.4],z:[-22.4,32.4],n:16000,tall:.13,seed:5,keep:(x,z)=>off(x,z)>1.7&&Math.hypot((x-12.4)/4.8,(z+1.4)/4.5)>1&&!(abs(x)<4.4&&z<-15)&&!(z>25&&abs(x)<17)})
   for(let i=0;i<40;i++){const k=line[(i*41)%line.length],s=i%2?1:-1,x=k.x+s*2.5,z=k.z+(i%3-1);if(off(x,z)>1.8&&Math.hypot((x-12.4)/5.4,(z+1.4)/5)>1&&z>-21&&z<22)bed(p,[x,0,z],{seed:i,tall:.6,n:18,spread:.8})}
   for(let i=0;i<20;i++){const k=ways[i%3].getPoint((i*.37)%1),x=k.x+1.7*(i%2?1:-1);lathe(p,pearl,[[.07,0],[.055,.02],[.05,2.5],[.16,2.62],[.16,2.68],[0,2.72]],x,0,k.z,20);ring(p,lightStrip,x,2.58,k.z,.12,.018)}

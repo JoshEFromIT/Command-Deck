@@ -115,11 +115,11 @@ function atmosphere(hull){
    u.heat.value=v;u.time.value=s.t
  }
 }
-export function filmicFX(scene,ship,space){
+export function filmicFX(scene,ship,space,lights){
  const exhaust=plasma(ship.hull),heat=atmosphere(ship.hull)
  const arc=space.arc,axis=V(),dir=V(),q=new T.Quaternion(),base=V(),up=V(0,1,0)
  const shift=new T.PointLight(0x62c9ff,0,41)
- shift.position.set(0,6,7);ship.hull.add(shift)
+ shift.position.set(0,6,7);lights.carry(ship.hull,shift)
  const orbitPlanet=space.world.children[0]
  let pack=''
  return {update(s,p,dt,wave,density,nav){

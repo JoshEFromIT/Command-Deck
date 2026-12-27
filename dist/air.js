@@ -77,27 +77,29 @@ function mist(){
  Object.assign(texture,{format:T.RGFormat,type:T.UnsignedByteType,wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping,wrapR:T.RepeatWrapping,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,generateMipmaps:true,unpackAlignment:1})
  let seed=90210;const rand=()=>((seed=Math.imul(seed^seed>>>15,seed|1),seed^=seed+Math.imul(seed^seed>>>7,seed|61),(seed^seed>>>14)>>>0)/4294967296)
  const field=(c,k)=>Float32Array.from({length:c*c*c*k},rand),cells=[4,8,16,32].map(c=>[c,field(c,3)]),swell=[4,8,16].map(c=>[c,field(c,1)])
- const near=[0,0,0,0],{floor,sqrt,min}=Math
+ const {floor,sqrt,min,max}=Math,[c0,c1,c2,c3]=cells,[s0,s1,s2]=swell
+ // These two run some two million times while the game starts, so they make nothing the browser
+ // has to clear away, and a neighbour that is too far off to be the nearest is not looked at.
  // One minus the distance to the nearest scattered point: round heads packed together.
- const billow=(c,f,x,y,z)=>{
-   const u=x*c/N,v=y*c/N,w=z*c/N,i=floor(u),j=floor(v),k=floor(w);let best=9
-   for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(let d=-1;d<2;d++){
-     const p=i+a,q=j+b,r=k+d,n=(((r+c)%c*c+(q+c)%c)*c+(p+c)%c)*3,e=p+f[n]-u,g=q+f[n+1]-v,h=r+f[n+2]-w,l=e*e+g*g+h*h;if(l<best)best=l
-   }
-   return 1-min(1,sqrt(best))
+ const billow=([c,f],x,y,z)=>{
+   const u=x*c/N,v=y*c/N,w=z*c/N,i=floor(u),j=floor(v),k=floor(w);let best=1
+   for(let d=0;d<3;d++){const r=k+(d>1?-1:d),far=d>1?w-k:d?k+1-w:0;if(far*far>=best)continue;const layer=(r+c)%c*c
+     for(let b=0;b<3;b++){const q=j+(b>1?-1:b),off=b>1?v-j:b?j+1-v:0;if(far*far+off*off>=best)continue;const line=(layer+(q+c)%c)*c
+       for(let a=0;a<3;a++){const p=i+(a>1?-1:a),n=(line+(p+c)%c)*3,e=p+f[n]-u,g=q+f[n+1]-v,h=r+f[n+2]-w,l=e*e+g*g+h*h;if(l<best)best=l}}}
+   return 1-sqrt(best)
  }
- const ease=t=>t*t*(3-2*t),value=(c,f,x,y,z)=>{
-   const u=x*c/N,v=y*c/N,w=z*c/N,i=floor(u),j=floor(v),k=floor(w),a=ease(u-i),b=ease(v-j),d=ease(w-k),i1=(i+1)%c,j1=(j+1)%c,k1=(k+1)%c,at=(p,q,r)=>f[(r*c+q)*c+p]
-   const row=(q,r)=>at(i,q,r)*(1-a)+at(i1,q,r)*a,face=r=>row(j,r)*(1-b)+row(j1,r)*b
-   return face(k)*(1-d)+face(k1)*d
+ const ease=t=>t*t*(3-2*t),value=([c,f],x,y,z)=>{
+   const u=x*c/N,v=y*c/N,w=z*c/N,i=floor(u),j=floor(v),k=floor(w),a=ease(u-i),b=ease(v-j),d=ease(w-k),i1=(i+1)%c,j1=(j+1)%c,k1=(k+1)%c
+   const p=(k*c+j)*c,q=(k*c+j1)*c,r=(k1*c+j)*c,s=(k1*c+j1)*c
+   return ((f[p+i]*(1-a)+f[p+i1]*a)*(1-b)+(f[q+i]*(1-a)+f[q+i1]*a)*b)*(1-d)+((f[r+i]*(1-a)+f[r+i1]*a)*(1-b)+(f[s+i]*(1-a)+f[s+i1]*a)*b)*d
  }
  let slice=0
  const tap=(x,y,z)=>slice<N?0:value3(data,(x%1+1)%1*N-.5,(y%1+1)%1*N-.5,(z%1+1)%1*N-.5)
  return {texture,tap,pump(n=1){
    for(;n-->0&&slice<N;slice++)for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-     cells.forEach(([c,f],i)=>near[i]=billow(c,f,x,y,slice))
-     const soft=value(...swell[0],x,y,slice)*.54+value(...swell[1],x,y,slice)*.3+value(...swell[2],x,y,slice)*.16,round=near[0]*.6+near[1]*.27+near[2]*.13,fine=near[1]*.5+near[2]*.32+near[3]*.18,o=((slice*N+y)*N+x)*2
-     data[o]=255*min(1,Math.max(0,(round*.62+soft*.62-.3)*1.75));data[o+1]=255*min(1,Math.max(0,(fine-.18)*1.6))
+     const n0=billow(c0,x,y,slice),n1=billow(c1,x,y,slice),n2=billow(c2,x,y,slice),n3=billow(c3,x,y,slice),o=((slice*N+y)*N+x)*2
+     const soft=value(s0,x,y,slice)*.54+value(s1,x,y,slice)*.3+value(s2,x,y,slice)*.16,round=n0*.6+n1*.27+n2*.13,fine=n1*.5+n2*.32+n3*.18
+     data[o]=255*min(1,max(0,(round*.62+soft*.62-.3)*1.75));data[o+1]=255*min(1,max(0,(fine-.18)*1.6))
    }
    if(slice===N&&!texture.version)texture.needsUpdate=true
    return slice===N

@@ -1,11 +1,11 @@
 // What stands on the larger decks. One builder per kind of thing; the plan says where each goes.
 // A builder draws at the origin with its front toward +z, except seats and desks, which face -z.
-import {T,V,PI,tau,group,mesh,box,rounded,cyl,ring,pipe,oval,panel,halo,lit,finish,ivory,ink,rim,trim,silver,gold,red,creased,sign,bake,rng} from './art.js'
+import {T,V,PI,tau,group,mesh,box,rounded,cyl,ring,pipe,oval,panel,halo,lit,finish,ivory,ink,rim,trim,silver,gold,red,creased,sign,bake,baking,rng} from './art.js'
 import {furnish,potted} from './dress.js'
 import {serviceDeck,cloth} from './materials.js'
 import {seat,desk,bottle,walnut,pearl,ash,gloss,glowLine,lightStrip,shadow,shadowMat,blanket,sheet} from './joinery.js'
 import {build,glassPane,stone,springing} from './shells.js'
-import {tree,meadow,bed,water,soil,air} from './flora.js'
+import {tree,meadow,bed,clearance,water,soil,air} from './flora.js'
 import {rooms,deckOf,footprint,rise,FIRST,ashore} from './floors.js'
 import {boards} from './boards.js'
 import {lightroom} from './lightroom.js'
@@ -125,7 +125,7 @@ function jets(p){
 }
 // Things that live in the tanks: soft bells that pulse, or a small shoal.
 function swimmers(p,i){
- const list=[],bells=i%2===0,m=bells?new T.MeshBasicMaterial({color:[0x8fd8ff,0xd89bff,0x8fffd8][i%3],transparent:true,opacity:.42,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}):finish([0xe8b35a,0x6fb6d8,0xd86f5a][i%3],.3,.35)
+ const list=[],bells=i%2===0,m=bells?new T.MeshBasicMaterial({forceSinglePass:true,color:[0x8fd8ff,0xd89bff,0x8fffd8][i%3],transparent:true,opacity:.42,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}):finish([0xe8b35a,0x6fb6d8,0xd86f5a][i%3],.3,.35)
  for(let k=0;k<(bells?4:11);k++){const g=group(p);g.userData.keep=true;if(bells){mesh(g,new T.SphereGeometry(.17,22,10,0,tau,0,1.7),m);for(let j=0;j<7;j++){const a=j/7*tau;mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3([V(cos(a)*.1,0,sin(a)*.1),V(cos(a)*.12,-.2,sin(a)*.1),V(cos(a)*.07,-.44,sin(a)*.09)]),8,.006,4),m)}}else{oval(g,m,0,0,0,.03,.05,.11);const f=mesh(g,new T.ConeGeometry(.045,.07,4),m,0,0,-.12);f.rotation.x=q;f.scale.x=.3}list.push(g)}
  return {update(s){list.forEach((g,k)=>{const t=s.t*(bells?.12:.4)+k*(bells?1.9:.42)+i,h=bells?.7:.5;g.position.set(1.02*sin(t*(bells?1:.8)+k*.2),1.9+h*sin(t*.7+k*1.7),.42*cos(t*1.1+k));if(bells){const b=1+.16*sin(s.t*2.2+k*2);g.scale.set(b,1/b,b)}else{g.rotation.y=Math.atan2(cos(t*.8+k*.2)*.82,-sin(t*1.1+k)*.46)}})}}
 }
@@ -147,10 +147,10 @@ const trims={...civicTrims,
  operations(p,r,c){for(const [x,w,b] of [[0,9.6,'hull'],[-8.6,5.6,'status'],[8.6,5.6,'reactor']]){const h=w*(b==='hull'?520/1024:b==='status'?540/1024:420/860)*(b==='hull'?.92:1);screenOn(p,c.boards[b].material,x,4.35,3.42+abs(x)*.02,w,h,-Math.sign(x)*.16)}for(let i=0;i<5;i++){const w=22-i*1.1;void w}for(const r of [3.4,4.6]){ring(p,rim,0,6.55+(r-3.4)*.35,14.5,r,.12);ring(p,lightStrip,0,6.44+(r-3.4)*.35,14.5,r,.05)}},
  // The harbour's shops stand under its gallery.
  concourse(p,r,c){[['CHANDLER',6],['TEA & SPICE',7],['BOOKS & MAPS',1],['MUSIC',4],['CERAMICS',5]].forEach((shop,i)=>{const g=group(p,13,0,-9.3+i*7.4);g.rotation.y=-q;shopfront(g,7.4,...shop)});civicTrims.concourse(p,r,c)},
- promenade(p,r,c){
+ *promenade(p,r,c){
   const shops=[['BAKERY',0],['BOOKS & MAPS',1],['GARDEN',2],['TAILOR',3],['MUSIC',4],['CERAMICS',5],['REPAIRS',6],['TEA & SPICE',7]]
   const front=(x,z,w,s,[name,k])=>{const g=group(p,x,0,z);g.rotation.y=s*q;shopfront(g,w,name,k)}
-  for(let i=0;i<4;i++){front(-9.6,-1.3+i*7.4,7.4,1,shops[i]);front(9.6,7.1+i*7.4,7.4,-1,shops[i+4])}
+  for(let i=0;i<4;i++){front(-9.6,-1.3+i*7.4,7.4,1,shops[i]);yield;front(9.6,7.1+i*7.4,7.4,-1,shops[i+4]);yield}
   // Banners between the ribs, and a sculpture of rings over the fountain.
   for(const z of [4,10,17,23])for(const s of [-1,1]){const g=group(p,s*9.45,6.4,z);g.rotation.y=-s*q;pipe(g,silver,[-.5,1.3,.25],[.5,1.3,.25],.02);panel(g,banner,0,.1,.25,.86,2.4)}
   const g=group(p,0,8,13.6);g.userData.keep=true;for(let i=0;i<5;i++){const o=mesh(g,new T.TorusGeometry(1.5-.22*i,.035,10,90),i%2?brass:silver);o.rotation.set(i*.7,i*.5,0);o.userData.i=i}for(const s of [-1,1])pipe(p,silver,[s*.6,9.4,13.6],[s*1.6,12.6,13.6],.01)
@@ -159,8 +159,8 @@ const trims={...civicTrims,
  garden(p,r,c){
   // A gravel walk that forks round the pond, with lawn on both sides.
   const path=(pts,w)=>{const k=new T.CatmullRomCurve3(pts.map(([x,z])=>V(x,0,z))),n=60,pos=[],uv=[],idx=[];for(let i=0;i<=n;i++){const a=k.getPoint(i/n),d=k.getTangent(i/n);for(const s of [-1,1]){pos.push(a.x-d.z*w*s,.012,a.z+d.x*w*s);uv.push(s*w/2.4,i/n*k.getLength()/2.4)}if(i<n)idx.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2)}const g=new T.BufferGeometry();g.setIndex(idx);g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();mesh(p,g,gravel);return k}
-  const ways=[path([[0,31],[0,26],[.6,20],[-.4,12],[.4,5],[0,-1]],1.25),path([[.2,21],[6,18.4],[12.6,16],[14.4,9],[12,2.6],[5.6,1],[.4,3.6]],.8),path([[-.2,16],[-5,14],[-10.6,12],[-11.6,6],[-9.8,0],[-4,.6],[0,2.6]],.8)],line=ways.flatMap(k=>k.getPoints(70)),off=(x,z)=>line.reduce((m,q)=>min(m,Math.hypot(q.x-x,q.z-z)),9)
-  meadow(p,{x:[-16.6,16.6],z:[-8.6,30.6],n:c.lite?7000:15000,tall:.13,seed:3,keep:(x,z)=>off(x,z)>1.35&&Math.hypot((x-8.2)/4.7,(z-9.5)/4.4)>1&&!(abs(x)<6.2&&z<-.8)})
+  const ways=[path([[0,31],[0,26],[.6,20],[-.4,12],[.4,5],[0,-1]],1.25),path([[.2,21],[6,18.4],[12.6,16],[14.4,9],[12,2.6],[5.6,1],[.4,3.6]],.8),path([[-.2,16],[-5,14],[-10.6,12],[-11.6,6],[-9.8,0],[-4,.6],[0,2.6]],.8)],line=ways.flatMap(k=>k.getPoints(70)),off=clearance(line)
+  meadow(p,{x:[-16.6,16.6],z:[-8.6,30.6],n:15000,tall:.13,seed:3,keep:(x,z)=>off(x,z)>1.35&&Math.hypot((x-8.2)/4.7,(z-9.5)/4.4)>1&&!(abs(x)<6.2&&z<-.8)})
   for(let i=0;i<26;i++){const k=line[(i*37)%line.length],s=i%2?1:-1,x=k.x+s*2.2,z=k.z+(i%3-1);if(off(x,z)>1.5&&Math.hypot((x-8.2)/5,(z-9.5)/4.7)>1&&z>0&&z<30)bed(p,[x,0,z],{seed:i,tall:.55,n:18,spread:.75})}
   for(let i=0;i<14;i++){const k=ways[i%3].getPoint((i*.37)%1);lathe(p,pearl,[[.06,0],[.05,.02],[.045,.7],[.09,.74],[.09,.8],[0,.82]],k.x+1.4*(i%2?1:-1),0,k.z,20);ring(p,lightStrip,k.x+1.4*(i%2?1:-1),.72,k.z,.07,.012)}
  },
@@ -205,13 +205,14 @@ const clampStep=(d,m)=>max(-m,min(m,d))
 // The cargo doors: two leaves in the fore wall that slide apart on open space behind a field.
 function doorway(p){for(const s of [-1,1]){rounded(p,rim,s*7.4,4.4,-18.6,1.2,8.8,1.2,.1);box(p,stripe,s*6.72,4.4,-18.1,.08,8.4,.04)}rounded(p,rim,0,9,-18.6,16,1.2,1.2,.1);for(const s of [-1,1]){rounded(p,ash,s*3.3,4.3,-18.7,6.5,8.6,.4,.06);for(let i=0;i<5;i++)box(p,rim,s*3.3,1+i*1.7,-18.46,6.2,.22,.12);box(p,red,s*.5,4.3,-18.45,.1,8,.03)}sign(p,'CARGO DOOR 01',0,9,-17.96,3.4,.5)}
 
-export function outfit(deck,level,{gate,screens}){
- const list=boards(),plan=deckOf(deck),shell=build(deck,level,gate),p=shell.p,goods=group(level),live=[],keep=[],waters=[],used=['flight','engine','tactical','habitat'];let n=0
- const c={screens,boards:list,keep,live,pick:()=>screens[used[n++%4]],water:w=>waters.push(w)}
- plan.fit.forEach(([kind,x,z,yaw=0,o={}],i)=>{const g=group(goods,x,rise(x,z,deck),z);g.rotation.y=yaw;const before=footprint([kind,x,z,yaw,o]);if(before&&!/tree|plant|pond|water|fountain|stage|stack|cafe|bed|biobed|loader|optable/.test(kind)){const f=footprint([kind,x,z,0,o]);if(f[0]<5&&f[1]<5)shadow(g,0,0,f[0]*1.35,f[1]*1.5,shadowMat)}fit[kind](g,{...o,i},c)})
- for(const r of rooms)if(r.deck===deck)trims[r.use]?.(goods,r,c)
+// A deck goes up in many short steps, so that it can be done while the lift is on its way.
+export function* outfit(deck,level,{gate,screens}){
+ const list=boards(),plan=deckOf(deck),shell=yield*build(deck,level,gate),p=shell.p,goods=group(level),live=[],keep=[],waters=[],used=['flight','engine','tactical','habitat'];let n=0
+ const c={screens,boards:list,keep,live,pick:()=>screens[used[n++%4]],water:w=>waters.push(w)};yield
+ for(const [i,[kind,x,z,yaw=0,o={}]] of plan.fit.entries()){const g=group(goods,x,rise(x,z,deck),z);g.rotation.y=yaw;const before=footprint([kind,x,z,yaw,o]);if(before&&!/tree|plant|pond|water|fountain|stage|stack|cafe|bed|biobed|loader|optable/.test(kind)){const f=footprint([kind,x,z,0,o]);if(f[0]<5&&f[1]<5)shadow(g,0,0,f[0]*1.35,f[1]*1.5,shadowMat)}fit[kind](g,{...o,i},c);yield}
+ for(const r of rooms)if(r.deck===deck){const more=trims[r.use]?.(goods,r,c);if(more?.next)yield*more;yield}
  if(ashore(deck))whitewash(level)
- bake(p);bake(goods);level.updateMatrixWorld(true);waters.forEach(w=>w.place())
+ yield*baking(p);yield*baking(goods);level.updateMatrixWorld(true);waters.forEach(w=>w.place())
  let last=-1
  return {boards:list,update(s,at,dt){
    air(s.t);for(const k of keep)k.update(s,at,dt);for(const w of waters)w.uniforms.glow.value=(1-s.blackout*.8)*(1-.9*(at.dark||0))

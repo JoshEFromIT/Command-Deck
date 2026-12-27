@@ -10,7 +10,7 @@ import {smoke} from './smoke.js'
 import {chunks,rings,bowls,heaps,furrows,wakes} from './debris.js'
 import {castoffs} from './castoff.js'
 import {ground} from './world.js'
-import {wooded} from './woods.js'
+import {wooded} from './grove.js'
 import {wildfires,kindle,spread,rim,blaze} from './wildfire.js'
 import {falls,level} from './air.js'
 import {hardpoints} from './hullform.js'
@@ -336,6 +336,7 @@ export function siege(world){
      for(const c of town.scars)stain([c.x,0,c.z],{r:c.r*2.4,soot:.9});layBowls();lay=false;sooty=true
    },
    forget(name){name?old.delete(name):old.clear()},
+   prepare:renderer=>air.prepare(renderer),
    update(dt,{time,camera,indoors=false,renderer,depth,star,sunk=null,hull,air:at,arms,haze=0,thick=1,still=false,lean=false,wind=null,rain=0,sky=1,flash:lit=0}){
      clock=time;wetting=rain;share=lean?.5:1;eye.copy(camera.position);world.land.updateWorldMatrix(true,false);root.worldToLocal(eye);side.setFromMatrixColumn(camera.matrixWorld,0).applyAxisAngle(up,at.yaw);air.uniforms.murk.value.set(haze?0:.0006*thick,1/150,haze,0);if(wind)air.uniforms.wind.value.set(wind[0],0,wind[1]);flow.value=town.life*(1-.92*town.fled)
      const said=still?[]:step(town,dt);for(const e of said)seenAs[e.kind]?.(e)

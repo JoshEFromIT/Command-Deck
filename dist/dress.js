@@ -1,6 +1,6 @@
 // Author the walking paths independently of asynchronous model downloads.
 // The same local GLB and material are shared by all copies in the scene.
-import {T,group,box,rim} from './art.js'
+import {T,group,box,rim,slim} from './art.js'
 import {GLTFLoader} from './assets/loader.js'
 const cache=new Map(),loader=new GLTFLoader()
 let waiting=0
@@ -8,7 +8,7 @@ let waiting=0
 export const furnished=()=>waiting===0
 // `size` fits a model to a space; without it the scan keeps its real dimensions.
 function instance(parent,name,x,y,z,{size,scale=1,yaw=0,part=''}={}){
- if(!cache.has(name))cache.set(name,loader.loadAsync('assets/'+name+'.glb'))
+ if(!cache.has(name))cache.set(name,loader.loadAsync('assets/'+name+'.glb').then(g=>{if(!/plant|tree|herb/.test(name))slim(g.scene,512);return g}))
  waiting++
  return cache.get(name).then(({scene})=>{
    const object=(part?scene.getObjectByName('modular_industrial_pipes_01_'+part):scene).clone(true)

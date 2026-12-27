@@ -1,7 +1,7 @@
 // Drawing kit shared by every live display: one palette, two typefaces, and the marks that make
 // up an instrument. Displays draw on a clear ground, so one canvas serves as a hologram on the
 // page and, over black, as a console screen in the room.
-import {T,paint,lit} from './art.js'
+import {T,paint,lit,handheld} from './art.js'
 export const tone={pale:'#f4f7fa',ice:'#83d8f5',blue:'#519de0',dim:'#a2b9cf',amber:'#f2ba65',red:'#f0606a',faint:'rgba(81,157,224,.24)',edge:'rgba(81,157,224,.65)'}
 export const type={title:'Michroma,sans-serif',body:'"Inter Tight",sans-serif'}
 export const pad=(v,n=3)=>String(Math.round(v)).padStart(n,'0')
@@ -44,10 +44,17 @@ export function kit(a){
  return k
 }
 // A canvas, its kit and a material that shows it. Colour is premultiplied so faint marks stay
-// faint on an opaque console screen as well as on glass.
+// faint on an opaque console screen as well as on glass. On a phone the screens in the room are
+// half as fine: they are small there, and each new picture has to be sent to the graphics chip.
+// The canvas itself may also be on the page, and stays as it is.
 export function display(w,h,{glass=false}={}){
- const map=paint(w,h,()=>{}),canvas=map.image,a=canvas.getContext('2d')
+ const small=handheld?.5:1,map=paint(w*(glass?small:1),h*(glass?small:1),()=>{}),canvas=map.image,a=canvas.getContext('2d')
+ if(glass)a.scale(small,small)
+ const copy=handheld&&!glass?map.image=Object.assign(document.createElement('canvas'),{width:w/2,height:h/2}):null,b=copy?.getContext('2d')
  map.generateMipmaps=false;map.minFilter=T.LinearFilter;map.anisotropy=2;map.premultiplyAlpha=true
  const material=glass?lit(0xffffff,{map,transparent:true,premultipliedAlpha:true,depthWrite:false,side:T.DoubleSide,fog:false}):lit(0xffffff,{map})
- return {canvas,material,kit:kit(a),draw(render,...args){a.clearRect(0,0,w,h);render(this.kit,...args);map.needsUpdate=true}}
+ return {canvas,material,kit:kit(a),draw(render,...args){
+   a.clearRect(0,0,w,h);render(this.kit,...args)
+   if(b){b.clearRect(0,0,w/2,h/2);b.drawImage(canvas,0,0,w/2,h/2)}map.needsUpdate=true
+ }}
 }

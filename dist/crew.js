@@ -1,6 +1,6 @@
 // The ship's company. Bodies are scanned people with motion-captured movement (see credits.txt).
 // Paths and posts are plain data, so routes and doors work before any model has loaded.
-import {T,V,PI,group,rng} from './art.js'
+import {T,V,PI,group,rng,slim} from './art.js'
 import {GLTFLoader} from './assets/loader.js'
 import {clamp,room} from './ship.js'
 import {volumes} from './rooms.js'
@@ -50,14 +50,16 @@ for(const [deck,a,b] of [[3,4,1],[4,6,0],[5,3,5]]){
 }
 
 const loader=new GLTFLoader(),files=new Map()
-const fetchOnce=path=>files.get(path)??files.set(path,loader.loadAsync('assets/crew/'+path+'.glb')).get(path)
+const fetchOnce=path=>files.get(path)??files.set(path,loader.loadAsync('assets/crew/'+path+'.glb').then(g=>{slim(g.scene,512);return g})).get(path)
 
 // SkinnedMesh.clone keeps the original skeleton. Each copy needs its own bones to move alone.
 function cloneRig(source){
  const copy=source.clone(true),twin=new Map(),from=[],to=[]
  source.traverse(o=>from.push(o));copy.traverse(o=>to.push(o))
  from.forEach((o,i)=>twin.set(o,to[i]))
- to.forEach((o,i)=>{if(o.isSkinnedMesh)o.bind(new T.Skeleton(from[i].skeleton.bones.map(b=>twin.get(b)),from[i].skeleton.boneInverses),from[i].bindMatrix)})
+ // Body, head and hair hang on the same bones, so they share one: it is worked out and sent once.
+ const made=new Map(),bones=s=>made.get(s)||made.set(s,new T.Skeleton(s.bones.map(b=>twin.get(b)),s.boneInverses)).get(s)
+ to.forEach((o,i)=>{if(o.isSkinnedMesh)o.bind(bones(from[i].skeleton),from[i].bindMatrix)})
  return copy
 }
 // The clips were captured on one skeleton. Scale the hip height so other people's feet stay down.
@@ -237,7 +239,7 @@ export function populate(levels){
  const walkers=all.filter(a=>a.path)
  const figures=all.map(a=>a.g)
  return {all,walkers,figures,// The people of one of the larger decks, taken on when it is first opened.
- staff(d){for(const post of company(d)){const a=new Actor(levels[d],post,random);if(d>=FIRST)a.name=nameOf(a.coat);all.push(a);if(a.calls)walkers.push(a);figures.push(a.g)}},
+ *staff(d){for(const post of company(d)){const a=new Actor(levels[d],post,random);if(d>=FIRST)a.name=nameOf(a.coat);all.push(a);if(a.calls)walkers.push(a);figures.push(a.g);yield}},
  // `n` people go out through a hole. Those in the compartment are taken first; if the captain
  // is there to see it and the room was empty, someone who was working by the wall is.
  sweep(hole,n,seen){

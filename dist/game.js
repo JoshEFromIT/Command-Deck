@@ -37,6 +37,8 @@ import {ground,over,shoreline} from './world.js'
 import {folding,needed,overlays,remembered,turn as turnDisplay,words as displayWords} from './hud.js'
 import {wear,next} from './livery.js'
 import {rained} from './plating.js'
+import {flora} from './grove.js'
+import {breeze} from './woods.js'
 import {navState,closeRange,steerTo,spool} from './helm.js'
 import {dockingState,portTrip,entryTrip,harbor,smooth} from './harbor.js'
 import {cityView} from './berth.js'
@@ -48,6 +50,9 @@ import {Ship,clamp,room,entries,sites,systems,decks,levels,where,places,limit} f
 import {universe,cruiser,weaponry,warpEffect,home} from './space.js'
 import {landscape} from './surface.js'
 import {meter} from './meter.js'
+import {pacer,beat} from './pace.js'
+import {placing} from './places.js'
+import {rehearsal} from './rehearsal.js'
 import {shared as town} from './masonry.js'
 import {heavens,level,fallen,curve,sunward,thickness,paintSky,weathered} from './air.js'
 import {interior} from './interior.js'
@@ -88,8 +93,16 @@ const helmsman=conn(p,s,{sound:(...a)=>sound(...a),store:checkpoint}),tactical=g
 // Where the pilot is being guided to: the mission's landing place if it has one, or the pad.
 p.marks=()=>[landingPad,landingSite()]
 const landingSite=()=>{if(p.landing)return p.landing.site;const l=p.missions.active&&p.missions.leg;return l&&l.goal==='land'&&l.sector===p.sector?l.site:landingPad}
-const scene=new T.Scene(),cam=new T.PerspectiveCamera(40,1,.035,3400)
-const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:true,powerPreference:'high-performance'})
+const scene=new T.Scene();placing(scene)
+const cam=new T.PerspectiveCamera(40,1,.035,3400)
+const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:false,depth:false,stencil:false,powerPreference:'high-performance'})   // the lens smooths the edges and keeps the depth
+renderer.debug.checkShaderErrors=/^(localhost|127\.)/.test(location.hostname)      // asking costs time, and only a developer reads the answer
+// A phone may take the graphics chip away from a page in the background. What was sent there is
+// lost, and much of it was not kept, so the page starts again; the voyage is stored.
+$('world').addEventListener('webglcontextlost',e=>{
+ e.preventDefault();const again=()=>location.reload();if(document.hidden)return document.addEventListener('visibilitychange',again,{once:true})
+ $('load').hidden=false;$('load').querySelector('small').textContent='The picture was lost · Starting again';setTimeout(again,1200)
+})
 renderer.toneMapping=T.ACESFilmicToneMapping
 renderer.toneMappingExposure=1.055
 renderer.shadowMap.autoUpdate=false
@@ -100,18 +113,18 @@ sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.027
 bounce.position.set(3,4,9)
 const shine=new T.PointLight(0xff4830,0,24)
 scene.add(shine)
-const rigs=reflections(renderer),camera=lens(renderer),probe=probes(renderer,scene),ceiling=fixtures(scene)
+const prefilter=new T.PMREMGenerator(renderer),rigs=reflections(prefilter),camera=lens(renderer),probe=probes(renderer,scene,prefilter),ceiling=fixtures(scene)
 scene.environment=rigs.space
 if(document.fonts)await Promise.all(['22px Michroma','500 22px "Inter Tight"','600 22px "Inter Tight"'].map(f=>document.fonts.load(f))).catch(()=>{})
-const space=universe(scene),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull),warp=warpEffect(scene)
+const space=universe(scene),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull,ceiling),warp=warpEffect(scene)
 installScreen(()=>keep('tips',JSON.stringify(p.tips)));installWheel();installGlass(station)
 station.pilot.panel=p.panel=$('deckpanel');station.pilot.guide=()=>{const g=landingSite();return {...bearings(p.air,g),name:g.name}}
 const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),city=cityView(scene),map=deckMap($('map'))
 const rescue=rescuePod(scene,inside)
-const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space),plumes=jets(ship.hull),blaze=entryFX(scene,ship.hull)
+const scars=damageArt(inside),drama=theatre(inside,{say:(line,time)=>s.say(line,time),sound:audio.cue}),cinema=filmicFX(scene,ship,space,ceiling),plumes=jets(ship.hull),blaze=entryFX(scene,ship.hull,ceiling)
 let vapor
 const fog=new T.FogExp2(0xf5d6c1,.0055)
-let watching=null,shadowKey=null,shadowT=-1,quality=matchMedia('(pointer:coarse)').matches?.88:1,slow=0,fast=0;let land=null,altitude=0,sunMode='',idle=0,blown=0,field=null,storm=null;const daystar=new T.Color(),white=new T.Color(1,1,1)
+let watching=null,shadowKey=null,shadowT=-1;const pace=pacer({size:p.fingers?.88:1}),due=beat();let land=null,altitude=0,sunMode='',idle=0,blown=0,field=null,storm=null;const daystar=new T.Color(),white=new T.Color(1,1,1)
 // Turns the sky, the world and the ground into those of the current system.
 function chart(){p.nav.dir=space.chart(p.sector);p.planet=planetOf(p.sector);p.sky=weatherState()}
 chart()
@@ -128,22 +141,55 @@ function openLand(){
  if(!land){land=landscape(scene);vapor=atmosphericFX(scene,land,ship.hull);field=siege(land);storm=tempest(land.near,matchMedia('(pointer:coarse)').matches?1700:2600);touchShape()}
  if(land.world===p.sector)return
  // Each world keeps what has been done to its city for as long as the voyage lasts.
- const {ground:look}=stars[p.sector];land.world=p.sector;land.setBiome(look);field.visit(p.sector,look.city,look.glow?.8:.2)
+ const {ground:look}=stars[p.sector];land.world=p.sector;land.setBiome(look,p.sector);field.visit(p.sector,look.city,look.glow?.8:.2)
 }
 // The state of the city below, for the weapons, the damage board and the log.
 p.below=()=>p.airborne||p.landed?field?.town:null
 // Leaving the air, the log takes down what was lost there since the last time.
 function noteLosses(){const t=field?.town;if(!t||t.toll.since===null||t.noted===t.toll.last)return;t.noted=t.toll.last;s.log.unshift({h:s.hab.hour,text:summary(t)})}
 function rebuild(){field.forget(p.sector);land.world=null;openLand();s.say(field.town.name+' · Rebuilt',2.4)}
-// Quiet frames go toward the next world, so that arriving there costs nothing: first the cloud,
-// a slice at a time, then the land itself and its shaders once the planet is near.
+// Quiet frames go toward what will be seen next, so that arriving there costs nothing: the cloud, a
+// slice at a time, the pictures of the trees, the land itself once the planet is near, and
+// the shaders, pictures and shapes of everything that has come into the scene since the last look.
+const ready=rehearsal(renderer,camera,scene,cam);let looked=0,unpacked=null
+const fromAbove=()=>p.graphics==='High detail'?2048:p.graphics==='Performance'?512:1024
+// What an arrival needs besides the land: the city seen from above, the smoke, the shade of the trees.
+function unpack(){
+ if(!land||unpacked===land.world||!land.forest.book.ready)return false
+ unpacked=land.world;land.city.see(cam,land.land,renderer,fromAbove());field.prepare(renderer);land.forest.shade(renderer,{x:0,z:0},true);return true
+}
+// Each takes about `ms` and says whether there is more of it to do.
+const ahead=[
+ ms=>p.graphics!=='Performance'&&!camera.prepare(ms>9?3:1),
+ ms=>!!land&&!land.forest.book.develop(renderer,ms>9?8:4),
+ unpack,()=>camera.warm(),ms=>ready.work(ms)>0]
 function foresee(dt){
- if(dt>.034||p.trip||s.battle||s.running||!camera.supported&&land)return
- if(p.graphics!=='Performance'&&!camera.prepare(1))return
- if(!land&&s.t>4&&(p.nav.range<.7||s.t>25)&&!stars[p.sector].giant){openLand();land.land.visible=false;renderer.compile(land.land,cam,scene)}
+ for(const deck of inside.finished())ready.add(deck)
+ if(p.lift){ready.work(4);return}           // a deck that was just built is unpacked before the doors open
+ if(dt>.034||p.trip||s.battle||s.running)return
+ if(ahead.some(job=>job(3)))return
+ if(!land&&s.t>4&&(p.nav.range<.7||s.t>25)&&!stars[p.sector].giant){openLand();land.land.visible=false;ready.add(land.land)}
+ if(s.t>looked){looked=s.t+6;ready.add(scene)}
+}
+// Behind the title the same work is done at once, for a few seconds at most: a short wait here
+// takes the place of a stop at every first sight of something. The room she starts in comes first,
+// and the first picture is only drawn when everything in it is ready.
+async function prologue(){
+ const note=$('load').querySelector('small'),until=performance.now()+7000;let all=1,more=true
+ try{
+   draw(0,true);if(!stars[p.sector].giant){openLand();land.land.visible=false}
+   while(fx.muster());
+   for(const root of [inside.levels[p.deck],ship.hull,space.sky,fx.fx,scene])if(root)ready.add(root)
+   for(all=ready.left;more&&performance.now()<until;await new Promise(r=>requestAnimationFrame(r))){
+     more=false;for(const job of ahead)if(job(20))more=true
+     note.textContent='Preparing the ship · '+Math.round(100-100*ready.left/Math.max(1,all))+'%'
+   }
+   p.out=false;draw(0);p.out=true          // the bridge is photographed for its reflections
+ }catch(e){console.warn('No rehearsal',e.message)}        // she flies without it, only less smoothly at first
+ requestAnimationFrame(frame)
 }
 function resize(){
- renderer.setPixelRatio(quality*Math.min(devicePixelRatio,1.68,Math.sqrt((p.graphics==='High detail'?2900000:1850000)/(innerWidth*innerHeight))))
+ renderer.setPixelRatio((p.graphics==='Performance'?.64:p.graphics==='Adaptive'?pace.size:1)*Math.min(devicePixelRatio,1.68,Math.sqrt((p.graphics==='High detail'?2900000:1850000)/(innerWidth*innerHeight))))
  renderer.setSize(innerWidth,innerHeight,false)
  $('world').style.width=innerWidth+'px';$('world').style.height=innerHeight+'px'
  cam.aspect=innerWidth/innerHeight;p.tall=cam.aspect<.9     // too narrow for the ends of the main viewer
@@ -192,7 +238,7 @@ function carried(dt){
  const r=p.lift;r.time+=dt;const t=r.time-r.before
  if(t>=0&&!r.landed){
    r.landed=true;p.deck=r.to;p.levelY=-6*r.to;p.tilt=0;[p.x,p.z]=ashore(r.to)?[0,41.5]:platform;p.look=0;r.at=[p.x,p.levelY,p.z];r.arrive=ashore(r.to)?0:-PI/2
-   if(r.beam)p.look=r.arrive;inside.prepare(r.to)
+   if(r.beam)p.look=r.arrive
  }
  r.car=!r.beam&&t>=0&&t<r.span;r.run=clamp((t-.45)/Math.max(.1,r.span-.9),0,1);r.left=r.span-t;r.pose=r.car?r.way.pose(t):null
  if(!r.beam&&r.landed&&t>=r.span&&!r.out){r.out=true;p.look=r.arrive;p.tilt=0;sound('door')}
@@ -422,7 +468,7 @@ const keep=(name,value)=>{try{checkpoint?.setItem('meridian.'+name,value)}catch{
 const settings={
  graphics(){
    p.graphics=cycle(['Adaptive','High detail','Performance'],p.graphics)
-   quality=p.graphics==='Performance'?.64:1;renderer.shadowMap.enabled=p.graphics!=='Performance';shadowKey=null;slow=0;fast=0;resize()
+   pace.reset();renderer.shadowMap.enabled=p.graphics!=='Performance';shadowKey=null;resize()
  },
  display(){turnDisplay(p,checkpoint)},
  meter(){p.meter=!p.meter;$('meter').hidden=!p.meter;$('meter').textContent='';keep('meter',p.meter?'on':'off')},
@@ -437,7 +483,7 @@ const settings={
  hour(){p.hour=cycle(Object.keys(hours),p.hour);keep('hour',p.hour)},
  shots(){p.chase.mode=cycle(chaseModes,p.chase.mode);keep('shots',p.chase.mode)},
  harbour(){if(p.docked||p.trip){s.say('Undock first');return}p.harbour=cycle(['Concord','Haven'],p.harbour);p.nav.city=cityState();keep('harbour',p.harbour)},
- livery(){p.livery=wear(next(p.livery));keep('livery',p.livery);shadowKey=null;probe.off()},
+ livery(){p.livery=wear(next(p.livery));keep('livery',p.livery);shadowKey=null},
  volume(){p.volume=p.volume>.98?.2:p.volume+.2;audio.volume()},
  sensitivity(){p.sens=p.sens>=2?.5:p.sens+.25},
  zone(){p.dz=p.dz>=.31?.08:p.dz+.04},
@@ -630,7 +676,7 @@ function followDamage(){
  const list=trouble(s).filter(o=>o.section===e.section);if(!list.length)return
  watchedAt=s.t;lastWatched='';toDamage(list,s.battle?4.5:6.5)
 }
-// On a touch screen the beams follow the finger across the city.
+// Draws the sight over the ground by so many points on the screen. False when there is none.
 function sweep(dx,dy){
  const at=p.guns.aim&&p.guns.armed&&p.airborne&&pins.place(p.guns.aim);if(!at)return false
  const h=seek(...sightline(at[0]+dx,at[1]+dy));if(h)Object.assign(p.guns,{point:h.at,on:h.lot,lock:null})
@@ -875,7 +921,8 @@ function lighting(exterior){
    const r=exterior?22:17
    Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:exterior?.1:.42,far:exterior?142:5.4});sun.shadow.camera.updateProjectionMatrix()
  }
- scene.environment=!exterior?rigs.cabin:p.landed||p.airborne&&p.air.h<430?rigs.sky(lightAt(p.clime,p.air.h).sky):rigs.space
+ // The light of the open sky, for as long as no picture of it can be taken.
+ scene.environment=!exterior?rigs.cabin:p.graphics==='Performance'&&(p.landed||p.airborne&&p.air.h<430)?rigs.sky(lightAt(p.clime,p.air.h).sky):rigs.space
  if(exterior){
    sun.target.position.set(0,ship.hull.position.y,0)
    // In the air the light comes from the sun you can see, whichever way the ship is turned.
@@ -927,7 +974,7 @@ function shed(o,{dir,size,spin}){
 // Smoke from her worst wounds, handed over in the frame of the land.
 function smoulder(dt){
  const open=s.frame.wounds.filter(w=>w.deep&&!['gone','plate'].includes(w.sealed)).sort((a,b)=>b.r-a.r).slice(0,5);if(!open.length)return
- const v=Math.max(0,p.air.v);ship.hull.updateMatrixWorld();land.land.updateMatrixWorld()
+ const v=Math.max(0,p.air.v)
  field.trail(open.map(w=>({at:land.land.worldToLocal(ship.hull.localToWorld(V(...w.p))).toArray(),r:w.r*(w.sealed?.6:1),heat:w.heat})),overland(p.air).map(k=>k/Math.max(1,v)),v,dt)
 }
 // A place in the city to look from: which way its ground lies, and the turn that levels it.
@@ -981,7 +1028,8 @@ function airLight(sky,density,dt){
  vapor.update(p,s,dt,!camera.enabled,sky.sky,sky.gloom)
  town.power.value=(stars[p.sector].ground.city.life?1:0)*(1+.9*sky.lamps);town.dusk.value=sky.lamps
  town.soak.value.set(c.wet,rain?now.fall:0,clamp((now.wind-1.5)/3.6,0,1),0);town.gale.value.set(Math.cos(way),Math.sin(way),c.run,rain||stuff==='motes'?0:clamp((now.wind-1.2)/3.2,0,1)*Math.min(1,now.fall*1.3))
- land.land.updateMatrixWorld();land.land.worldToLocal(eyeAt.copy(cam.position));cam.getWorldDirection(gazing).applyQuaternion(attitude.copy(land.land.quaternion).invert());p.facing=Math.atan2(gazing.z,gazing.x)
+ land.land.worldToLocal(eyeAt.copy(cam.position));cam.getWorldDirection(gazing).applyQuaternion(attitude.copy(land.land.quaternion).invert());p.facing=Math.atan2(gazing.z,gazing.x)
+ const f=land.forest;breeze.value.set(Math.cos(way),Math.sin(way),Math.min(2.4,.25+now.wind*.3),s.t);if(!f.book.ready)f.book.develop(renderer,24);if(f.update(p.air,eyeAt,lean?.25:!pace.lean?1:.5))f.shade(renderer,{x:p.air.x+gazing.x*110,z:p.air.z+gazing.z*110})
  rained.value.set(c.wet*smooth((330-p.air.h)/60),s.t%600)
  storm.update(dt,c,{...air,...p.air.sub>=1&&eyeAt.y<sea?{amount:0}:{},wind:[Math.cos(way)*now.wind,Math.sin(way)*now.wind],eye:eyeAt,look:gazing,clock:s.t,indoors:!p.out&&!p.ground,lean,above:density<.2,gentle:p.calm})
 }
@@ -1003,14 +1051,15 @@ function happened(e){
    s.hit=Math.max(s.hit,.6);if(s.shield>14){s.shield-=11;s.say('Lightning strike · Shields took it',3)}else{s.jolt(5,'lightning');s.say('Lightning strike · Hull hit',3)}
  }
 }
-function draw(dt){
+// One moment of the scene. `unseen` brings everything to its place without a picture of it.
+function draw(dt,unseen=false){
  const outside=p.out||p.ground,ext=p.out
  const phase=p.trip?p.trip.t/p.trip.duration:0
  const jumping=p.trip?.type==='jump'
  const m=p.motion,wave=viewDynamics(p,s,dt)
  const recoil=s.hit*s.energy
  // Thickness of the cloud the ship is passing through.
- camera.enabled=camera.supported&&p.graphics!=='Performance'&&quality>.7
+ camera.enabled=camera.supported&&p.graphics!=='Performance'&&!(p.graphics==='Adaptive'&&pace.lean)
  const skyward={wind:p.clime.run,cover:Math.min(1.02,(stars[p.sector].ground?.cover??.56)+p.clime.now.cover)},cloud=!p.airborne?0:camera.enabled?thickness(camera.tap,p.air.x,p.air.h,p.air.z,skyward):Math.exp(-(((p.air.h-215)/24)**2))+.6*Math.exp(-(((p.air.h-325)/24)**2))
  const rumble=(p.airborne?(cloud*.8+Math.min(1.4,p.air.heat)*1.4+p.air.stall*1.3+Math.min(3,p.air.g)*.22)*.0025:0)+p.nav.spool**3*.0032+(p.burn?.0012:0)+p.jets.lift*.0011+p.jets.side*.0007+(outside?0:Math.min(1,scars.pull.force*.5)*.0035)+(p.airborne||p.landed?field?.shake||0:0)*(p.calm?.002:outside?.011:.006)
  const jitter=recoil*.043*Math.sin(s.t*50)+rumble*Math.sin(s.t*32)
@@ -1021,7 +1070,7 @@ function draw(dt){
  // Over a city: its traffic, and its sirens until the streets are empty.
  const below=planet?field?.town:null,near0=below?clamp(1-(offTown(air.x,air.z)-10)/240,0,1)*clamp(1.25-air.h/280,0,1):0
  p.urban=near0*(below?below.life*(1-.95*below.fled):0);p.siren=below?.alarm&&below.life?near0*clamp((.93-below.fled)*8,0,1):0
- p.murk=cloud;p.coast=planet&&stars[p.sector].ground?.woods?shoreline(air.x,air.z):0
+ p.murk=cloud;p.coast=planet&&flora[p.sector]?.alive?shoreline(air.x,air.z):0
  const orbitalY=planet?4.71+air.h:0
  const walking=p.walk&&!outside
  const cameraY=p.seat?1.26:1.69+(p.stand?.rise||0)+(p.walk?.04:0)+(walking?.022*Math.sin(p.stride)*p.bob:0)
@@ -1030,7 +1079,6 @@ function draw(dt){
  const density=planet?smooth5((640-air.h)/170):0
  if(land){
    land.land.visible=planet&&air.h<640
-   land.forest.update(air.x,air.z,air.h,p.graphics==='Performance'?.25:quality>.7?1:.5)
    const gap=air.h-Math.max(sea,ground(air.x,air.z)),work=(p.airborne||p.landed)&&air.sub<=0?clamp(1-(gap-1)/17,0,1)*clamp(air.hover?air.lifting*1.05:p.landed?air.lifting-.2:1.4-Math.abs(air.v)/22,0,1):0
    blown+=(work-blown)*(1-Math.exp(-dt*3));land.blow(air.x,air.z,blown,renderer.domElement.height)
    land.under.visible=air.h<.65&&air.h>-.5&&Math.hypot(air.x,air.z)<16
@@ -1134,7 +1182,7 @@ function draw(dt){
  }
 if(p.film&&land){
    // Out with a shot, or standing where it will hit.
-   const c=p.chase,at=v=>land.land.localToWorld(V(...v));land.land.updateMatrixWorld();cam.position.copy(at(c.eye));cam.lookAt(at(c.look));cam.rotateZ(jitter*1.4);cam.fov=c.fov;cam.near=.25
+   const c=p.chase,at=v=>land.land.localToWorld(V(...v));cam.position.copy(at(c.eye));cam.lookAt(at(c.look));cam.rotateZ(jitter*1.4);cam.fov=c.fov;cam.near=.25
  }
  cam.updateProjectionMatrix();cam.updateMatrixWorld();if(planet&&land&&!outside)sunlit(density,sky);blaze.update(s,p,dt,cam.position)
  city.update(s,p,cam,{tall:renderer.domElement.height,away:planet,ashore:view,inHall:!car&&!outside&&p.deck===ASHORE});if(view)city.berthed(ship.hull)
@@ -1178,6 +1226,7 @@ if(p.film&&land){
  $('wash').style.opacity=Math.max(jumping?.05*wave+.5*Math.exp(-Math.pow((phase-.5)/.043,2)):0,Math.min(.86,drama.white**2)*(p.calm?.4:1),p.lift?.tube?p.lift.fade**(p.lift.beam?5:1):0)
  // Red at the edges of sight: a blow, or something aboard that will kill if it is left.
  $('edge').style.opacity=Math.min(.7,s.hit*.8+(s.critical?.15+.07*Math.sin(s.t*4):0))
+ if(unseen)return
  // Static orbital lighting can reuse the depth pass between camera movements.
  const change=p.sector+outside+p.deck+String(p.landed)+String(p.airborne)+String(berth)
  if(shadowKey!==change||s.t-shadowT>=(p.graphics==='High detail'?0:.08)&&(!outside||p.trip||planet||moored||Math.abs(m.bank)+Math.abs(m.pitch)>.004)){
@@ -1186,9 +1235,9 @@ if(p.film&&land){
    shadowKey=change
  }
  if(p.graphics==='Performance'||car)probe.off()
- else if(!outside)scene.environment=probe.room(volume(id,p.levelY),[p.lift?'lift':id+'/'+p.deck,s.alert,s.blackout>.2||p.dark>.5,dim,p.livery,inside.furnished()].join(),[...inside.people.figures,drama.root])
- else if(planet&&air.h<460)scene.environment=probe.sky(ship.hull.position,[ship.hull,...land.city.fine])
- else if(ext&&p.sail){if(!probe.map||beat++%9===0)probe.sky(ship.hull.position,[ship.hull]);scene.environment=probe.map}
+ else if(!outside)probe.room(volume(id,p.levelY),p.lift?'lift':id+'/'+p.deck,[s.alert,s.blackout>.2||p.dark>.5,dim,p.livery,inside.furnished()].join(),()=>[...inside.people.figures,drama.root])
+ else if(planet&&air.h<460)probe.sky(ship.hull.position,()=>[ship.hull,...land.city.fine])
+ else if(ext&&p.sail)probe.sky(ship.hull.position,()=>[ship.hull],9)
  else probe.off()
  const fine=p.graphics==='High detail'
  if(planet&&land?.land.visible){
@@ -1197,7 +1246,7 @@ if(p.film&&land){
    // A blast lights what is round it.
    shine.distance=24;if(outside&&field.flash.power>shine.intensity){shine.position.copy(worldly(field.flash.at.toArray()));shine.distance=150;shine.color.set(0xffa25a);shine.intensity=field.flash.power}
    for(const h of field.sounds())audio.cue(h.name,h.gain,h.pan)
-   land.city.see(cam,land.land,renderer,fine?2048:p.graphics==='Performance'?512:1024)
+   land.city.see(cam,land.land,renderer,fromAbove())
  }
  camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42,indoors:!outside,
    weather:aerial?{...skyward,star:starlight,sun:sky.day,haze:.0006*thick,curtain:stuff==='motes'?0:falling(p.clime,eye)*.85,spark:sparkling(p.clime),land:land.land,clear:outside?0:19,strength:density,near:foreground(),steps:fine?72:48,scale:fine?2:3}:null})
@@ -1233,18 +1282,14 @@ function atmosphere(stick,dt){
  }
  if(a.escape){noteLosses();p.auto=null;p.lever=0;leaveAir(p);s.say('Clear of the atmosphere · '+p.sector);sound('ok')}
 }
-let last=0,consoleFrame=0,beat=0;const pulse=meter();$('meter').hidden=!p.meter
+let last=0,consoleFrame=0;const pulse=meter();$('meter').hidden=!p.meter
 function frame(ms){
+ if(!due(ms,p.fingers&&p.graphics!=='Performance')){requestAnimationFrame(frame);return}
+ const began=performance.now()
  let dt=last?clamp((ms-last)/1000,0,.65):0;last=ms
- const said=p.meter&&pulse(ms);if(said)$('meter').textContent=said.rate+' fps · longest '+said.worst+' ms · '+Math.round(renderer.getPixelRatio()/devicePixelRatio*100)+'% size'
- if(!p.menu&&p.graphics==='Adaptive'){
-   if(dt>.19&&quality>.64&&ms>950){quality=.61;renderer.shadowMap.enabled=false;resize()}
-   if(dt>.041){slow+=dt>.125?3:1;fast=0}else{slow=Math.max(0,slow-1);if(dt<.021)fast++}
-   if(slow>=15&&quality>.55){
-     quality=Math.max(.55,quality-.15);slow=0;resize()
-     if(quality<.63)renderer.shadowMap.enabled=false
-   }else if(fast>350&&quality<1){quality=Math.min(1,quality+.1);if(quality>.8&&!renderer.shadowMap.enabled){renderer.shadowMap.enabled=true;shadowKey=null}fast=0;resize()}
- }
+ const said=p.meter&&pulse.read(ms);if(said)$('meter').textContent=said.rate+' fps · longest '+said.worst+' ms · game '+said.work+' ms · picture '+renderer.domElement.width+' × '+renderer.domElement.height+(camera.enabled?'':' · lean')
+ if(p.menu)pace.settle()
+ else if(p.graphics==='Adaptive'&&pace.step(dt)){if(pace.lean)renderer.shadowMap.enabled=false;resize()}
  const beforeX=p.x,beforeZ=p.z
  const ctrl=input.read(Math.min(.12,dt),p.dz)
  if(p.menu&&!live.has(p.menu)&&!$('load').hidden){draw(0);$('load').hidden=true}
@@ -1339,9 +1384,9 @@ function frame(ms){
  if(p.menu==='systems'&&ms-consoleFrame<110)drawConsole(s,p)
  else{consoleFrame=ms;draw(dt)}
  if(!$('load').hidden){$('load').hidden=true;p.stirred=performance.now()}
- foresee(dt)
+ foresee(dt);if(p.meter)pulse.worked(performance.now()-began)
  requestAnimationFrame(frame)
 }
-requestAnimationFrame(frame)
+prologue()
 // The drawings for the larger decks arrive in the background, ready for the first lift ride.
 setTimeout(()=>inside.fetch(),4000)

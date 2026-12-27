@@ -109,9 +109,9 @@ function detonation(parent,seed){
      chip.instanceMatrix.needsUpdate=true
    }}
 }
-export function effects(parent){
+export function effects(parent,lights){
  const pool=Array.from({length:9},(_,i)=>detonation(parent,729+i*31))
- const light=new T.PointLight(0xff7e38,0,29);parent.add(light)
+ const light=new T.PointLight(0xff7e38,0,29);lights.carry(parent,light)
  let seen=0,slot=0
  return (s,dt,hostile,indoors)=>{
    for(const q of pool)q.step(dt)
