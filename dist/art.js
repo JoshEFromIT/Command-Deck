@@ -99,6 +99,12 @@ export function pipe(p,m,a,b,r,r2=r){
   let o=cyl(p,m,...mid.toArray(),r2,r,axis.length(),12)
   o.quaternion.setFromUnitVectors(V(0,1,0),axis.normalize());return o
 }
+// An outline without points that are there twice, a hair apart. They come up where a line runs into
+// an arc, and a bevel gets a notch at each of them.
+export function neat(shape,steps){
+  const tidy=list=>list.filter((p,i)=>p.distanceTo(list[(i||list.length)-1])>1e-6),{shape:edge,holes}=shape.extractPoints(steps),s=new T.Shape(tidy(edge))
+  s.holes=holes.map(h=>new T.Path(tidy(h)));return s
+}
 // Average normals across shallow edges and keep the sharp ones. ExtrudeGeometry leaves
 // every triangle flat shaded, which is what makes a curved part look faceted.
 export function creased(g,limit=.5){

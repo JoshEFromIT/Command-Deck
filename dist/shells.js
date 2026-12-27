@@ -47,7 +47,7 @@ function upper(p,axis,at,a,b,top,sides,from=4.6){
  const w=b-a,m=(a+b)/2,q=group(p,axis==='x'?m:at,0,axis==='x'?at:m),n=Math.max(1,Math.round(w/4));q.rotation.y=axis==='x'?0:PI/2
  box(q,pearl,0,(from+top)/2,0,w,top-from,.16)
  for(const s of sides){
-   mapped(q,bulkhead,0,(from+top)/2,.09*s,w,top-from,n,Math.max(1,Math.round((top-from)/4.3))).rotation.y=s>0?0:PI
+   mapped(q,bulkhead,0,(from+top)/2,.095*s,w,top-from,n,Math.max(1,Math.round((top-from)/4.3))).rotation.y=s>0?0:PI
    box(q,trim,0,from+.08,.14*s,w,.12,.1);box(q,lightStrip,0,from+.02,.17*s,w,.02,.05)
    if(w<2)continue
    for(let i=0;i<=n;i++){const x=w*(i/n-.5)*.985;rounded(q,ivory,x,(from+top)/2,.2*s,.42,top-from,.3,.06);box(q,glowLine,x,(from+top)/2,.36*s,.03,(top-from)*.86,.012)}
@@ -141,7 +141,7 @@ export function* build(deck,level,gate){
  for(const s of plan.stairs||[])flight(p,s)
  for(const {axis,at,a,b,y,dir} of rails(deck)){
    const w=b-a,q=group(p,axis==='x'?(a+b)/2:at-dir*.09,y,axis==='x'?at-dir*.09:(a+b)/2),n=Math.max(1,Math.round(w/1.6));q.rotation.y=axis==='x'?0:PI/2
-   box(q,ivory,0,-.12,0,w,.34,.16);box(q,lightStrip,0,-.27,(axis==='x'?dir:-dir*-1)*.05,w,.018,.06)
+   box(q,ivory,0,-.12,0,w-.03,.34,.16);box(q,lightStrip,0,-.27,(axis==='x'?dir:-dir*-1)*.05,w,.018,.06)
    pipe(q,silver,[-w/2,1.05,0],[w/2,1.05,0],.034);for(let i=0;i<=n;i++)box(q,trim,w*(i/n-.5)*.995,.52,0,.03,1.02,.05)
    panel(q,pane,0,.56,0,w-.04,.84)
  }

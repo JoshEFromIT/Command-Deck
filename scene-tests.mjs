@@ -11,6 +11,12 @@ const T=createRequire(import.meta.url)('./dist/three.min.js')
 globalThis.window={THREE:T}
 globalThis.self=globalThis
 globalThis.THREE=T
+// An outline that holds a point twice, a hair apart, gets a notch there when it is bevelled.
+const notched=new Set(),Extruded=T.ExtrudeGeometry
+T.ExtrudeGeometry=class extends Extruded{constructor(shape,options){
+ super(shape,options);const {shape:edge,holes}=shape.extractPoints(options.curveSegments||12)
+ for(const line of [edge,...holes])line.forEach((p,i)=>{const gap=p.distanceTo(line[(i||line.length)-1]);if(gap<1e-6&&(i||gap))notched.add(new Error().stack.split('\n').slice(2,4).join(' <').replace(/\s+at /g,' '))})
+}}
 globalThis.createImageBitmap=async()=>({width:512,height:512,close(){}})
 globalThis.Path2D=class{}
 globalThis.matchMedia=()=>({matches:false})
@@ -222,3 +228,4 @@ for(const dt of [1/20,1/60,1/120]){
  m.restart();assert.equal(new Missions(storage).index,0)
 }
 console.log('Twelve missions, landing, splashdown, dive, catch and gentle climb, beacon guidance and checkpoint reloads passed at 20, 60 and 120 Hz')
+assert.deepEqual([...notched],[],'no outline holds a point twice');console.log('Every moulding has a clean outline')

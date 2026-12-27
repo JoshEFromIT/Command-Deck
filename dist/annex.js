@@ -117,7 +117,7 @@ export function annex({levels,ground,end,wall,seat,desk,plant,instrument,screen,
          box(shutter,silver,0,.16+k*.316,0,7.6,.302,.22)
          box(shutter,rim,0,.306+k*.316,.13,7.52,.024,.046)
        }
-       sign(shutter,j===1?'02     /     SABLE':'01     /     KITE',0,2.4,.153,3.55,.5)
+       sign(shutter,j===1?'02     /     SABLE':'01     /     KITE',0,2.4,.159,3.55,.5)
        bake(shutter);gates.push(shutter)
        for(let r of [-1,1])box(p,ink,x+r*3.91,2.32,12.47,.43,4.6,.49)
        for(let k=0;k<3;k++){

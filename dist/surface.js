@@ -217,7 +217,7 @@ function habitat(parent){
    ring(g,ice,a,1.25,b,r*1.09,.07,PI/2)
    cyl(g,ink,a,.7+r*.74,b,.9,1.3,.5,20);halo(g,a,1.6+r*.74,b,3.4,3.4,0x9fe4ff,.5)
  }
- for(const [a,b,c,d] of [[-8,3,-12,5],[7.6,7,9.6,10.6]]){pipe(g,ivory,[a,1.5,b],[c,1.5,d],1.25);pipe(g,rim,[a,1.5,b],[(a+c)/2,1.5,(b+d)/2],1.32,1.32)}
+ for(const [a,b,c,d] of [[-8,3,-12,5],[5.4,6.3,9.2,10.7]]){pipe(g,ivory,[a,1.5,b],[c,1.5,d],1.25);pipe(g,rim,[a,1.5,b],[(a+c)/2,1.5,(b+d)/2],1.32,1.32)}
  pipe(g,silver,[-4,0,-14],[-4,15,-14],.35,.2);for(let k=1;k<5;k++)ring(g,ice,-4,k*3.2,-14,.7,.06,PI/2)
  halo(g,-4,16,-14,7,7,0x8fe0ff,.95)
  for(let k=0;k<8;k++){const f=k*tau/8;halo(g,Math.sin(f)*21,1,Math.cos(f)*21,2.4,2.4,k%2?0x7fd6ff:0xffc58a,.75)}

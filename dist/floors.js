@@ -182,14 +182,15 @@ export function walls(deck){
  }
  return out
 }
-// Open edges of the terraces and stairs: where a railing goes, with the height at each end.
+// Open edges of the terraces and stairs: where a railing goes, with the height at each end. Where
+// the next room begins there is a wall, and no need of one.
 export function rails(deck){
  const d=deckOf(deck),out=[],edges=[]
  for(const r of d.rises||[]){edges.push(['x',r.z[0],...r.x,-1,r.y],['x',r.z[1],...r.x,1,r.y],['z',r.x[0],...r.z,-1,r.y],['z',r.x[1],...r.z,1,r.y])}
  for(const [axis,at,a,b,dir,y] of edges){
    const n=max(1,Math.ceil((b-a)/.1)),step=(b-a)/n;let from=null
    for(let i=0;i<=n;i++){
-     const m=a+step*(i+.5),x=axis==='x'?m:at+dir*.05,z=axis==='x'?at+dir*.05:m,open=i<n&&roomAt(x,z,deck)>=0&&rise(x,z,deck)<y-.35
+     const m=a+step*(i+.5),x=axis==='x'?m:at+dir*.05,z=axis==='x'?at+dir*.05:m,open=i<n&&roomAt(x,z,deck)>=0&&roomAt(x,z,deck)===roomAt(axis==='x'?m:at-dir*.05,axis==='x'?at-dir*.05:m,deck)&&rise(x,z,deck)<y-.35
      if(open&&from===null)from=a+step*i
      if(!open&&from!==null){if(a+step*i-from>.3)out.push({axis,at,a:from,b:a+step*i,y,dir});from=null}
    }

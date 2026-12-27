@@ -71,7 +71,7 @@ export function* bridge(b,{end,block,screens}){
  // ---- Deck, ceiling and skylight.
  const floor=new T.PlaneGeometry(18,16),uv=floor.attributes.uv;for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*9,uv.getY(i)*8)
  mesh(b,floor,deckGloss,0,0,23).rotation.x=-PI/2
- const lid=new T.Shape();lid.moveTo(-9,-8);lid.lineTo(9,-8);lid.lineTo(9,8);lid.lineTo(-9,8);lid.closePath();const sky=new T.Path();sky.absarc(0,0,2.5,0,PI*2,true);lid.holes.push(sky)
+ const lid=new T.Shape();lid.moveTo(-9,-8);lid.lineTo(9,-8);lid.lineTo(9,7.4);lid.lineTo(-9,7.4);lid.closePath();const sky=new T.Path();sky.absarc(0,0,2.5,0,PI*2,true);lid.holes.push(sky)
  const ceiling=new T.ShapeGeometry(lid,48),cuv=ceiling.attributes.uv;for(let i=0;i<cuv.count;i++)cuv.setXY(i,cuv.getX(i)/3.6,cuv.getY(i)/3.6)
  mesh(b,ceiling,soffit,0,4.56,23.6).rotation.x=PI/2
  const cornice=(points,mat)=>mesh(b,creased(new T.LatheGeometry(points.map(q=>new T.Vector2(...q)),96).toNonIndexed(),.7),mat,0,0,23.6)
@@ -90,7 +90,7 @@ export function* bridge(b,{end,block,screens}){
  yield
  curved(b,graphite,{w:18,h:.56,d:.3,y:4.34,z:15.24});curved(b,graphite,{w:18,h:.98,d:.42,y:.47,z:15.36})
  for(const s of [-1,1]){
-   curved(b,shell,{w:1.6,h:3.2,d:.3,x:s*8.3,y:2.5,z:15.3,n:4})
+   curved(b,shell,{w:1.58,h:3.2,d:.3,x:s*8.29,y:2.5,z:15.3,n:4})
    rounded(b,bone,s*8.02,2.55,16.33,.42,2.5,.2,.07).rotation.y=-s*.24
    box(b,ice,s*8.0,2.7,16.45,.075,.86,.02,0,-s*.24);box(b,beam,s*8.0,1.94,16.45,.075,.09,.02,0,-s*.24);box(b,amber,s*8.0,3.4,16.45,.075,.09,.02,0,-s*.24)
  }

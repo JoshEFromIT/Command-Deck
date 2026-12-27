@@ -28,6 +28,8 @@ try{
  await page.goto('http://127.0.0.1:'+server.address().port+base)
  await page.waitForFunction(()=>document.getElementById('load').hidden,null,{timeout:120000})
  // The title stays until the first picture is complete, and that needs no more than the page sends for at once.
+ // While its picture is on the way a wall shows the mean colour, and a leaf nothing at all.
+ assert.deepEqual(await page.evaluate(async()=>{const {picture}=await import(new URL('pictures.js',document.baseURI));return [true,false].map(cut=>picture('assets/on-its-way-'+cut+'.webp',{cut}).source.data.getContext('2d').getImageData(0,0,1,1).data[3])}),[0,255])
  const {all,here,wanted}=await page.evaluate(async()=>{const {supply,opening,soon}=await import(new URL('supply.js',document.baseURI));return {...supply.tally(soon.first),wanted:opening.length}})
  assert.ok(here>=wanted&&all===wanted,'the first picture waits for '+all+' files, the page sends for '+wanted);assert.equal(page.workers().length,1,'pictures are unpacked beside the game')
  // A machine without a graphics card may need seconds for one picture, so wait for pictures and not for the clock.

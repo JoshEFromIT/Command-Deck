@@ -124,7 +124,7 @@ export function* metropolis({lite=false}={}){
  const docks=[{x:pier.x,y:pier.y,to:pier.to,tall:pier.tall},{x:-62,y:22,to:226},{x:62,y:20,to:238}]
  docks.forEach((d,j)=>{
    bin=j?heap:pierHeap;const h=pier.half,t=5,z0=j?-4:pier.from,at=(x,y,z)=>[d.x+x,d.y+y,z]
-   fix(beam(at(0,0,z0),at(0,0,d.to),h*2,t),k.dock);fix(beam(at(0,t/2+.5,z0),at(0,t/2+.5,d.to-7),h*1.35,1.1),k.pearl);fix(beam(at(0,-t/2-1,z0+6),at(0,-t/2-1,d.to-16),h,2),k.frame)
+   fix(beam(at(0,0,z0),at(0,0,d.to),h*2,t),k.dock);fix(beam(at(0,t/2+.5,z0+.3),at(0,t/2+.5,d.to-7),h*1.35,1.1),k.pearl);fix(beam(at(0,-t/2-1,z0+6),at(0,-t/2-1,d.to-16),h,2),k.frame)
    fix(merge([beam(at(0,t/2+1,d.to-24),at(0,t/2+1,d.to-10),7,5),beam(at(0,t/2+3.6,d.to-21),at(0,t/2+3.6,d.to-12),10,1.8)]),k.side)
    if(j)fix(merge([beam([Math.sign(d.x)*40,d.y,6],at(0,0,6),12,9,[0,0,1]),beam([Math.sign(d.x)*30,d.y-6,44],at(0,-2,64),4,4)]),k.dock)
    for(let z=z0+12;z<d.to-4;z+=9){for(const s of [-1,1]){fix(beam(at(s*(h+.4),-t/2-1.2,z),at(s*(h+.4),t/2+1,z),1.1,.8,[0,0,1]),k.frame);lamp(at(s*(h+1),t/2+1.3,z),z%2?0xfff0cf:0xffd9a0,.55);lamp(at(s*(h+1),-t/2-1.4,z),0x7fd0ff,.35)}}
@@ -133,7 +133,7 @@ export function* metropolis({lite=false}={}){
  bin=pierHeap;yield
  // The berth: two arms that close on the hull, floodlights and the boarding bridge.
  const [dx,dy,dz]=hardpoints.dock,face=pier.x-pier.half,port=berth[0]+dx,arms=[-14.5,8.5].map(z=>{const g=new T.Group();quay.add(g);g.position.set(face,berth[1],berth[2]+z);put(merge([beam([0,3.6,0],[-7,5.8,0],1.5,1.5,[0,0,1]),beam([-6.6,5.9,0],[-10.4,2.6,0],1.3,1.3,[0,0,1])]),k.pearl,g);put(beam([-10.7,2.9,-1.5],[-10.7,2.9,1.5],1.2,1),k.dark,g);put(beam([-.4,3.6,-1.5],[-.4,3.6,1.5],2,2.4),k.frame,g);put(beam([-10.7,2.36,-1.3],[-10.7,2.36,1.3],.7,.1),k.amber,g);return g})
- const bridge=new T.Group();quay.add(bridge);bridge.position.set(face,berth[1]+dy,berth[2]+dz);put(beam([0,0,0],[-1,0,0],2.1,2.1,[0,1,0]),k.dock,bridge);put(beam([-.94,0,0],[-1,0,0],2.5,2.5,[0,1,0]),k.dark,bridge);fix(turned(about([-1,0,0],[face,berth[1]+dy,berth[2]+dz]),[[1.9,-1],[1.9,.6],[1.5,.6],[1.5,-1]],36),k.pearl)
+ const bridge=new T.Group();quay.add(bridge);bridge.position.set(face,berth[1]+dy,berth[2]+dz);put(beam([0,0,0],[-.97,0,0],2.1,2.1,[0,1,0]),k.dock,bridge);put(beam([-.94,0,0],[-1,0,0],2.5,2.5,[0,1,0]),k.dark,bridge);fix(turned(about([-1,0,0],[face,berth[1]+dy,berth[2]+dz]),[[1.9,-1],[1.9,.6],[1.5,.6],[1.5,-1]],36),k.pearl)
  yield
  // The harbour concourse on the pier: a glazed vault, lit from within. It stands on its own
  // because from inside it only the city beyond is drawn.

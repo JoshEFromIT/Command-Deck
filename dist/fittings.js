@@ -1,6 +1,6 @@
 // The ship's joinery: viewports, pocket doors, control plates, service hatches and lockers.
 // Detail is let into a surface rather than stuck on it, which is what makes it look built.
-import {T,PI,group,mesh,box,rounded,creased,cyl,ring,pipe,panel,sign,lit,paint,molded,ivory,ink,rim,trim,silver} from './art.js'
+import {T,PI,group,mesh,box,rounded,neat,creased,cyl,ring,pipe,panel,sign,lit,paint,molded,ivory,ink,rim,trim,silver} from './art.js'
 import {doorM,mapped,bulb} from './materials.js'
 import {coat} from './livery.js'
 
@@ -13,7 +13,7 @@ function roundRect(path,w,h,r,y=0){
 }
 const shapes=new Map()
 function framed(key,make){if(!shapes.has(key))shapes.set(key,creased(make()));return shapes.get(key)}
-const extrude=(shape,depth,bevel,segments=3)=>{const g=new T.ExtrudeGeometry(shape,{depth:depth-2*bevel,bevelThickness:bevel,bevelSize:bevel,bevelSegments:segments,curveSegments:12});g.translate(0,0,bevel-depth/2);return g}
+const extrude=(shape,depth,bevel,segments=3)=>{const g=new T.ExtrudeGeometry(neat(shape,12),{depth:depth-2*bevel,bevelThickness:bevel,bevelSize:bevel,bevelSegments:segments});g.translate(0,0,bevel-depth/2);return g}
 // One viewport: a thick moulded surround with a rounded opening, a gasket and a deep sill.
 export function viewport(p,x,w,{low=.74,high=3.8,top=4.62}={}){
  const key=[w,low,high].map(v=>v.toFixed(2)).join(),wide=w-.46,tall=high-low,mid=(low+high)/2,r=Math.min(.52,tall*.2)

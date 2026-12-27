@@ -1,12 +1,13 @@
 // Pictures for the graphics chip. A file is fetched, unpacked and sent to the chip once, however
 // many materials wear it, and nobody sends for it before it is foreseen (see rehearsal.js) or, at
 // the latest, before the renderer looks at it. Until it is there a dot of its mean colour stands
-// in, so a place has its tone from the start and only the detail follows.
+// in, so a place has its tone from the start and only the detail follows. A leaf has no shape yet
+// without its picture, so there the dot is clear.
 import {supply,soon,edition} from './supply.js'
 import {tones} from './pocket.js'
 const T=window.THREE
 const linear=v=>v<.04045?v/12.92:((v+.055)/1.055)**2.4,shown=v=>Math.round(255*(v<.0031308?v*12.92:1.055*v**(1/2.4)-.055))
-const dot=mean=>{const c=document.createElement('canvas');c.width=c.height=1;const g=c.getContext('2d');g.fillStyle='rgb('+mean.map(shown)+')';g.fillRect(0,0,1,1);return c}
+const dot=(mean,clear)=>{const c=document.createElement('canvas');c.width=c.height=1;const g=c.getContext('2d');g.fillStyle='rgb('+mean.map(shown)+')';if(!clear)g.fillRect(0,0,1,1);return c}
 // Unpacked, a picture takes twenty times the room of its file. Once the chip has its own copy it is given up, and the dot is
 // left. Without a mean colour to leave behind (cut-outs, which the model loader unpacks itself) it stays.
 export const release=source=>{const b=source.data;if(b?.close&&source.mean){source.data=dot(source.mean);b.close()}}
@@ -17,7 +18,7 @@ class Parcel{
    const tone=tones[file.slice(file.lastIndexOf('/')+1,file.lastIndexOf('.'))]||'808080',mean=[0,2,4].map(i=>linear(parseInt(tone.slice(i,i+2),16)/255))
    Object.assign(this,{file,cut,here:false,wearers:new Set(),source:Object.assign(new T.Source(null),{mean}),upside:true})
  }
- get stand(){return this.dot??=new T.Source(dot(this.source.mean))}
+ get stand(){return this.dot??=new T.Source(dot(this.source.mean,this.cut))}
  send(rank){
    const way=supply.order(edition(this.file),rank,{flip:true,cut:this.cut})
    this.way??=way.then(({image})=>this.arrive(image),e=>{console.warn('Picture unavailable',this.file,e.message);this.arrive(this.stand.data)})

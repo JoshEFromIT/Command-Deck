@@ -370,6 +370,11 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  s=new Ship();tick(1);s.jettison('starboard');s.jettison('starboard');tick(1);assert(s.frame.missing>30&&s.hab.dead>5,'and a full one does');assert(s.log.length)
  console.log('Eight larger decks, six city districts, residents, compartment orders and jettison passed')
 }
+{// A railing guards an open edge. Along a wall it would lie in one plane with the panels there, and flicker.
+ const {rails,walls,deckOf,FIRST}=await import('./dist/floors.js');let count=0
+ for(let d=FIRST;deckOf(d);d++)for(const r of rails(d)){count++;assert(!walls(d).some(w=>w.axis===r.axis&&Math.abs(w.at-r.at)<.2&&Math.min(w.b,r.b)-Math.max(w.a,r.a)>.05),'a railing along a wall on deck '+d+' at '+r.axis+r.at)}
+ assert(count>20);console.log('Railings only at open edges')
+}
 {
  // Eight homes from four plans: whichever way a plan is turned, everything in it stands inside the
  // walls, its owner can get to it, and whoever lives there is where the plan says, facing what they do.

@@ -156,7 +156,7 @@ export const civicTrims={
  dome(p,r,c){
   for(const s of [-1,1]){hang(p,c.boards[s<0?'forecast':'systems'].material,s*10.6,6.2,1.4,5.6,3.36,-s*.75,15);}for(const rad of [4.4,4.6])ring(p,glowLine,0,.012,15,rad,.012)
   ring(p,rim,0,4.9,15,5.4,.09);for(let i=0;i<3;i++){const a=i/3*tau;pipe(p,silver,[sin(a)*5.4,4.9,15+cos(a)*5.4],[sin(a)*6.4,14.4,15+cos(a)*4],.014)}ring(p,lightStrip,0,4.8,15,5.4,.03)
-  for(let i=0;i<9;i++)box(p,brass,-6.6+i*1.65,1.24,-1.72,.06,.02,.4)
+  for(let i=0;i<9;i++)box(p,brass,-6.6+i*1.65,1.245,-1.72,.06,.02,.4)
  },
  archive(p,r){dress(p,r,[[1,.82,'slats',2.6],[-1,.1,2,1]])},
  inn(p,r){dress(p,r,[[-1,.72,'slats',4],[-1,.72,3,1]])},

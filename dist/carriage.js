@@ -19,7 +19,7 @@ export function carriage(scene){
  rounded(car,rim,0,-.06,0,3,.12,5.2,.05);box(car,serviceDeck,0,.006,0,2.7,.012,5);for(const s of [-1,1])box(car,glowLine,s*1.36,.014,0,.02,.012,4.9)
  // Five hoops, a sill on each side and one long spine that carries the light.
  const hoop=(()=>{const s=new T.Shape(),n=40,at=(k,a)=>[1.56*k*Math.cos(a),1.16+1.36*k*Math.sin(a)];s.moveTo(1.56,0);for(let i=0;i<=n;i++)s.lineTo(...at(1,PI*i/n));s.lineTo(-1.56,0);s.lineTo(-1.47,0);for(let i=n;i>=0;i--)s.lineTo(...at(.945,PI*i/n));s.lineTo(1.47,0);s.closePath();const g=new T.ExtrudeGeometry(s,{depth:.1,bevelThickness:.02,bevelSize:.02,bevelSegments:2});g.translate(0,0,-.05);return g})()
- for(let i=0;i<5;i++){const z=-2.45+i*1.22;mesh(car,hoop,ivory,0,0,z);for(const s of [-1,1])box(car,soft,s*1.45,.62,z,.012,.9,.03)}
+ for(let i=0;i<5;i++){const z=-2.44+i*1.22;mesh(car,hoop,ivory,0,0,z);for(const s of [-1,1])box(car,soft,s*1.45,.62,z,.012,.9,.03)}
  box(car,pearl,0,2.5,0,.5,.07,5);box(car,soft,0,2.455,0,.2,.012,4.8)
  for(const s of [-1,1]){
    rounded(car,pearl,s*1.5,.3,0,.1,.62,5,.03);pipe(car,silver,[s*1.42,.98,-2.4],[s*1.42,.98,2.4],.02)

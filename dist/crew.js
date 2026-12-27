@@ -73,17 +73,20 @@ function gait(id,clips,ratio){
 
 // Residents wear their own clothes. Each piece of a uniform is one flat colour, so the dye finds
 // it by how light it is, swaps in another and keeps the folds. Skin is warm and is left alone.
+// How light the yoke is differs from uniform to uniform. The one of number 5 is so close to the rest
+// of the jacket that its folds would change sides, so that jacket gets one colour.
+const yokes=[.2,.62,.083,.2,.2,.083,.118,.62]
 const cloth=[[0x5a3b2c,0x24272e],[0x37564a,0x2b2a28],[0x7a7466,0x1f2836],[0x6b2f33,0x2a2c33],[0x2f4a6b,0x3a3630],[0x8a6f45,0x22262b],[0x4a4656,0x1d1f24],[0xb4aa98,0x30363f],[0x43586a,0x4a4238],[0x6d5a6e,0x24262c]],worn=new Map()
-function dyed(material,k){
+function dyed(material,k,id){
  const key=material.uuid+k%cloth.length;if(worn.has(key))return worn.get(key)
- const m=material.clone(),[top,legs]=cloth[k%cloth.length].map(c=>new T.Color(c)),second=k%3?top:top.clone().lerp(new T.Color(0xd8d2c4),.55)
+ const m=material.clone(),[top,legs]=cloth[k%cloth.length].map(c=>new T.Color(c)),second=k%3||id===5?top:top.clone().lerp(new T.Color(0xd8d2c4),.55)
  m.onBeforeCompile=shader=>{
-   Object.assign(shader.uniforms,{topC:{value:top},legC:{value:legs},twoC:{value:second}})
-   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 topC,legC,twoC;').replace('#include <map_fragment>',`#include <map_fragment>
+   Object.assign(shader.uniforms,{topC:{value:top},legC:{value:legs},twoC:{value:second},yoke:{value:yokes[id]}})
+   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 topC,legC,twoC;uniform float yoke;').replace('#include <map_fragment>',`#include <map_fragment>
    {vec3 c=diffuseColor.rgb;float l=dot(c,vec3(.3,.5,.2)),cloth=smoothstep(.012,-.004,c.r-c.b);
-   float a=smoothstep(.014,.022,l),b=smoothstep(.075,.12,l),w=smoothstep(.34,.5,l);
-   vec3 d=mix(legC*l/.011,topC*l/.033,a);d=mix(d,twoC*l/.21,b);d=mix(d,twoC*l/.62,w);
-   diffuseColor.rgb=mix(c,clamp(d,0.,.85),cloth);}`)}
+   float usual=mix(mix(mix(.016,.033,smoothstep(.017,.029,l)),yoke,smoothstep(.036,yoke*.9,l)),.62,smoothstep(min(yoke*1.5,.44),.45,l));
+   vec3 dye=mix(mix(legC,topC,smoothstep(.0195,.0235,l)),twoC,smoothstep(.048,.06,l));
+   diffuseColor.rgb=mix(c,clamp(dye*clamp(l/usual,.5,1.3),0.,.85),cloth);}`)}
  m.customProgramCacheKey=()=>'dyed';worn.set(key,m);return m
 }
 class Actor{
@@ -99,7 +102,7 @@ class Actor{
  }
  dress(scene,moves){
    const body=cloneRig(scene);body.scale.setScalar(.01)
-   body.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.material.envMapIntensity=.6;if(this.civil&&o.material.name==='body')o.material=dyed(o.material,this.coat)}})
+   body.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.material.envMapIntensity=.6;if(this.civil&&o.material.name==='body')o.material=dyed(o.material,this.coat,this.id)}})
    const hip=o=>o.getObjectByName('Bip01').position.y||1
    const ratio=hip(scene)/hip(moves.scene)
    this.mixer=new T.AnimationMixer(body);this.clips={}

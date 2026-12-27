@@ -152,7 +152,7 @@ export function wall(p,x,z,w,yaw=0,window=false,bare=0){
  }
  box(q,rim,0,.075,0,w,.15,.24);box(q,glowLine,0,.162,0,w,.012,.236)
  // Ceiling cove: a shallow shelf with the light concealed above its edge.
- box(q,pearl,0,4.32,0,w,.36,.46);for(const s of [-1,1])box(q,lightStrip,0,4.128,.1*s,w,.02,.2)
+ box(q,pearl,0,4.32,0,w,.36,.46);for(const s of [-1,1])box(q,lightStrip,0,4.128,.108*s,w,.02,.2)      // clear of the window frames, whose face is at .2
 }
 export function instrument(p,x,z,turn,w,screen){
  let g=group(p,x,0,z);g.rotation.y=turn
