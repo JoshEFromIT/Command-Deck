@@ -51,7 +51,17 @@ try{
  const at=v=>scale.y+scale.height*(1-v);await page.mouse.move(scale.x+scale.width/2,at(.02));await page.mouse.down()
  await push(at(.62),60,false);await push(scale.y-2.1*centimetre,100,true);await push(at(.48),50,false);await page.mouse.up();await push(at(.9),50,false);assert.deepEqual(faults,[])
  await press('b');await becomes('now','foot');for(const key of ['m','m','Escape','Escape','v'])await press(key)
- console.log('The game starts, draws and answers in a browser')
+ // A page that stands up can be shared: the picture above, the helm below. Every control goes down there and comes back to its place.
+ const homes=()=>page.evaluate(()=>[...document.querySelectorAll('#hud [id]')].filter(e=>!e.closest('#deck')).map(e=>e.id).join(' ')),settled=async on=>{await page.waitForFunction(on=>document.body.classList.contains('clam')===on,on,{timeout:60000});await drawn(2);assert.deepEqual(faults,[],'while the layout changes')}
+ const edge=(what,side)=>page.evaluate(([what,side])=>document.querySelector(what).getBoundingClientRect()[side],[what,side]),near=(a,b,why)=>assert.ok(Math.abs(a-b)<1.5,why+': '+a+' and '+b)
+ await page.setViewportSize({width:600,height:900});await drawn(2);const before=await homes();await tap('#layout');await settled(true)
+ near(await edge('#world','bottom'),await edge('#hinge','top'),'the picture ends at the hinge');near(await edge('#hinge','bottom'),await edge('#deck','top'),'the helm begins below it');near(await edge('#deck','bottom'),900,'and fills the rest')
+ for(const id of ['stick','tools','gauges','bar'])assert.ok(await page.evaluate(id=>document.getElementById(id).getBoundingClientRect().top>=document.getElementById('deck').getBoundingClientRect().top,id),id+' lies below the fold')
+ for(let i=0;i<5;i++){await tap('#tabs button',i);assert.equal(await page.locator('#tabs button').nth(i).getAttribute('aria-pressed'),'true');assert.ok(await page.evaluate(()=>{const c=document.querySelector('#screen canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=64)n+=d[i]>40;return n})>300,'page '+i+' of the display is drawn')}
+ await tap('#tabs button',3);await tap('#screen');await page.waitForSelector('article[data-menu=structure]',{timeout:60000});assert.ok(await edge('article','top')>=await edge('#hinge','bottom'),'a menu leaves the picture free');await tap('#world');await page.waitForSelector('#overlay',{state:'hidden',timeout:60000})
+ await page.setViewportSize({width:900,height:600});await settled(false);assert.equal(await homes(),before,'on its side the page is in one piece');await page.setViewportSize({width:600,height:900});await settled(true)
+ await tap('#layout');await settled(false);assert.equal(await homes(),before,'every control is back in its place');near(await edge('#world','bottom'),900,'the picture has the whole page again')
+ console.log('The game starts, draws and answers in a browser, in one piece and folded')
  // Pictures arrive all the same: unpacked by the worker if it is allowed to help at all, or by the browser.
  for(const alone of [false,true]){
    const other=await browser.newPage();if(alone)await other.addInitScript(()=>{delete window.Worker});await other.goto('http://127.0.0.1:'+server.address().port+strict+'credits.txt')

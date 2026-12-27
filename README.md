@@ -37,6 +37,7 @@ Start with **Missions → Accept mission**, or fly straight at the planet.
 | --- | --- |
 | Orders wheel: everything the ship can do | Tab |
 | Display: quiet, clear or full | I |
+| Layout: full view or clamshell | \\ |
 | Steer or walk | W A S D |
 | Thrust down, up | Q, R, or the lever. It rests in a notch every ten percent |
 | Burn past full thrust, full stop | Hold Shift, Backspace |
@@ -76,6 +77,21 @@ Push to dive and pull to climb. Pause has a switch for that, along with the alar
 
 The first line of the pause menu names the build, which is worth quoting when you report something.
 
+### Clamshell
+
+A second layout for a phone that folds, or any screen held upright: the picture above, the helm below. The full view stays as it is, and the key with the two halves at the top right goes from one to the other. So does `\`, and **Pause → Layout**.
+
+| On the helm | What it does |
+| --- | --- |
+| Display | Shows flight, tactical, drive, ship or map, whichever the moment calls for. A key beside it picks another page until something new happens |
+| Tap the display | Opens what belongs to the page. On the map it is a place to walk to |
+| Drag across the display | Looks around, so the hand stays off the picture. On foot a pad takes the lever's place for that |
+| Hinge | Drag it to where the phone folds. It falls into place there, and every screen remembers its own |
+
+Menus and the orders wheel open below the fold as well. On a narrow phone, such as the closed iPhone Duo, the helm leaves out the display and shows the panel or the map between the stick and the lever when there is something to see. Turned on its side the phone has no height to share, so the full view comes back until it stands up again.
+
+Browsers that tell a page how the phone is folded get a third choice, **When folded**. Safari 27 has this behind a feature flag, so until Apple switches it on the hinge starts at half the height of the glass.
+
 ### Full screen
 
 The layout is made for the two screens of an iPhone Duo, open, closed and side by side with another app, and for everything larger. It follows the phone while it is folded or turned.
@@ -90,7 +106,7 @@ iPhones do not let a page take the whole screen, so there the game shows these s
 
 ## How the code is organised
 
-Everything is plain ES modules in `dist/`. Fourteen ideas hold it together.
+Everything is plain ES modules in `dist/`. Sixteen ideas hold it together.
 
 1. **Data in tables, behaviour in one place.** Decks (`floors.js`), city districts (`districts.js`), star systems (`stars.js`), disasters (`sequences.js`), sound effects (`sound.js`) and the help page (`manual.js`) are lists. To add a room, a system or a disaster, add a row.
 2. **The simulation knows nothing about the screen.** `ship.js`, `aero.js`, `battle.js`, `habitat.js`, `docking.js`, `hearing.js` and their neighbours are arithmetic on plain objects, so the tests run them at 20, 60 and 120 frames a second without a browser. The renderer only reads them. Over a planet, `gunnery.js` works out where a shot goes and `ruin.js` what breaks, burns and falls. They report events, and `siege.js` turns those into fire, dust and noise.
@@ -107,6 +123,7 @@ Everything is plain ES modules in `dist/`. Fourteen ideas hold it together.
 13. **Ask the browser, not the name of the device.** `fullscreen.js` looks at what a page may do here and picks one of four ways: a switch, the steps for an iPhone, a hint for a computer, or nothing because the game has the screen already. A new phone that allows more gets the switch without a change to the code. This is feature detection. The rules are plain functions with tests, and the one function that touches the page comes last. `marks.js` works the same way with the instruments: it measures where they stand and moves names and arrows out of their way, so no size of screen needs numbers of its own.
 14. **What is seen first travels first.** `stores.js` is a priority queue of files. Each picture and model is ordered with how soon it will be seen, and moves up when something asks for it sooner. How a file is fetched is handed in, so a test can lose one and watch it being sent for again. `supply.js` picks the smaller edition for a phone, and `unpack.js`, a web worker, decodes pictures beside the game. Until a picture is there, `pictures.js` puts its mean colour in its place. Decks, the land and Concord are generators that stop after every part, and `jobs.js` runs them a few milliseconds per frame. Whoever goes somewhere that is not ready keeps the last picture for a moment and is told why.
 15. **A machine on a page is a picture, a spring and one number.** `hardware.py` models the thrust lever in centimetres and photographs it at 25 angles. `lever.js` holds the same sizes and answers three questions: where the grip is seen, which picture shows it there, and what the hand feels. A notch, a stop and a gate are a few lines of arithmetic, so the tests push the lever without a page, and one test reads both files and fails when their sizes drift apart. `screen.js` only draws the answer, and the flight code only hears a thrust setting, so either side can change without the other.
+16. **Two layouts, one set of controls.** `fold.js` is a plain function from the size of the page to a layout: how high the picture is, how high the helm, and which kind of helm fits. The camera, the marks and the style sheet read its answer and never the size of the page, so none of them knows that a second layout exists. `clamshell.js` does not copy a single control. It carries each one down to the console and leaves a marker where it stood, by which it finds its way back, so names, handlers and state stay the same. The second display is a frame around the instruments that `displays.js` already draws for the bridge. Menus ask how much room they have been given, with a container query, and not how large the page is.
 
 `grove.js` says where every plant stands, always the same ones, and `woods.js` draws them as pictures that `arbor.js` has taken of a few grown trees from all sides. `game.js` runs the frame loop and turns actions into calls. `lens.js` is the picture pipeline: ambient shadow, weather, bloom, then film response.
 

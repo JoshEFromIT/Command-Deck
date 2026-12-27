@@ -6,6 +6,7 @@ export const manual=[
   ['Tab','Orders wheel: everything the ship can do, while time slows','D▶'],
   ['Q  R','Pages of the wheel','LB  RB'],['1–9','Give an order on the wheel'],
   ['I','Display: quiet, clear or full'],
+  ['\\','Layout: full view, or clamshell with the helm below the picture'],
   ['Alt Enter','Full screen, and back'],
   ['Esc','Pause and settings','Menu']],
   notes:['Quiet shows an instrument only when it matters. Clear leaves the view alone. Full keeps everything up.']},
@@ -60,7 +61,9 @@ export const gestures=[
  ['Orders','Tap to open the wheel, then tap an order or slide to it and let go. Or hold Orders, slide straight to the one you want and lift your finger.'],
  ['Beams','Fire while you hold. Slide your thumb without lifting it and the beams draw across the ground.'],
  ['Missile, Torpedo','Hold Missile for a salvo of eight. Hold Torpedo to load two or three warheads: they go when you let go.'],
- ['Thrusters','In open space choose Thrusters on the wheel and the stick slides her sideways, up and down.']
+ ['Thrusters','In open space choose Thrusters on the wheel and the stick slides her sideways, up and down.'],
+ ['Clamshell','For a phone held upright or half folded: the picture above, the helm below. The key with two halves switches it on and off. Drag the hinge to where the phone folds.'],
+ ['Second display','Pick a page beside it, or leave the choice to the ship. Drag across it to look around. Tap it for what belongs to the page. Tap the map to walk there.']
 ]
 export const topics=[
  ['Entry','Follow the planet marker and fly straight at it. A shallow glide keeps the hull cool. The heat shield takes the worst of it but wears down.'],

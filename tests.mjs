@@ -746,7 +746,36 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(let i=0;i<6;i++){status(calm,at({docked:true,tip:me.tip}),seen);me.tip={id:'docked'};status(calm,me,seen)}assert.equal(status(calm,me,seen).text,'','a tip seen '+tipLimit+' times stays away')
  calm.say('Hello',5);assert.equal(status(calm,me,seen).text,'Hello');const holed=ship();holed.hp.hull=20;assert.match(status(holed,at(),{}).warn,/breach/)
  assert.deepEqual(whereabouts(calm,at()),['Vesper','']);assert.equal(whereabouts(calm,at({walk:true,out:false}))[1],'Deck 01');assert.match(whereabouts(fight,at())[1],/\d:\d\d/)
+ // With the helm below the fold the console is always there. What has nothing to do is dark, and nothing lies over the picture.
+ for(const clam of ['console','slim'])for(const display of settings){
+   const n=needed(hit,at({clam,display}));assert.deepEqual(n.gauges,[true,true,true]);assert.equal(n.lever,true,clam+' '+display);assert(n.bar&&!n.glass)
+   assert.equal(needed(calm,at({clam,display,docked:true})).lever,'off','a lever that moves nothing is dark');assert.equal(needed(calm,at({clam,display,walk:true,out:false})).lever,false,'on foot its place is for looking round')
+ }
+ const both=(where,...is)=>assert.deepEqual(['console','slim'].map(clam=>{const n=needed(where.s||calm,at({...where,clam}));return [n.panel,n.plan,n.map].map(Boolean)}),is)
+ both({airborne:true,air:{...airState(),h:90,agl:90,v:40,x:60}},[false,false,false],[true,false,false]);both({s:fight},[false,false,false],[false,true,false]);both({walk:true,out:false},[false,false,false],[false,false,true])
  console.log('Quiet display and message line passed')
+}
+{// The clamshell: a page that stands up is shared between the picture and the helm, and nothing is lost between them.
+ const {divide,snapped,calls,pageOf,pages,upright,layouts}=await import('./dist/fold.js'),{framed}=await import('./dist/deckmap.js'),{airState}=await import('./dist/aero.js')
+ const sizes={'669x819':951,'669x867':951,'669x902':951,'669x951':951,'385x523':951,'382x532':678,'466x678':678,'820x1080':1180,'393x659':852,'320x568':568,'900x1000':1000}
+ for(const [size,glass] of Object.entries(sizes)){
+   const [wide,high]=size.split('x').map(Number),d=divide({wide,high,glass,wish:'clam'});assert.equal(d.view.high+d.bar+d.low,high,size);assert.equal(d.view.wide,wide);assert.equal(d.kind,wide>=560?'console':'slim',size)
+   assert(d.view.high>=170&&d.low>=255,size+' leaves room for both');if(glass===951&&wide>600)assert(Math.abs(d.low+d.bar/2-951/2)<=.5,size+': the hinge lies on the fold')
+   // However far the captain draws the hinge, both halves stay usable.
+   for(const own of [-50,0,200,400,5000]){const e=divide({wide,high,glass,wish:'clam',own});assert(e.view.high>=160&&e.low>=250&&e.view.high+e.bar+e.low===high,size+' drawn to '+own)}
+   assert.deepEqual(divide({wide,high,glass}).view,{wide,high},'the full view has the whole page');assert.equal(divide({wide,high,glass,wish:'fold'}).kind,'','an open phone keeps it');assert(divide({wide,high,glass,wish:'fold',folded:true}).kind)
+ }
+ for(const [wide,high] of [[951,585],[951,669],[594,320],[678,466],[1280,720],[1180,720]]){assert(!upright(wide,high));const d=divide({wide,high,wish:'clam'});assert.deepEqual([d.kind,d.can,d.view.high],['',false,high],'on its side there is no height to share')}
+ // Where the browser knows the fold, the hinge lies on it to the point.
+ const known=divide({wide:669,high:867,glass:951,wish:'clam',fold:391.5});assert.equal(known.home,475.5);assert(Math.abs(known.low+known.bar/2-475.5)<=.5);assert.equal(snapped(470,475.5),475.5);assert.equal(snapped(440,475.5),440)
+ // The display turns to what matters. A page the captain has picked stays until something else does.
+ const calm=new Ship(()=>{}),p={walk:false,airborne:false},hurt=new Ship(()=>{});hurt.hazards.drive='Plasma leak';const fight=new Ship(()=>{});fight.engage('skirmish');for(let i=0;i<80;i++)fight.update(.1)
+ assert.deepEqual([calls(calm,p),calls(hurt,p),calls(fight,p),calls(fight,{...p,airborne:true}),calls(fight,{walk:true}),calls(calm,{walk:true,ground:true})],['flight','damage','tactical','flight','map','flight']);for(const k of ['flight','damage','tactical','map'])assert(pages[k])
+ assert.equal(pageOf('flight',null),'flight');assert.equal(pageOf('flight',{page:'engine',during:'flight'}),'engine');assert.equal(pageOf('tactical',{page:'engine',during:'flight'}),'tactical')
+ // The plan beside the captain never shows more emptiness than it must, and the small one has the whole deck.
+ const deck={low:[-20,-30],high:[20,42]};for(const at of [[0,0],[-19,-29],[19,41],[0,41]]){const {scale,mid}=framed(deck,[768,384],at),half=384/2/scale;assert(mid[1]-half>=deck.low[1]-1.6&&mid[1]+half<=deck.high[1]+1.6,'it stops where the deck does');assert(Math.abs(at[1]-mid[1])<half,'the captain is on it');assert.equal(mid[0],0,'a deck that fits is centred')}
+ const all=framed(deck,[270,270]);assert(75*all.scale<=270&&all.mid[1]===6);assert.equal(Object.keys(layouts).length,3)
+ console.log('Clamshell passed')
 }
 {// Orders: one table feeds the bar and the wheel, so every row must be complete and reachable.
  const {orders,pages,slots,bar,read,refusal,shortcut,situation}=await import('./dist/orders.js'),{icons}=await import('./dist/icons.js'),{airState}=await import('./dist/aero.js'),{charted,linked}=await import('./dist/stars.js'),{begin}=await import('./dist/landing.js')
@@ -762,6 +791,8 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  const war=new Ship(()=>{});war.engage('siege');for(let i=0;i<60;i++)war.update(.1);war.battle.boarders??={section:'core'}
  for(const id of bar(war,at()))offered.add(id)
  for(const k in orders)assert(offered.has(k)||['breakoff','trial-force','order-decoy'].includes(k),'nothing offers '+k)
+ // In the clamshell the plan of the deck is always in sight, so its key makes room for others.
+ for(const k of ['foot','city','lift'])assert(!bar(s,{...places[k],clam:'console'}).includes('deck')&&bar(s,{...places[k],clam:'console'}).length>1,k);assert.match(read('deck',s,{...places.foot,clam:'slim'}).why,/fold/);assert.equal(read('deck',s,places.foot).why,'')
  assert.equal(situation(s,places.city),'city');assert.deepEqual(bar(s,places.near).slice(0,1),['dock'],'near the city, docking comes first')
  // An order that cannot be given says why, and the same rule guards the order itself.
  assert.equal(refusal('cruise',s,at()),'');assert.match(refusal('jump',s,at({landed:true})),/orbit/);const far=charted.find(k=>k!=='Vesper'&&!linked('Vesper',k));assert.match(refusal('jump',s,at({dest:far})),/beyond one jump/);assert.match(read('order-decoy',s,at()).why,/battle/)

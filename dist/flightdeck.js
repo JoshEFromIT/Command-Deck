@@ -9,7 +9,7 @@ import {ground} from './world.js'
 import {progress} from './landing.js'
 const {pale,ice,blue,dim,amber,red,faint,edge}=tone,{sin,cos,max,min,abs,round,hypot,PI}=Math
 const good='#8ff0c4',W=480,H=392
-const rate=v=>{const m=v*6;return (m>0?'+':m<0?'−':'')+(abs(m)<9.95?abs(m).toFixed(1):round(abs(m)))+' m/s'}
+const rate=v=>{const m=abs(v)<.0083?0:v*6;return (m>0?'+':m<0?'−':'')+(abs(m)<9.95?abs(m).toFixed(1):round(abs(m)))+' m/s'}
 const tint=(v,warn,bad)=>v>=bad?red:v>=warn?amber:ice
 function gauge({text,bar},x,y,w,label,value,f,color){text(label,x,y,21,dim);text(value,x+w,y,23,pale,'right',{weight:650});bar(x,y+16,w,f,color,{h:7,n:14})}
 

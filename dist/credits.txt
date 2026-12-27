@@ -96,8 +96,8 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 CONTROLS AT THE HELM
 
-Thrust lever and its housing: designed, modelled and rendered for this project by hardware.py,
-with Blender as the tool, https://www.blender.org/
+Thrust lever, stick, keys, display frame, hinge and plate: designed, modelled and rendered for this
+project by hardware.py, with Blender as the tool, https://www.blender.org/
 
 PLANTS AND GROUND
 

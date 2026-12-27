@@ -26,9 +26,8 @@ export const cube=({low,size,n},x,y,z)=>{
 // Fills the grid. A part is {pos, index, count, matrix, skin, lamp}: corners, the order they are
 // used in, how many triangles, where it stands (16 numbers), and the number of its surface or, if
 // it shines, of its lamp. Works in steps and gives way after every `chunk` corners or so.
-// The long loops are ordinary functions, and one call of them is a step. Browsers translate those
-// into fast code, but a generator that is entered for a moment and left again they may read word by
-// word for ever, which takes a hundred times as long.
+// The long loops are ordinary functions, and one call of them is a step. The generator around them
+// only counts, so the browser has plain loops to turn into fast code.
 export function* fill(g,parts,chunk=24000){
  const {low,size,n,data,zones}=g,[nx,ny,nz]=n,all=nx*ny*nz,inv=1/size,face=size*size
  const area=new Float32Array(all),lead=new Float32Array(all),shine=new Float32Array(all),first=new Float32Array(all),skin=new Uint8Array(all),lamp=new Uint8Array(all)

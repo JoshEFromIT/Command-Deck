@@ -75,7 +75,7 @@ export const orders={
  transit:{icon:'lift',label:'Transit',note:'Six districts of Concord',why:(s,p)=>p.docked||ashore(p.deck)?'':'Dock at Concord first'},
  'stop-0':{icon:'bridge',label:'To Meridian',note:'Back to berth 07'},
  helm:{icon:'bridge',label:'To the helm',note:'Take the captain’s chair'},
- deck:{icon:'map',label:(s,p)=>p.map?'Hide map':'Map',note:'Plan of this deck',on:(s,p)=>p.map},
+ deck:{icon:'map',label:(s,p)=>p.map&&!p.clam?'Hide map':'Map',note:'Plan of this deck',on:(s,p)=>p.map,why:(s,p)=>p.clam?'It is below the fold':''},
  places:{icon:'deck',label:'Go to a deck',note:'Fourteen decks. You walk there and take the lift'},
  ascend:{icon:'lift',label:(s,p)=>'Up · '+number(p.deck-1)},descendDeck:{icon:'lift',label:(s,p)=>'Down · '+number(p.deck+1)},
  brisk:{icon:'walk',label:(s,p)=>p.brisk?'Walk':'Jog',note:'Your pace on foot',on:(s,p)=>p.brisk},
@@ -149,6 +149,7 @@ export const slots=(s,p,page)=>pages[page].slots(s,p).map(id=>id?read(id,s,p):nu
 const overTown=p=>p.air.agl>16&&offTown(p.air.x,p.air.z)<70
 // The action bar: the few orders that make sense at this moment, most useful first.
 export function bar(s,p){
+ // In the clamshell the plan of the deck is always in sight, so it needs no key.
  const now=situation(s,p),flying=p.auto&&['land','orbit'].includes(p.auto.name)
  if(p.aim&&p.out&&!p.trip)return ['trial-force','trial']
  if(now==='moving')return p.lift?.car?['skip']:[]
@@ -158,8 +159,8 @@ export function bar(s,p){
    air:()=>p.guns?.armed?['fire','missile','torpedo','rail','arms']:p.landing?['proceed','landall','goaround']:flying?[p.auto.name==='land'?'land':'climb','skip']:p.air.sub>.25?['hover']:p.air.hover?['yawl','yawr',overTown(p)?'arms':'setdown','hover']:p.air.h>470?['heatshield','land']:['arms','gear','hover','land'],
    landed:()=>['ground','back','land'],
    docked:()=>['boardStation','dock','back'],
-   foot:()=>p.out?['view']:atLift(p)?[...p.deck>0?['ascend']:[],...p.deck<lastDeck?['descendDeck']:[],'places']:['deck'],
-   city:()=>atLift(p)?['transit','stop-0']:['deck','transit'],
+   foot:()=>p.out?['view']:atLift(p)?[...p.deck>0?['ascend']:[],...p.deck<lastDeck?['descendDeck']:[],'places']:p.clam?['places','helm']:['deck'],
+   city:()=>atLift(p)?['transit','stop-0']:p.clam?['transit']:['deck','transit'],
    pad:()=>['accept']
  }[now]()
  // The right thumb reaches the end of the row most easily, so on a touch screen the trigger stands there.

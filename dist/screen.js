@@ -19,6 +19,8 @@ const put=(key,value,write)=>{if(said.get(key)!==value){said.set(key,value);writ
 const text=(id,value)=>put(id,value,v=>$(id).textContent=v)
 const shown=(id,on)=>put(id+'?',!!on,v=>$(id).hidden=!v)
 const mark=(name,on)=>put('body.'+name,!!on,v=>root.classList.toggle(name,v))
+// A control of the console that has nothing to do at the moment.
+const dark=(id,on)=>put(id+'~',!!on,v=>$(id).classList.toggle('off',v))
 const style=(id,name,value)=>put(id+name,value,v=>$(id).style.setProperty(name,v))
 
 let list=[],drawn=-1,remember=()=>{},moved=0,beat=0
@@ -39,11 +41,13 @@ export function drawScreen(s,p,n){
  const now=situation(s,p)
  root.dataset.now=now;put('display',p.display,v=>{root.dataset.display=v;$('display').innerHTML=icon(v);$('display').setAttribute('aria-label','Display: '+v+'. Press to change')})
  put('view',p.out,v=>{$('view').innerHTML=icon(v?p.walk?'walk':'bridge':'view');$('view').setAttribute('aria-label',v?p.walk?'Back inside':'Bridge view':'Outside view')})
+ put('layout',p.clam,v=>{$('layout').innerHTML=icon(v?'sheet':'clam');$('layout').setAttribute('aria-label',v?'Full view':'Clamshell: picture above, helm below')});shown('layout',p.halves)
  put('whole',!!p.whole,v=>{$('full').innerHTML=icon(v?'shrink':'expand');$('full').setAttribute('aria-label',v?'Leave full screen':'Full screen')})
- mark('seated',!p.walk&&!p.out);mark('aiming',p.aim&&p.out);mark('perishing',s.perish&&!s.failed);mark('fighting',s.combat)
+ mark('seated',!p.walk&&!p.out);mark('aiming',p.aim&&p.out);mark('perishing',s.perish&&!s.failed);mark('fighting',s.combat);mark('alarmed',s.alert)
  mark('resting',!touch.matches&&performance.now()-p.stirred>rest)
  corner(s,p,n);drawBoard(p.below?.(),n.tally);lever(s,p,n);buttons(s,p,n);words(s,p,n)
- shown('stick',!p.trip&&!p.lift&&!p.stand&&!((p.landed||p.docked)&&!p.walk)&&!(p.walk&&p.out)||p.trip?.sail&&p.sail?.manual&&p.sail.stage<3)
+ const steers=!p.trip&&!p.lift&&!p.stand&&!((p.landed||p.docked)&&!p.walk)&&!(p.walk&&p.out)||p.trip?.sail&&p.sail?.manual&&p.sail.stage<3
+ shown('stick',steers||p.clam);dark('stick',!steers);shown('pad',p.clam&&p.walk)
  if(n.compass)compass(s.heading)
  shown('compass',n.compass)
 }
@@ -71,6 +75,7 @@ function corner(s,p,n){
 // ---- The lever: thrust under way, a rate of climb on the ground and in the hover.
 function lever(s,p,n){
  shown('throttle',n.lever);if(!n.lever){moved=0;return}
+ dark('throttle',n.lever==='off')
  const lifting=p.landed||p.airborne&&p.air.hover,climb=p.landed?0:p.air.vh*6,setting=Math.round(p.motion.target),gate=$('gate')
  put('setting',setting,v=>gate.setAttribute('aria-valuenow',v))
  put('lifting',lifting,v=>$('throttle').classList.toggle('lifting',v))
@@ -111,7 +116,7 @@ function buttons(s,p,n){
    const e=nav.children[i];put('b'+i,o.label,v=>e.children[1].textContent=v)
    for(const [k,v] of [['on',o.on],['no',!!o.why],['hot',o.hot]])put('b'+i+k,v,v=>e.classList.toggle(k,v))
  })
- const use=p.display==='clear'?'':prompt(s,p);shown('use',use);if(use){text('do',use);put('cap',p.pad?'X':'E',v=>$('cap').textContent=v)}
+ const use=p.display==='clear'&&!p.clam?'':prompt(s,p);shown('use',use);if(use){text('do',use);put('cap',p.pad?'X':'E',v=>$('cap').textContent=v)}
 }
 // ---- One line for everything the ship says.
 function words(s,p,n){

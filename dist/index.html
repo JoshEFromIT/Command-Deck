@@ -4,7 +4,7 @@
 <meta name="theme-color" content="#131a1f"><link rel="manifest" href="game.webmanifest"><link rel="apple-touch-icon" href="icons/180.png"><link rel="icon" href="icons/192.png" type="image/png">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Meridian">
 <title>Command Deck · Meridian v6</title>
-<link rel="stylesheet" href="style.css?v=7"><link rel="stylesheet" href="hud.css?v=7">
+<link rel="stylesheet" href="style.css?v=7"><link rel="stylesheet" href="hud.css?v=7"><link rel="stylesheet" href="clamshell.css?v=7">
 <link rel="preload" href="fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/michroma.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Code: every file at once, so that none has to be found first. Written by links.mjs. -->
 <link rel="modulepreload" href="game.js?v=7">
@@ -84,6 +84,8 @@
 <link rel="modulepreload" href="controls.js">
 <link rel="modulepreload" href="orders.js">
 <link rel="modulepreload" href="wheel.js">
+<link rel="modulepreload" href="clamshell.js">
+<link rel="modulepreload" href="fold.js">
 <link rel="modulepreload" href="marks.js">
 <link rel="modulepreload" href="fullscreen.js">
 <link rel="modulepreload" href="screen.js">
@@ -172,7 +174,7 @@
   </div>
 </div>
 <div id="compass" hidden><div id="tape"></div><b id="course"></b></div>
-<div id="tools"><button id="view" data-act="view"></button><button id="display" data-act="display"></button><button id="full" data-act="fullscreen" hidden></button><button id="pause" data-act="pause" aria-label="Pause and settings"></button></div>
+<div id="tools"><button id="view" data-act="view"></button><button id="layout" data-act="layout" hidden></button><button id="display" data-act="display"></button><button id="full" data-act="fullscreen" hidden></button><button id="pause" data-act="pause" aria-label="Pause and settings"></button></div>
 <div id="tally" hidden><button id="toll" data-act="tally" aria-label="Damage so far. Open the full report"></button><button id="untally" data-act="untally" aria-label="Put the damage board away">×</button></div>
 <div id="stick" hidden><i></i></div>
 <div id="foot">
@@ -190,6 +192,12 @@
   <button id="burn" data-act="burn" aria-label="Hold for burn">Burn</button>
   <span class="sr" id="thrustHelp">Drag the lever or select a notch. Use arrow keys to change thrust by ten percent.</span>
 </div>
+<div id="hinge" role="separator" aria-orientation="horizontal" aria-label="Fold between the picture and the helm" tabindex="0" hidden><i></i></div>
+<section id="deck" aria-label="Helm" hidden>
+  <div id="scope"><nav id="tabs" aria-label="Pages of the display"></nav><div id="screen" data-look><canvas width="768" height="384" role="img"></canvas></div></div>
+  <div id="notes"></div>
+  <div id="pad" data-look aria-label="Look around: drag here" hidden><i></i></div>
+</section>
 </main>
 <section id="wheel" aria-label="Orders" hidden></section>
 <section id="overlay" hidden><article role="dialog" aria-modal="true" aria-labelledby="caption">

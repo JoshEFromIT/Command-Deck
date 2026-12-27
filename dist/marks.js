@@ -26,11 +26,11 @@ export function aside(x,y,blocks,[wide,high],w=44,h=20){
 // `at` finds each thing in the frame of the world. The game hands these in, so nothing here has
 // to know how the sky or the ships are built.
 export function marks(root,{cam,at}){
- let pane=null,blocks=[],due=0,seen=''
+ let pane=null,blocks=[],due=0,seen='',W=1,H=1        // the size of the picture
  const furniture=['where','leg','gauges','map','panel','plan','core','goto','tools','tally','stick','throttle','event','use','bar'].map(id=>document.getElementById(id)).filter(Boolean)
  // Where the instruments are. They come and go slowly, so a look now and then is enough.
  function survey(){
-   const t=performance.now(),now=innerWidth+'x'+innerHeight;if(t<due&&now===seen)return
+   const t=performance.now(),now=W+'x'+H;if(t<due&&now===seen)return
    due=t+350;seen=now;blocks=furniture.filter(e=>!e.hidden).map(e=>e.getBoundingClientRect()).filter(r=>r.width>4&&r.height>4)
  }
  const nodes=new Map(),vector=document.createElement('div');vector.id='vector';root.append(vector)
@@ -72,7 +72,7 @@ export function marks(root,{cam,at}){
  // Writes to the page only when the value is new.
  const put=(o,k,v,write)=>{if(o.said[k]!==v){o.said[k]=v;write(v)}}
  function pin(o,m,tall){
-   const {x:u,y:v,z}=m.at.project(cam),W=innerWidth,H=innerHeight,behind=z>1;let x=behind?-u:u,y=behind?-v:v,turn=0
+   const {x:u,y:v,z}=m.at.project(cam),behind=z>1;let x=behind?-u:u,y=behind?-v:v,turn=0
    // Inside the part of the screen that is free: clear of the lever and the buttons, and on the
    // bridge within the main viewer. What lies beyond is an arrow on that edge.
    const {wide,high,low}=pane,mid=(high+low)/2,half=(high-low)/2;let inside=!behind&&abs(x)<wide&&y<high&&y>low
@@ -93,11 +93,11 @@ export function marks(root,{cam,at}){
  }
  function show(m,p){
    const o=nodes.get(m.key)||make(m);nodes.set(m.key,o);o.e.hidden=false
-   const near=m.size&&m.lead?cam.projectionMatrix.elements[5]*innerHeight/(2*max(1,m.at.distanceTo(cam.position))):0
-   const high=near?round(min(innerHeight*.4,max(30,near*m.size[1]))):34,inside=pin(o,m,high)
+   const near=m.size&&m.lead?cam.projectionMatrix.elements[5]*H/(2*max(1,m.at.distanceTo(cam.position))):0
+   const high=near?round(min(H*.4,max(30,near*m.size[1]))):34,inside=pin(o,m,high)
    put(o,'cls','mark '+m.kind+(m.lead?' lead':'')+(m.hot?' hot':'')+(m.lined?' lined':'')+(inside?'':' edge'),v=>o.e.className=v)
    put(o,'name',m.name,v=>o.name.textContent=v);put(o,'note',m.note,v=>o.note.textContent=v)
-   put(o,'w',near&&inside?round(min(innerWidth*.6,max(46,near*m.size[0])))+'px':'',v=>o.e.style.setProperty('--w',v||'34px'))
+   put(o,'w',near&&inside?round(min(W*.6,max(46,near*m.size[0])))+'px':'',v=>o.e.style.setProperty('--w',v||'34px'))
    put(o,'h',near&&inside?high+'px':'',v=>o.e.style.setProperty('--h',v||'34px'))
    if(m.kind==='aim')put(o,'load',(m.load||0).toFixed(2),v=>o.e.style.setProperty('--load',v))
    o.bars.forEach((e,i)=>{put(o,'bar'+i,m.bars?.[i]>=0?round(m.bars[i]*100)+'%':'',v=>{e.hidden=!v;e.style.setProperty('--v',v)})})
@@ -109,16 +109,16 @@ export function marks(root,{cam,at}){
    const seen=at.way(a.slip*k,a.vh*k/run,-a.v*k).project(cam)
    // On the bridge the main viewer is the window: past its edge there is a wall, not the sky.
    vector.hidden=seen.z>1||abs(seen.x)>.9||abs(seen.y)>.9||!p.out&&(abs(seen.x)>pane.wide||seen.y>pane.high||seen.y<pane.low)
-   vector.style.transform='translate('+((1+seen.x)*innerWidth/2).toFixed(1)+'px,'+((1-seen.y)*innerHeight/2).toFixed(1)+'px)'
+   vector.style.transform='translate('+((1+seen.x)*W/2).toFixed(1)+'px,'+((1-seen.y)*H/2).toFixed(1)+'px)'
    vector.classList.toggle('low',a.vh<-1&&a.agl/-a.vh<4.5&&a.gear<.5)
  }
  return {
  // Where on the screen a place over the land is, or null when it is behind.
- place(v){const q=at.sight(v)?.project(cam);return q&&q.z<1?[(1+q.x)*innerWidth/2,(1-q.y)*innerHeight/2]:null},
+ place(v){const q=at.sight(v)?.project(cam);return q&&q.z<1?[(1+q.x)*W/2,(1-q.y)*H/2]:null},
  update(s,p,on){
    root.hidden=!on;if(!on)return
-   survey()
-   pane=p.out?{wide:innerWidth<innerHeight?.74:.84,high:.72,low:-.56}:at.window()
+   ;({wide:W,high:H}=p.view);survey()
+   pane=p.out?p.clam?{wide:.88,high:.7,low:-.62}:{wide:W<H?.74:.84,high:.72,low:-.56}:at.window()
    const list=wanted(s,p),keys=new Set(list.map(m=>m.key))
    for(const m of list)show(m,p)
    for(const [k,o] of nodes)if(!keys.has(k)){if(k.startsWith('foe-')){o.e.remove();nodes.delete(k)}else o.e.hidden=true}

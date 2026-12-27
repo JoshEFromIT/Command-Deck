@@ -74,6 +74,8 @@ import {shipAudio,alarms} from './sound.js'
 import {controls} from './controls.js'
 import {refusal,situation,swaps,slots} from './orders.js'
 import {installWheel,drawWheel,point,reach as onWheel,turnPage,chosen} from './wheel.js'
+import {clamshell} from './clamshell.js'
+import {layouts,pages as instruments} from './fold.js'
 import {marks} from './marks.js'
 import {fullscreen} from './fullscreen.js'
 import {installScreen,drawScreen} from './screen.js'
@@ -128,6 +130,8 @@ scene.environment=rigs.space
 if(document.fonts)await Promise.all(['22px Michroma','500 22px "Inter Tight"','600 22px "Inter Tight"'].map(f=>document.fonts.load(f))).catch(()=>{})
 const space=universe(scene),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull,ceiling),warp=warpEffect(scene)
 installScreen(()=>keep('tips',JSON.stringify(p.tips)));installWheel();installGlass(station)
+// The page in one piece, or in two halves with the helm below the fold.
+const helmBelow=clamshell({station,store:checkpoint,changed:()=>resize()});p.layout='full';try{const v=checkpoint?.getItem('meridian.layout');if(v in layouts&&(v!=='fold'||helmBelow.follows))p.layout=v}catch{}
 station.pilot.panel=p.panel=$('deckpanel');station.pilot.guide=()=>{const g=landingSite();return {...bearings(p.air,g),name:g.name}}
 const facilities=amenities(inside,station),haven=harbor(scene,ship.hull),city=cityView(scene),map=deckMap($('map'))
 const rescue=rescuePod(scene,inside)
@@ -247,10 +251,12 @@ async function prologue(){
 let fitted=0,blank=false
 function resize(){
  fitted=innerWidth*1e5+innerHeight;blank=true
- renderer.setPixelRatio((p.graphics==='Performance'?.64:p.graphics==='Adaptive'?pace.size:1)*Math.min(devicePixelRatio,1.68,Math.sqrt((p.graphics==='High detail'?2900000:1850000)/(innerWidth*innerHeight))))
- renderer.setSize(innerWidth,innerHeight,false)
- $('world').style.width=innerWidth+'px';$('world').style.height=innerHeight+'px'
- cam.aspect=innerWidth/innerHeight;p.tall=cam.aspect<.9     // too narrow for the ends of the main viewer
+ const {kind,can,view}=helmBelow.fit(p.layout),{wide,high}=p.view=view;p.clam=kind;p.halves=can
+ // Half a page has few points, so it can have more pixels to each of them for the same work.
+ renderer.setPixelRatio((p.graphics==='Performance'?.64:p.graphics==='Adaptive'?pace.size:1)*Math.min(devicePixelRatio,kind?2.2:1.68,Math.sqrt((p.graphics==='High detail'?2900000:1850000)/(wide*high))))
+ renderer.setSize(wide,high,false)
+ $('world').style.width=wide+'px';$('world').style.height=high+'px'
+ cam.aspect=wide/high;p.tall=cam.aspect<.9||!!kind&&wide<520     // too narrow for the ends of the main viewer, or too small to read them
  cam.updateProjectionMatrix()
 }
 resize();addEventListener('resize',resize)
@@ -465,9 +471,11 @@ function disaster(name){
  else{stand();stopPath();flip(false)}
  p.tilt=.03;p.fall=null;drama.start(name,s,p)
 }
+// A place on the page as the camera counts it.
+const onPicture=(x,y)=>new T.Vector2(x/p.view.wide*2-1,1-y/p.view.high*2)
 // Where a tap lands on the hull, in the ship's own frame.
 function strikeHull(x,y){
- ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam);ray.far=Infinity
+ ray.setFromCamera(onPicture(x,y),cam);ray.far=Infinity
  const plates=[];ship.hull.traverseVisible(o=>{if(o.isMesh&&!o.isInstancedMesh&&o.material.userData.hull)plates.push(o)})
  const at=ray.intersectObjects(plates,false)[0]
  if(!at)return
@@ -540,6 +548,7 @@ const settings={
    pace.reset();shadowKey=null;resize()
  },
  display(){turnDisplay(p,checkpoint)},
+ layout(to=cycle(Object.keys(layouts).filter(k=>k!=='fold'||helmBelow.follows),p.layout)){p.layout=to;keep('layout',to);resize()},
  meter(){p.meter=!p.meter;$('meter').hidden=!p.meter;$('meter').textContent='';keep('meter',p.meter?'on':'off')},
  severity(){s.grade(cycle(Object.keys(severities),s.level));keep('damage',s.level)},
  calm(){p.calm=!p.calm;keep('motion',p.calm?'gentle':'full')},
@@ -626,10 +635,14 @@ const anytime={
  core(){s.ejectCore()},
  orders(){p.wheel={page:s.battle&&!p.walk?'tactical':'helm',at:-1};menu('orders')},
  display(){say(displayWords[turnDisplay(p,checkpoint)],2.6)},fullscreen:settings.fullscreen,
+ // The key has two positions. When to fold by itself is for the settings.
+ layout(){settings.layout(p.clam?'full':'clam');say(p.clam?'Clamshell · The helm is below the fold':p.layout==='full'?'Full view':p.fingers?'Clamshell · Hold the phone upright':'Clamshell · For a window that is higher than it is wide',2.8)},
+ tactics(){p.wheel={page:'tactical',at:-1};menu('orders')},
  untally(){settings.tallyboard();say('Damage board put away · Orders, Damage report shows it again',3)},
  compartments(){p.ward=p.walk&&!ashore(p.deck)?p.deck:p.ward??0;menu('compartments')}
 }
 for(const k of ['tally','pause','missions','chart','report','log','crew','help'])anytime[k]=()=>menu(k)
+for(const k in instruments)anytime['show-'+k]=()=>helmBelow.show(k)
 // On the way somewhere by autopilot, dock or drive.
 const onPassage={
  view(){flip(!p.out)},manual,breakoff(){breakOff(p,s)},skip(){advanceTrip(p.trip.duration)},
@@ -878,18 +891,26 @@ const carriages=carriage(scene)
 const ray=new T.Raycaster()
 // From a place on the screen out over the land, in the land's own frame.
 function sightline(x,y){
- ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam);land.land.updateWorldMatrix(true,false)
+ ray.setFromCamera(onPicture(x,y),cam);land.land.updateWorldMatrix(true,false)
  const a=land.land.worldToLocal(ray.ray.origin.clone()),b=land.land.worldToLocal(ray.ray.origin.clone().add(ray.ray.direction));return [a.toArray(),b.sub(a).toArray()]
 }
 // Where the mouse points while the weapons are armed. A click pins the aim until the mouse moves on.
 function hover(x,y){p.pointer=x==null?null:[x,y];if(p.pinned&&(x==null||Math.hypot(x-p.pinned[0],y-p.pinned[1])>70))p.pinned=null}
-function pointAt(x,y){
+// A tap on the display below the fold. On the plan of the deck it is a place to walk to. Any other page opens what belongs to it.
+const behind={flight:'nav',tactical:'tactics',engine:'systems',damage:'structure',map:'places'}
+function onScope(x,y){
+ const {page,at}=helmBelow.under(x,y)
+ if(page!=='map'||!p.walk){act(behind[page]);return}
+ if(!p.ground&&!p.stand&&!p.lift&&!p.trip&&inside.canMove(...at,p.deck,p.docked))beginWalk({point:[...at,null,p.deck],name:''})
+}
+function pointAt(x,y,where){
+ if(where!=='world'){if(where==='screen'&&!p.menu)onScope(x,y);return}
  if(p.lift?.car){hasten();return}
  if(p.film){recalled=true;return}
  if(p.guns.armed&&p.airborne&&!p.walk&&!p.menu&&!p.trip&&tactical.tap(seek(...sightline(x,y)))){p.pinned=p.pointer&&[x,y];return}
  if(p.aim&&p.out&&!p.menu&&!p.trip){strikeHull(x,y);return}
  if(p.ground||p.out||p.lift||p.menu||p.trip||p.stand)return
- ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam)
+ ray.setFromCamera(onPicture(x,y),cam)
  if(inLift()){
    const tap=ray.intersectObjects(inside.buttons.filter(b=>b.userData.action==='lift'),false)[0]
    if(tap&&tap.distance<5.5){
@@ -910,11 +931,11 @@ function pointAt(x,y){
  if(!p.walk)return
  if(p.seat){stand();return}
  if(p.route){stopPath();return}
- if(p.person&&p.near?.action!=='helm'&&Math.hypot(p.person.u*innerWidth-x,p.person.v*innerHeight-y)<68){use(p.person);return}
+ if(p.person&&p.near?.action!=='helm'&&Math.hypot(p.person.u*p.view.wide-x,p.person.v*p.view.high-y)<68){use(p.person);return}
  for(let o of facilities.markers){
-   if(o.active&&o.id===room(p.x,p.z,p.deck)&&Math.hypot(o.u*innerWidth-x,o.v*innerHeight-y)<54){use(o);return}
+   if(o.active&&o.id===room(p.x,p.z,p.deck)&&Math.hypot(o.u*p.view.wide-x,o.v*p.view.high-y)<54){use(o);return}
  }
- ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam)
+ ray.setFromCamera(onPicture(x,y),cam)
  let point=ray.ray.intersectPlane(new T.Plane(V(0,1,0),-p.levelY),V())
  // On decks with terraces and stairs, follow the ray down to the first floor it meets.
  if(p.deck>=FIRST)for(let d=1;d<17;d+=.15){const at=ray.ray.at(d,V());if(at.y<=p.levelY+terrace(at.x,at.z,p.deck)){point=at;break}}
@@ -1352,7 +1373,7 @@ if(p.film&&land){
  }
  camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42,indoors:!outside,meter:glow.meter,used:glow.on,
    weather:aerial?{...skyward,star:starlight,sun:sky.day,haze:.0006*thick,curtain:stuff==='motes'?0:falling(p.clime,eye)*.85,spark:sparkling(p.clime),land:land.land,clear:outside?0:19,strength:density,near:foreground(),steps:fine?72:48,scale:fine?2:3}:null})
- drawScreen(s,p,show);updateGlass(s,p,tucked,show.glass);refreshMenu(s,p);drawWheel(s,p)
+ drawScreen(s,p,show);updateGlass(s,p,tucked,show.glass);refreshMenu(s,p);drawWheel(s,p);helmBelow.update(s,p,inside)
 }
 // One step of flight through air or water, and what the ship and crew notice of it.
 const surroundings={ground,over,get drive(){return s.perish?0:s.hp.drive/100},get dead(){return !!s.perish},get wind(){return p.clime.push},assist:true,solid:(a,dt)=>collide(a,{town:field?.town,ground,heel:s.heel},dt)}

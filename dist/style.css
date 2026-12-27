@@ -14,7 +14,7 @@ html,body{margin:0;background:#080b0d;color:var(--iv);overflow:hidden;overscroll
 /* Started from the Home Screen, an iPhone at first tells the page it is lower than it is. */
 @media(display-mode:standalone){html,body{height:100vh}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#world,#wash,#overlay,#load{position:fixed;inset:0;pointer-events:none}
+#world,#shade,#edge,#wash,#overlay,#load{position:fixed;inset:0;pointer-events:none}
 #world{pointer-events:auto;display:block}
 #wash{background:#dcefff;opacity:0}
 #load{display:grid;align-content:center;text-align:center;background:#10161a;color:var(--iv);letter-spacing:.21em;font:30px var(--title)}
@@ -36,8 +36,8 @@ button svg{width:22px;height:22px;flex-shrink:0}
 button:active{transform:translateY(1px);filter:brightness(.79)}
 button:focus-visible,button.selected{outline:2px solid var(--brass);outline-offset:2px}
 #close{width:45px;padding:0;flex:none}
-#overlay{pointer-events:auto;background:rgba(3,10,20,.42);display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 10px) var(--r) calc(env(safe-area-inset-bottom) + 10px) var(--l)}
-article{position:relative;background:rgba(7,21,37,.8);backdrop-filter:blur(18px) saturate(1.2);border:1px solid var(--edge);border-top:3px solid var(--led);border-radius:6px 26px 6px 26px;box-shadow:0 12px 50px #0009;--p:20px;max-height:calc(100dvh - 37px);overflow:auto;touch-action:pan-y;overscroll-behavior:contain;width:min(466px,100%);padding:var(--p)}
+#overlay{container:menu/size;pointer-events:auto;background:rgba(3,10,20,.42);display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 10px) var(--r) calc(env(safe-area-inset-bottom) + 10px) var(--l)}
+article{position:relative;background:rgba(7,21,37,.8);backdrop-filter:blur(18px) saturate(1.2);border:1px solid var(--edge);border-top:3px solid var(--led);border-radius:6px 26px 6px 26px;box-shadow:0 12px 50px #0009;--p:20px;max-height:100cqh;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;width:min(466px,100%);padding:var(--p)}
 article *{touch-action:pan-y}
 article.wide{width:min(895px,100%)}
 /* The title and the way out stay in reach while a long list is scrolled. */
@@ -325,9 +325,11 @@ body.aiming #world{cursor:crosshair}
  article:is([data-menu=pause],[data-menu=places]) #content>:not(button){grid-column:1/-1}
  article[data-menu=places] #content button{flex-direction:column;align-items:flex-start;gap:3px}article[data-menu=places] #content button span{margin-left:0;text-align:left}
 }
-/* A phone lying down: every point of height goes to the content, and pictures stand beside what belongs to them. */
-@media(max-height:480px) and (min-width:560px){
- #overlay{padding-block:8px}article,article.wide,article.ops{--p:10px;width:100%;max-width:880px;max-height:calc(100vh - 16px)}
+/* A menu that is wide and low, as on a phone lying down and below the fold: every point of height goes to the content,
+   and pictures stand beside what belongs to them. It is the room for the menu that counts, not the size of the page. */
+@media(max-height:480px){#overlay{padding-block:8px}}
+@container menu (max-height:474px) and (min-width:540px){
+ article,article.wide,article.ops{--p:10px;width:100%;max-width:880px}
  .heading{padding-block:5px;margin-bottom:8px}.heading small{display:none}.heading h1,.ops h1{font-size:17px;margin:0}
  article:is([data-menu=nav],[data-menu=missions],[data-menu=drill],[data-menu=service]) #content{grid-template-columns:1fr 1fr}
  article:is([data-menu=nav],[data-menu=missions],[data-menu=drill],[data-menu=service]) #content>:not(button){grid-column:1/-1}
