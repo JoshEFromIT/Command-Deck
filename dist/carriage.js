@@ -1,6 +1,6 @@
 // The transit car that runs between the districts of Concord, and the column of light of the
 // transfer pad. You sit in the car while the city goes by; see transit.js for the line it takes.
-import {T,PI,tau,group,mesh,box,paint,rounded,pipe,lit,ivory,ink,rim,silver,bake,rng} from './art.js'
+import {T,PI,tau,group,mesh,box,dot,rounded,pipe,lit,ivory,ink,rim,silver,bake,rng} from './art.js'
 import {upholsteryM,serviceDeck} from './materials.js'
 import {pearl,gloss,glowLine} from './joinery.js'
 import {glassPane} from './shells.js'
@@ -8,7 +8,7 @@ import {display,tone} from './holo.js'
 import {whitewash} from './whitewash.js'
 import {levels} from './ship.js'
 export const eye=[0,1.52,.5]              // where the captain stands in the car
-const soft=lit(0xcfe4ff),spark=paint(32,32,(a,w)=>{const g=a.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'#fff');g.addColorStop(.35,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');a.fillStyle=g;a.fillRect(0,0,w,w)})
+const soft=lit(0xcfe4ff)
 // The line overhead: where the car started, where it is, and how long is left.
 function board(k,name,to,u,left){
  k.frame(4,4,792,152,{cut:18});k.text(name,40,46,27,tone.dim);k.text(to,760,46,31,tone.pale,'right',{weight:650});k.line([[40,96],[760,96]],tone.faint,8);k.line([[40,96],[40+720*u,96]],tone.ice,8)
@@ -33,7 +33,7 @@ export function carriage(scene){
  whitewash(car);bake(car)
  // Transfer pad: light that climbs past you while you are neither here nor there.
  const n=700,pos=new Float32Array(n*3),r=rng(83),seed=Array.from({length:n},()=>[r()*tau,.35+r()*1.1,r(),.5+r()]),g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3))
- const motes=new T.Points(g,new T.PointsMaterial({color:0xcfeaff,size:.034,map:spark,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));motes.frustumCulled=false;beam.add(motes)
+ const motes=new T.Points(g,new T.PointsMaterial({color:0xcfeaff,size:.034,map:dot,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));motes.frustumCulled=false;beam.add(motes)
  const sheets=[.8,1.15,1.5].map((R,i)=>{const o=mesh(beam,new T.CylinderGeometry(R,R,5,48,1,true),new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{t:{value:0},k:{value:0},i:{value:i}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`varying vec2 u;uniform float t,k,i;float h(float x){return fract(sin(x*91.7+i*17.)*43758.5);}
   void main(){

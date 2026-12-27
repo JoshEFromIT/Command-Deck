@@ -1,13 +1,13 @@
-import {dress,furnish,furnished} from './dress.js'
+import {dress,furnish,furnished,burn} from './dress.js'
 import {serviceDeck,mapped,doorM,wash} from './materials.js'
 import {leaf,portal,comm,crawlway,locker} from './fittings.js'
 import {populate} from './crew.js'
 import {annex} from './annex.js'
 import {bridge} from './bridge.js'
-import {T,PI,tau,group,rng,lit,finish,box,cyl,ring,pipe,halo,red,gold,ice,white,ivory,ink,rim,trim,silver,bake,rounded,sign,panel} from './art.js'
+import {T,PI,tau,group,rng,lit,finish,box,cyl,ring,pipe,halo,red,gold,ice,white,ivory,ink,rim,trim,silver,bake,rounded,sign,panel,dot} from './art.js'
 import {clamp,places,room,decks,levels as floors,number} from './ship.js'
 import {FIRST,free,ashore} from './floors.js'
-import {upholstery,deckSurface,walnut,lightStrip,glowLine,runner,plant,seat,sofa,bottle,arch,desk,ground,wall,instrument,shadow,shadowMat,pearl,alloy,ash,blanket,sheet,rugs} from './joinery.js'
+import {tint,shine,upholstery,deckSurface,walnut,lightStrip,glowLine,runner,plant,seat,sofa,bottle,arch,desk,ground,wall,instrument,shadow,shadowMat,pearl,alloy,ash,blanket,sheet,rugs} from './joinery.js'
 const rand=rng(135)
 const emergency=new T.Color(1.15,.07,.03)
 export function interior(scene,screens){
@@ -33,7 +33,7 @@ export function interior(scene,screens){
      box(g,pearl,0,4.1,s*.12,3.84,.98,.12);sign(g,str,0,3.98,.196*s,2.3,.24,s===1?0:PI)
      rounded(g,rim,0,3.98,.176*s,2.42,.33,.03,.04)
    }
-   const q=group(levels[d],x,0,z);q.rotation.y=rot
+   const q=group(levels[d],x,0,z);q.rotation.y=rot;q.userData.loose=true
    const leaves=[-1,1].map(s=>{const o=group(q,s*.805,0,0);leaf(o,s,glowLine);bake(o);return o})
    doors.push({d,x,z,lift,leaves,open:0,progress:0})
  }
@@ -51,7 +51,7 @@ export function interior(scene,screens){
      if(port){
        wall(p,2.75,32.08,2.16,-PI/2);wall(p,2.75,37.92,2.16,-PI/2)
        gate(0,p,2.75,35,PI/2,'STARBOARD    /    AIRLOCK')
-       doors.at(-1).berth=true
+       doors.at(-1).berth=true;doors.at(-1).leaves[0].parent.userData.loose=false      // shut but in port, and then nobody minds the light
      }else if(d!==1)wall(p,2.75*s,start+length/2,length,-s*PI/2)
      for(let z=38.4;z>start;z-=4){
        if(port&&Math.abs(z-35)<2)continue
@@ -69,10 +69,8 @@ export function interior(scene,screens){
      if(d!==1&&!port)instrument(p,2.55*s,start+length/2,-s*PI/2,2.66,d===2?screens.engine:screen)
      if(d===1){
        for(let z of [15,31]){
-         sign(p,(s<0?(z===15?'QUARTERS':'MEDICAL'):(z===15?'LOUNGE':'GARDEN')),s*1.93,3.72,z+1.88,1.43,.32,PI)
-         sign(p,(s<0?(z===15?'QUARTERS':'MEDICAL'):(z===15?'LOUNGE':'GARDEN')),s*1.93,3.72,z-1.88,1.43,.32,0)
-         box(p,rim,s*1.93,3.73,z+1.84,1.52,.43,.072)
-         box(p,rim,s*1.93,3.73,z-1.84,1.52,.43,.072)
+         const name=s<0?z===15?'QUARTERS':'MEDICAL':z===15?'LOUNGE':'GARDEN'
+         box(p,rim,s*1.93,3.73,z+1.84,1.52,.43,.072);for(const face of [1,-1])sign(p,name,s*1.93,3.72,z+1.84+face*.04,1.43,.32,face>0?0:PI)
        }
      }
    }
@@ -82,7 +80,7 @@ export function interior(scene,screens){
    }
    for(let s of [-1,1])wall(p,2.27*s,39,1.04,PI)
    gate(d,p,0,39,0,'LIFT    /    0'+(d+1),true)
-   bake(p)
+   tint(p,d);bake(p)
  }
  ground(cab,0,0,5.5,5)
  for(let s of [-1,1]){wall(cab,s*2.75,0,5,-s*PI/2);control(cab,screens.lift,s*2.51,1.92,0,3.2,-s*PI/2,'lift')}
@@ -91,7 +89,7 @@ export function interior(scene,screens){
  for(let s of [-1,1])wall(cab,s*2.27,-2.5,1.04)
  bake(cab)
  const seals=[-1,1].map(side=>{
-   const panel=group(cab,side*2.56,0,-2.305)
+   const panel=group(cab,side*2.56,0,-2.305);panel.userData.loose=true
    box(panel,cover,0,1.61,0,1.73,3.24,.103)
    mapped(panel,doorM,0,1.56,.058,1.63,3.11,1,1)
    box(panel,ink,side*-.79,1.6,.066,.13,3.17,.02)
@@ -113,7 +111,7 @@ export function interior(scene,screens){
  // Residential and service wings
  for(let j=2;j<6;j++){
    const s=j%2?1:-1,z=j<4?15:31,x=s*8.875
-   let p=rooms[j]=group(levels[1])
+   let p=rooms[j]=group(levels[1]);p.userData.whole=true
    ground(p,x,z,12.25,16)
    wall(p,15*s,z,16,-s*PI/2,true)
    for(let dir of [-1,1]){
@@ -153,7 +151,7 @@ export function interior(scene,screens){
      furnish(p,'lowtable',-10,18.58,PI/2,1.25);furnish(p,'vase',-10.4,18.5,0,.8,.51);furnish(p,'books',-9.5,18.6,.3,.7,.51);block(1,-10,18.58,2.51,1.04)
      // Motorized slats follow the privacy switch at the writing desk.
      for(let k=0;k<4;k++){
-       let blind=group(levels[1],-14.65,3.72,9+k*4)
+       let blind=group(levels[1],-14.65,3.72,9+k*4);blind.userData.loose=true
        for(let j=0;j<16;j++){
          box(blind,walnut,0,-.093-j*.18,0,.068,.155,3.8)
          box(blind,cover,-.045,-.106-j*.18,0,.045,.186,3.8)
@@ -231,12 +229,12 @@ export function interior(scene,screens){
        }
      }
    }
-   bake(p)
+   tint(p,1);bake(p)
  }
  const sprayGeo=new T.BufferGeometry(),sprayPoints=[]
  for(let x of [6.71,11.85])for(let z of [26.49,35.51])for(let j=0;j<100;j++)sprayPoints.push(x+(j%2?.47:-.47)+rand()*.34-.17,1.14+rand()*1.44,z+j%5-2+rand()*.18-.09)
  sprayGeo.setAttribute('position',new T.Float32BufferAttribute(sprayPoints,3))
- const mist=new T.Points(sprayGeo,new T.PointsMaterial({color:0xc1e6ed,size:.029,transparent:true,opacity:.64,depthWrite:false}))
+ const mist=new T.Points(sprayGeo,new T.PointsMaterial({color:0xc1e6ed,size:.045,map:dot,transparent:true,opacity:.64,depthWrite:false}))
  levels[1].add(mist)
  // Central power plant
  const e=group(levels[2])
@@ -303,7 +301,7 @@ export function interior(scene,screens){
  sign(e,'INJECTOR   /   FIELD REPAIR',0,2.74,22.28,3.27,.37)
  for(let y of [.26,4.15])ring(e,coil,0,y,19.58,2.72,.05)
  block(2,0,19.58,5.51,5.51)
- bake(e)
+ tint(e,2);bake(e)
  dress(levels,rooms,block)
  // The lock is part of the command corridor. Its second leaf is the station side.
  const pier=group(levels[0])
@@ -419,9 +417,10 @@ export function interior(scene,screens){
      built.get(deck)?.update(s,p,dt)
      // The ship's alarms do not colour the city's lights.
      const visible=room(x,z,deck),alert=s.alert&&!ashore(deck)
-     lightStrip.color.set(alert?0xff8b66:0xeef7ff).multiplyScalar(1.7*(1-s.blackout*(.64+.27*Math.cos(s.t*23)))*(1-.94*(p.dark||0)))
+     lightStrip.color.set(alert?0xff6f4b:0xf9fbfb).multiplyScalar((alert?1.3:1.7)*(1-s.blackout*(.64+.27*Math.cos(s.t*23)))*(1-.94*(p.dark||0)))
      // With the main lights out the same strips carry a low red emergency light.
      if(p.dark>0)lightStrip.color.lerp(emergency,p.dark*.96)
+     shine(lightStrip.color,alert?0:1-(p.dark||0),id=>id===2&&p.dim?.05:1);burn((1-s.blackout*(.7+.3*Math.cos(s.t*19)))*(1-(p.dark||0))*(alert?.5:1))
      glowLine.color.set(alert?0xff5726:0x62b6ff).multiplyScalar((alert?.71+.27*Math.cos(s.t*4.8):1)*(1-.8*(p.dark||0)));if(p.dark>0)glowLine.color.lerp(emergency,p.dark*.9)
      wash.cove.value.copy(lightStrip.color);wash.foot.value.copy(glowLine.color)
      for(let d=0;d<levels.length;d++)levels[d].visible=d===deck

@@ -1,9 +1,9 @@
 // What stands on the larger decks. One builder per kind of thing; the plan says where each goes.
 // A builder draws at the origin with its front toward +z, except seats and desks, which face -z.
-import {T,V,PI,tau,group,mesh,box,rounded,cyl,ring,pipe,oval,panel,halo,lit,finish,ivory,ink,rim,trim,silver,gold,red,creased,sign,bake,baking,rng} from './art.js'
+import {T,V,PI,tau,group,mesh,box,rounded,cyl,ring,pipe,oval,panel,halo,lit,finish,ivory,ink,rim,trim,silver,gold,red,creased,sign,bake,baking,rng,dot} from './art.js'
 import {furnish,potted} from './dress.js'
 import {serviceDeck,cloth} from './materials.js'
-import {seat,desk,bottle,walnut,pearl,ash,gloss,glowLine,lightStrip,shadow,shadowMat,blanket,sheet} from './joinery.js'
+import {tint,seat,desk,bottle,walnut,pearl,ash,gloss,glowLine,lightStrip,lampshade,shadow,shadowMat,blanket,sheet} from './joinery.js'
 import {build,glassPane,stone,springing} from './shells.js'
 import {tree,meadow,bed,clearance,water,soil,air} from './flora.js'
 import {rooms,deckOf,footprint,rise,FIRST,ashore} from './floors.js'
@@ -64,12 +64,15 @@ const fit={...civicFit,
  growrack(p,o,c){for(const x of [-1.15,1.15])for(const z of [-.38,.38])box(p,silver,x,1.6,z,.05,3.2,.05);for(let k=0;k<4;k++){rounded(p,ivory,0,.38+k*.76,0,2.3,.14,.8,.05);box(p,soil,0,.46+k*.76,0,2.1,.03,.62);box(p,sprout,0,1.06+k*.76,0,2.2,.02,.2);bed(p,[0,.46+k*.76,0],{seed:k+o.i,tall:.24+.06*k%.16,n:34,spread:.9}).scale.z=.36;pipe(p,silver,[-1.05,.6+k*.76,.32],[1.05,.6+k*.76,.32],.012)}},
  'bench-lab'(p,o,c){rounded(p,pearl,0,.45,0,3.2,.86,1,.05);rounded(p,gloss,0,.92,0,3.4,.05,1.2,.02);for(let i=0;i<5;i++)box(p,silver,-1.2+i*.6,.68,.51,.26,.02,.02);microscope(p,-.9,.95,0);for(let i=0;i<6;i++)flaskOn(p,.1+i*.17,.95,.1*sin(i*4),i);const s=group(p,1.15,1.2,-.1);s.rotation.y=-.25;rounded(s,gloss,0,.08,0,.86,.52,.03,.02);panel(s,c.pick(),0,.08,.018,.8,.44);cyl(s,silver,0,-.22,0,.02,.02,.14,12);ring(p,silver,.35,2.2,0,.5,.02);pipe(p,silver,[.35,2.2,-.5],[.35,4.4,-.5],.012);pipe(p,silver,[.35,2.2,.5],[.35,4.4,.5],.012);ring(p,lightStrip,.35,2.18,0,.48,.014)},
  bed(p){rounded(p,walnut,0,.22,0,1.5,.3,2.4,.06);rounded(p,sheet,0,.46,0,1.42,.22,2.3,.1);rounded(p,blanket,0,.52,-.32,1.46,.2,1.62,.09);rounded(p,sheet,0,.6,.5,1.44,.05,.26,.02);for(const x of [-.34,.34]){const w=rounded(p,sheet,x,.66,.86,.6,.16,.38,.08);w.rotation.x=-.22}rounded(p,navy,0,.86,1.22,1.6,1,.1,.05);box(p,warm,0,1.4,1.2,1.5,.014,.02);shadow(p,0,0,2.4,3.4,shadowMat)},
- nightstand(p){rounded(p,walnut,0,.26,0,.5,.5,.46,.04);box(p,silver,0,.3,.235,.2,.014,.01);lathe(p,pearl,[[0,.52],[.08,.52],[.03,.56],[.025,.76]]);lathe(p,warm,[[.13,.74],[.09,.94]])},
+ nightstand(p){rounded(p,walnut,0,.26,0,.5,.5,.46,.04);box(p,silver,0,.3,.235,.2,.014,.01);lathe(p,pearl,[[0,.52],[.08,.52],[.03,.56],[.025,.76]]);lathe(p,lampshade,[[.13,.74],[.09,.94]])},
  wardrobe(p){rounded(p,walnut,0,1.22,0,1.86,2.44,.66,.03);for(let i=0;i<3;i++){rounded(p,ash,-.61+i*.61,1.24,.335,.58,2.3,.02,.008);box(p,silver,-.36+i*.61,1.2,.355,.012,.4,.02)}box(p,warm,0,2.46,.3,1.7,.012,.02)},
  workdesk(p,o,c){rounded(p,walnut,0,.74,0,1.86,.05,.76,.02);for(const x of [-.84,.84])rounded(p,ivory,x,.36,0,.05,.72,.7,.02);const s=group(p,-.2,1.1,-.24);rounded(s,gloss,0,0,0,.84,.5,.03,.02);panel(s,c.pick(),0,0,.018,.78,.44);cyl(s,silver,0,-.28,0,.02,.02,.14,12);furnish(p,'books',.6,0,.3,.9,.77);lathe(p,pearl,[[0,.77],[.07,.77],[.02,.8],[.018,1.2]],.7,0,-.2);oval(p,warm,.7,1.22,-.2,.06,.03,.06)},
  biobed(p,o,c){lathe(p,pearl,[[.5,0],[.42,.06],[.24,.2],[.24,.6],[.4,.7]],0,0,.2);rounded(p,pearl,0,.78,.1,1.06,.18,2.24,.08);rounded(p,navy,0,.9,.1,.94,.1,2.1,.05);const h=rounded(p,navy,0,1.02,-.74,.9,.1,.7,.05);h.rotation.x=.35;rounded(p,linen,0,1.16,-.86,.52,.1,.32,.05);curve(p,pearl,[[-.72,.7,-.2],[-.74,1.5,-.2],[-.5,2,-.2],[0,2.16,-.2],[.5,2,-.2],[.74,1.5,-.2],[.72,.7,-.2]],.075);curve(p,glowLine,[[-.64,.8,-.2],[-.66,1.48,-.2],[-.44,1.92,-.2],[0,2.07,-.2],[.44,1.92,-.2],[.66,1.48,-.2],[.64,.8,-.2]],.012);screenOn(p,c.boards.medical.material,0,2.55,-1.18,1.6,.78,0,.1);shadow(p,0,.1,2.4,3.6,shadowMat)},
  island(p,o,c){rounded(p,pearl,0,.5,0,3.4,1,1.3,.2);rounded(p,gloss,0,1.03,0,3.6,.06,1.5,.025);box(p,glowLine,0,.08,0,3.3,.02,1.32);for(const s of [-1,1]){const g=group(p,s*.95,1.36,0);g.rotation.y=s>0?.5:-.5;rounded(g,gloss,0,.05,0,1,.56,.03,.02);panel(g,s>0?c.boards.medical.material:c.screens.habitat,0,.05,.018,.94,.5);panel(g,s>0?c.screens.habitat:c.boards.medical.material,0,.05,-.018,.94,.5).rotation.y=PI}for(let i=0;i<4;i++)furnish(p,'stool',-1.2+i*.8,i%2?1.15:-1.15,0,.9);ring(p,rim,0,3.6,0,1.5,.07);ring(p,lightStrip,0,3.55,0,1.5,.045);for(let i=0;i<3;i++){const a=i*tau/3;pipe(p,silver,[sin(a)*1.5,3.6,cos(a)*1.5],[sin(a)*.5,4.44,cos(a)*.5],.014)}},
- cabinetry(p,o){rounded(p,pearl,0,.46,0,3.1,.9,.66,.03);rounded(p,gloss,0,.94,0,3.2,.05,.74,.02);rounded(p,pearl,0,2.3,-.14,3.1,1,.4,.03);for(let i=0;i<5;i++){box(p,trim,-1.24+i*.62,.46,.335,.006,.8,.01);box(p,silver,-1.24+i*.62+.24,.7,.345,.16,.014,.016);panel(p,glass,-1.24+i*.62,2.3,.07,.58,.9);for(let k=0;k<4;k++)flaskOn(p,-1.42+i*.62+k*.12,1.9+(k%2)*.44,-.04,i+k)}box(p,lightStrip,0,1.79,.02,2.9,.012,.05)},
+ cabinetry(p,o){rounded(p,pearl,0,.46,0,3.1,.9,.66,.03);rounded(p,gloss,0,.94,0,3.2,.05,.74,.02);for(let i=0;i<5;i++){box(p,trim,-1.24+i*.62,.46,.335,.006,.8,.01);box(p,silver,-1.24+i*.62+.24,.7,.345,.16,.014,.016)}
+   // Glass cases above, unless it stands under a window.
+   if(o.low){for(let k=0;k<5;k++)flaskOn(p,-1.3+k*.14,.97,-.1,k);return}
+   rounded(p,pearl,0,2.3,-.14,3.1,1,.4,.03);for(let i=0;i<5;i++){panel(p,glass,-1.24+i*.62,2.3,.07,.58,.9);for(let k=0;k<4;k++)flaskOn(p,-1.42+i*.62+k*.12,1.9+(k%2)*.44,-.04,i+k)}box(p,lightStrip,0,1.79,.02,2.9,.012,.05)},
  optable(p,o,c){lathe(p,pearl,[[.56,0],[.5,.06],[.2,.16],[.2,.66],[.5,.76]]);rounded(p,silver,0,.8,0,.9,.08,2.3,.03);rounded(p,navy,0,.88,0,.76,.09,2.16,.04);for(const [x,z,r] of [[-.5,-.3,.52],[.55,.1,.42]]){lathe(p,pearl,[[0,.14],[r*.6,.12],[r,.02],[r,-.02],[0,-.02]],x,2.5,z);for(let i=0;i<7;i++){const a=i/7*tau;cyl(p,lightStrip,x+sin(a)*r*.62,2.475,z+cos(a)*r*.62,.07,.07,.01,18)}cyl(p,lightStrip,x,2.475,z,.07,.07,.01,18);curve(p,ivory,[[x,2.62,z],[x*.6,3.2,z*.4],[x*.1,3.5,0],[0,4.4,0]],.035)}for(const s of [-1,1]){const g=group(p,s*1.4,0,-.8);cyl(g,rubber,0,.05,0,.26,.3,.1,24);pipe(g,silver,[0,.1,0],[0,1.5,0],.025);screenOn(g,c.boards.medical.material,0,1.7,0,.9,.44,-s*.6);rounded(g,pearl,0,1,0,.44,.5,.36,.05)}shadow(p,0,0,3,3.6,shadowMat)},
  column(p){cyl(p,pearl,0,2.25,0,.56,.56,4.4,40);for(const y of [.5,1.2,3.6])ring(p,glowLine,0,y,0,.565,.012);for(let i=0;i<6;i++){const a=i/6*tau;box(p,silver,sin(a)*.56,2.3,cos(a)*.56,.03,4.2,.02,0,a)}},
  containment(p,o,c){lathe(p,pearl,[[1.5,0],[1.5,.5],[1.36,.62],[1.2,.64],[0,.64]],0,0,0,64);lathe(p,pearl,[[0,3.5],[1.2,3.5],[1.36,3.54],[1.5,3.7],[1.5,4.44]],0,0,0,64);mesh(p,new T.CylinderGeometry(1.22,1.22,2.9,56,1,true),glass,0,2.07,0);ring(p,glowLine,0,.64,0,1.26,.03);ring(p,glowLine,0,3.5,0,1.26,.03);const g=group(p,0,2.05,0);g.userData.keep=true;for(let i=0;i<7;i++){const s=mesh(g,rockShape,crystal,sin(i*2.4)*.22,(i-3)*.12,cos(i*2.4)*.22);s.scale.set(.14,.42-.03*i,.14);s.rotation.set(i*.5,i,.4*i)}halo(p,0,2.05,0,2.6,2.6,0x7f9dff,.35);c.keep.push({update(s){g.rotation.y=s.t*.35;g.position.y=2.05+.09*sin(s.t*.9)}})},
@@ -120,7 +123,7 @@ function hologram(p){
 // Fountain water: arcs of drops from the upper bowl, as one set of points.
 function jets(p){
  const n=520,pos=new Float32Array(n*3),g=new T.BufferGeometry(),r=rng(9),seed=Array.from({length:n},()=>[r(),r()*tau,r()]);g.setAttribute('position',new T.BufferAttribute(pos,3))
- const o=new T.Points(g,new T.PointsMaterial({color:0xdff3ff,size:.032,transparent:true,opacity:.6,depthWrite:false}));o.userData.keep=true;o.frustumCulled=false;p.add(o)
+ const o=new T.Points(g,new T.PointsMaterial({color:0xdff3ff,size:.05,map:dot,transparent:true,opacity:.75,depthWrite:false}));o.userData.keep=true;o.frustumCulled=false;p.add(o)
  return {update(s){for(let i=0;i<n;i++){const [a,b,c]=seed[i],arm=Math.floor(i%8),t=(s.t*.85+a)%1,turn=arm/8*tau+(b-3)*.012,up=arm%2;const v=up?1.05:.62,R=.15+t*v*(1+c*.05),y=2.2+t*(up?2.5:1.9)-t*t*(up?4.3:3.7);pos[i*3]=sin(turn)*R;pos[i*3+1]=max(.44,y);pos[i*3+2]=cos(turn)*R}g.attributes.position.needsUpdate=true}}
 }
 // Things that live in the tanks: soft bells that pulse, or a small shoal.
@@ -212,6 +215,7 @@ export function* outfit(deck,level,{gate,screens}){
  for(const [i,[kind,x,z,yaw=0,o={}]] of plan.fit.entries()){const g=group(goods,x,rise(x,z,deck),z);g.rotation.y=yaw;const before=footprint([kind,x,z,yaw,o]);if(before&&!/tree|plant|pond|water|fountain|stage|stack|cafe|bed|biobed|loader|optable/.test(kind)){const f=footprint([kind,x,z,0,o]);if(f[0]<5&&f[1]<5)shadow(g,0,0,f[0]*1.35,f[1]*1.5,shadowMat)}fit[kind](g,{...o,i},c);yield}
  for(const r of rooms)if(r.deck===deck){const more=trims[r.use]?.(goods,r,c);if(more?.next)yield*more;yield}
  if(ashore(deck))whitewash(level)
+ tint(level,deck)
  yield*baking(p);yield*baking(goods);level.updateMatrixWorld(true);waters.forEach(w=>w.place())
  let last=-1
  return {boards:list,update(s,at,dt){

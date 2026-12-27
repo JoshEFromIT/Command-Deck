@@ -54,6 +54,20 @@ for(let d=0;d<decks.length;d++){
  panels.update(s,p);facilities.update(s,p);faults.update(s,p)
  assert(inside.levels[d].visible)
 }
+{// What light finds on each deck of the ship. Rooms without a window are tight, a window shows the
+ // sky, every room sees lamps, and its reflections are taken from a spot with air around it.
+ const {survey}=await import('./dist/radiance.js'),{grid,fill,meet,cube,OUTSIDE}=await import('./dist/voxels.js'),{zones}=await import('./dist/rooms.js'),{rooms}=await import('./dist/floors.js')
+ const glazed=new Set([0,2,3,4,5,14,...rooms.filter(r=>r.view&&!r.passage).map(r=>r.id)]),shut=new Set([6,8,16,18,19,21,22,26,44,46,49,51,52,53,54,55,56,57,58]),end=it=>{let r;do r=it.next();while(!r.done);return r.value}
+ for(let d=0;d<decks.length;d++){
+   const {parts,lamps}=end(survey([[inside.levels[d]],[inside.cab,-6*d-inside.cab.position.y]])),g=end(fill(grid(zones(d,false)),parts))
+   for(const {id,eye} of zones(d,false)){
+     const n=500,clear=g.data[cube(g,...eye)*4+3];let sky=0,light=0;assert(clear<128&&clear*g.size>.7,'room '+id+' takes its reflections from inside something')
+     for(let i=0;i<n;i++){const y=1-(2*i+1)/n,r=Math.sqrt(1-y*y),t=i*2.3999632,{at}=meet(g,eye,[Math.cos(t)*r,y,Math.sin(t)*r]),o=at*4;assert(at>=0,'light cannot leave the grid');if(g.data[o]===OUTSIDE)sky+=1/n;else if(lamps[g.data[o+1]])light+=g.data[o+2]/255/n}
+     assert(shut.has(id)?sky===0:glazed.has(id)?sky>.006:sky<.02,'room '+id+' sees '+(sky*100).toFixed(1)+' % sky');assert(light>.002,'room '+id+' has no lamps in sight: '+light.toFixed(4))
+   }
+ }
+ console.log('Light reaches every room and leaks into none')
+}
 // Damage seen from inside: every opening can be reached on foot, cuts the walls it is in,
 // drags people toward it, and gives the walls back when the ship is whole again.
 {

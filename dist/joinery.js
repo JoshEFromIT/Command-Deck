@@ -3,15 +3,33 @@ import {potted,furnish} from './dress.js'
 import {veneer,upholsteryM,mapped,bulkhead,headliner,floorM,cloth,pile} from './materials.js'
 import {viewport} from './fittings.js'
 import {coat} from './livery.js'
+import {zones} from './rooms.js'
 import {T,PI,V,group,paint,lit,finish,molded,mesh,box,cyl,pipe,ice,ink,rim,trim,silver,rounded,creased,panel} from './art.js'
-export const upholstery=upholsteryM,pearl=coat(molded(0xffffff,.36),0x6d7985,0xc4ced8),alloy=silver,ash=coat(molded(0xffffff,.55),0x4c5762,0x8d99a6),blanket=pile(0x51677d,3),sheet=cloth(0xc9d3dc,2.5)
+export const upholstery=upholsteryM,pearl=coat(molded(0xffffff,.36),0xc7cbcf,0xe3e6e9),alloy=silver,ash=coat(molded(0xffffff,.55),0x90979e,0xb8bfc6),blanket=pile(0x51677d,3),sheet=cloth(0xc9d3dc,2.5)
 
 export const deckSurface=floorM
 export const walnut=veneer
-export const lightStrip=lit(0xf4faff)
-export const glowLine=lit(0x62b6ff)
+// What the main lights and the marker lines look like; `gain` is how much more light they give than that.
+export const lightStrip=lit(0xf4faff),glowLine=lit(0x62b6ff),lampshade=lit(0xffd3a0)
+lightStrip.userData.gain=7;glowLine.userData.gain=1.6;lampshade.userData.gain=12
+// Every room has its own white, from candle to daylight, and what stands in it colours the light
+// further, so it is kept near to white. `tint` gives the strips in what has just
+// been built the white of the room they hang in, `shine` switches all of them.
+const whites=new Map(),plain=new T.Color(0xfff8f0)
+export function tint(root,deck){
+ const list=zones(deck,true),at=V();root.updateWorldMatrix(true,true)
+ root.traverse(o=>{
+   if(o.material!==lightStrip)return
+   if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere()
+   at.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld)
+   const r=list.find(({low,high})=>at.x>=low[0]&&at.x<=high[0]&&at.z>=low[2]&&at.z<=high[2]);if(!r)return
+   const key=r.dims?r.id:r.tone;if(!whites.has(key)){const m=lit(0xffffff);m.userData={gain:lightStrip.userData.gain,white:new T.Color(r.tone).lerp(plain,.4),id:r.id};whites.set(key,m)}
+   o.material=whites.get(key)
+ })
+}
+export function shine(colour,own,level=()=>1){for(const m of whites.values()){const {white:w,id}=m.userData,k=level(id);m.color.setRGB(colour.r*(1+(w.r-1)*own)*k,colour.g*(1+(w.g-1)*own)*k,colour.b*(1+(w.b-1)*own)*k)}}
 export const gloss=finish(0x070c12,.2,.09)
-export const runner=pile(0x566f8e,1.6),rugs=[[0x3a4b60,0x71859c],[0x465362,0x8d9aa8],[0x4d5863,0xa3aeb9],[0x434f58,0x7d8b93]].map(([dark,light])=>coat(pile(dark,1.6),dark,light))
+export const runner=pile(0x4a525f,1.6),rugs=[[0x3a4b60,0x71859c],[0x465362,0x8d9aa8],[0x4d5863,0xa3aeb9],[0x434f58,0x7d8b93]].map(([dark,light])=>coat(pile(dark,1.6),dark,light))
 export function plant(p,x,z,size=1){
  shadow(p,x,z,1.77*size,1.77*size,shadowMat)
  potted(p,x,z,size)
@@ -132,7 +150,7 @@ export function wall(p,x,z,w,yaw=0,window=false){
  }
  box(q,rim,0,.075,0,w,.15,.24);box(q,glowLine,0,.162,0,w,.012,.236)
  // Ceiling cove: a shallow shelf with the light concealed above its edge.
- box(q,pearl,0,4.32,0,w,.36,.46);box(q,lightStrip,0,4.128,0,w,.02,.4)
+ box(q,pearl,0,4.32,0,w,.36,.46);for(const s of [-1,1])box(q,lightStrip,0,4.128,.1*s,w,.02,.2)
 }
 export function instrument(p,x,z,turn,w,screen){
  let g=group(p,x,0,z);g.rotation.y=turn

@@ -4,11 +4,18 @@ import {T,group,box,rim,slim} from './art.js'
 import {GLTFLoader} from './assets/loader.js'
 const cache=new Map(),loader=new GLTFLoader()
 let waiting=0
+// Shades of the lamps among the models. They shine, dim and go out with the ship's own lights.
+const shades=new Set()
+export function burn(k){for(const m of shades)m.emissiveIntensity=1.5*k}
+function wick(root){root.traverse(o=>{const m=o.material;if(m&&/lamp.*glass/.test(m.name)){m.emissive.setRGB(.8,.62,.42);m.emissiveMap=m.map}
+ if(!m?.emissive||m.emissive.r<.2)return;shades.add(m);m.userData.glow=()=>{const {r,g,b}=m.emissive,k=m.emissiveIntensity*7;return [r*k,g*k*.86,b*k*.7]}})}
 // True once every model asked for so far has arrived or failed.
 export const furnished=()=>waiting===0
+// Black leather swallows the light of a whole room. This one is dyed the brown of a saddle.
+const dyed={'furniture/couch':[8.2,3.2,1.3]}
 // `size` fits a model to a space; without it the scan keeps its real dimensions.
 function instance(parent,name,x,y,z,{size,scale=1,yaw=0,part=''}={}){
- if(!cache.has(name))cache.set(name,loader.loadAsync('assets/'+name+'.glb').then(g=>{if(!/plant|tree|herb/.test(name))slim(g.scene,512);return g}))
+ if(!cache.has(name))cache.set(name,loader.loadAsync('assets/'+name+'.glb').then(g=>{if(!/plant|tree|herb/.test(name))slim(g.scene,512);wick(g.scene);if(dyed[name])g.scene.traverse(o=>o.material?.color.setRGB(...dyed[name]));return g}))
  waiting++
  return cache.get(name).then(({scene})=>{
    const object=(part?scene.getObjectByName('modular_industrial_pipes_01_'+part):scene).clone(true)

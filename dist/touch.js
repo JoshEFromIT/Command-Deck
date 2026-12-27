@@ -6,18 +6,22 @@
 export const slop=14                  // how far, in points, a finger may wander and still be tapping
 export const linger=.22               // seconds on the Orders button before the wheel opens under the finger
 export function taps(now=()=>performance.now()){
- const held=new Map();let last=null
+ const held=new Map(),due=[]
+ const expect=(x,y)=>{due.push({x,y,t:now()});if(due.length>4)due.shift()}
  return {
   press(id,x,y,what){held.set(id,{x,y,what})},
   move(id,x,y){const h=held.get(id);if(h&&Math.hypot(x-h.x,y-h.y)>slop)held.delete(id)},
   // What was tapped, if this was a tap.
-  lift(id,x,y){const h=held.get(id);held.delete(id);if(!h||Math.hypot(x-h.x,y-h.y)>slop)return null;last={x,y,t:now()};return h.what},
+  lift(id,x,y){const h=held.get(id);held.delete(id);if(!h||Math.hypot(x-h.x,y-h.y)>slop)return null;expect(x,y);return h.what},
   drop(id){held.delete(id)},
   clear(){held.clear()},
   // A gesture ended here that was dealt with elsewhere.
-  note(x,y){last={x,y,t:now()}},
-  // Is this click only what the browser makes of a tap that has been dealt with?
-  echo(x,y){const own=!!last&&now()-last.t<700&&Math.hypot(x-last.x,y-last.y)<slop*2;last=null;return own}
+  note:expect,
+  // Is this click only what the browser makes of a tap that has been dealt with? Each tap has one.
+  // While the page is busy it can take seconds to come, and by then something else lies there.
+  echo(x,y){const i=due.findIndex(q=>now()-q.t<6000&&Math.hypot(x-q.x,y-q.y)<slop*2);due.splice(0,i+1);return i>=0},
+  // From here on the clicks are a mouse's own.
+  mouse(){due.length=0}
  }
 }
 // The stick stands wherever the thumb comes down near it, so landing beside its middle is not a

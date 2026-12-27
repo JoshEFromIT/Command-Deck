@@ -63,7 +63,7 @@ const brushed=(color,metalness,roughness)=>{const m=grain.clone();m.color.set(co
 // Moulded composite: plain colour, with the gloss broken up by wiping and handling.
 const wiped=tile('satin-arm')
 export const molded=(color,roughness=.5,metalness=.02,options)=>finish(color,metalness,roughness*2,{roughnessMap:wiped,...options})
-export const ivory=coat(molded(0xffffff,.34),0x77838f,0xcbd4dc),ink=molded(0x141b23,.42,.3),silver=brushed(0xb9c1c9,1,.74),rim=brushed(0x4a5561,.9,.8),trim=brushed(0x8fa3b8,1,.66)
+export const ivory=coat(molded(0xffffff,.34),0xcdd2d6,0xe8ebed),ink=molded(0x141b23,.42,.3),silver=brushed(0xb9c1c9,1,.74),rim=brushed(0x4a5561,.9,.8),trim=brushed(0x8fa3b8,1,.66)
 export const white=lit(0xf5ffff),ice=lit(0x8fdcea),gold=lit(0xffbb65),blue=lit(0x1688eb),red=lit(0xff352d),black=lit(0x030a12)
 export function mesh(p,g,m,x=0,y=0,z=0){
   const o=new T.Mesh(g,m);o.position.set(x,y,z);p.add(o)
@@ -174,6 +174,8 @@ export const haloMap=paint(256,256,(a)=>{
   ;[[0,1],[.085,.74],[.21,.38],[.48,.1],[.75,.026],[1,0]].forEach(([s,v])=>g.addColorStop(s,'rgba(255,255,255,'+v+')'))
   a.fillStyle=g;a.fillRect(0,0,256,256)
 })
+// A soft round spot, for drops and dust that would otherwise be little squares.
+export const dot=paint(32,32,(a,w)=>{const g=a.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'#fff');g.addColorStop(.35,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');a.fillStyle=g;a.fillRect(0,0,w,w)})
 export function halo(p,x,y,z,w,h,col,opacity=1){
   let o=new T.Sprite(new T.SpriteMaterial({map:haloMap,toneMapped:false,color:col,blending:T.AdditiveBlending,depthWrite:false,opacity}))
   o.position.set(x,y,z);o.scale.set(w,h,1);p.add(o);return o

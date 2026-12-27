@@ -764,7 +764,9 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
 {// What a finger means: taps without the browser's clicks, the stick, and choosing on the wheel.
  const {taps,chooser,under,deflect,slop}=await import('./dist/touch.js');let t=0;const f=taps(()=>t)
  f.press(1,50,50,'key');assert.equal(f.lift(1,54,52),'key');assert(f.echo(54,52),'the click that follows a tap is not a second one');assert(!f.echo(54,52),'the next click is')
- f.press(1,50,50,'key');t+=2000;assert.equal(f.lift(1,50,50),'key','a slow tap is a tap');t+=900;assert(!f.echo(50,50),'a click long after the tap is one of its own')
+ f.press(1,50,50,'key');t+=2000;assert.equal(f.lift(1,50,50),'key','a slow tap is a tap');t+=3000;assert(f.echo(50,50),'its click may come late, when the page is busy')
+ f.press(1,50,50,'key');f.lift(1,50,50);f.press(1,50,50,'key');f.lift(1,50,50);assert(f.echo(50,50)&&f.echo(50,50)&&!f.echo(50,50),'two quick taps have two clicks')
+ f.press(1,50,50,'key');f.lift(1,50,50);f.mouse();assert(!f.echo(50,50),'a mouse makes its clicks itself')
  f.press(1,50,50,'key');f.move(1,50,51+slop);assert.equal(f.lift(1,50,50),null,'a finger that wandered was not tapping')
  f.press(1,0,0,'stick');f.press(2,300,300,'key');assert.equal(f.lift(2,300,300),'key','one finger taps while another holds')
  const c=chooser((x,y)=>{const r=Math.hypot(x,y);return r<40?'hub':r>110?'outside':'order'}),go=(from,to,by)=>{c.begin(1,...from,by);c.move(1,...to);return c.end(1,...to)}
@@ -805,6 +807,26 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  for(const code of Object.keys(keys))assert.ok(written.has(label(code)),'the help page leaves out '+code+' ('+keys[code]+')')
  assert.equal(padName.length,bindings.length);for(const b of padName)assert.ok(pads.has(b),'the help page leaves out gamepad '+b)
  console.log('Help page covers every control')
+}
+{// Light travels through a grid of cubes made from the triangles of a deck. In a room with one window
+ // the distances are exact, rays end where geometry says, a lamp keeps its surface however it lies,
+ // and a rail stops a part of the light only.
+ const {grid,fill,cube,meet,OUTSIDE}=await import('./dist/voxels.js'),still=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]
+ const quad=(a,b,c,d)=>[...a,...b,...c,...a,...c,...d],part=(pos,more)=>({pos:new Float32Array(pos.flat()),count:pos.flat().length/9,matrix:still,...more})
+ const room=[[[0,0,0],[0,0,8],[6,0,8],[6,0,0]],[[0,4,0],[6,4,0],[6,4,8],[0,4,8]],[[0,0,0],[0,4,0],[0,4,8],[0,0,8]],[[6,0,0],[6,0,8],[6,4,8],[6,4,0]],[[0,0,8],[0,4,8],[6,4,8],[6,0,8]],
+  [[0,0,0],[2,0,0],[2,4,0],[0,4,0]],[[4,0,0],[6,0,0],[6,4,0],[4,4,0]],[[2,0,0],[4,0,0],[4,1,0],[2,1,0]],[[2,3,0],[4,3,0],[4,4,0],[2,4,0]]].map(q=>quad(...q))
+ const make=parts=>{const g=grid([{low:[0,0,0],high:[6,4,8]}]);for(const _ of fill(g,parts));return g},seed=(n=>()=>((n=Math.imul(n^n>>>15,1|n)+0x6d2b79f5|0)>>>0)/4294967296)(7)
+ const g=make([part(room,{skin:3})]),[nx,ny,nz]=g.n,taken=i=>g.data[i*4+3]>127
+ for(let i=0,n=0;n<300;i+=97){const at=i%(nx*ny*nz),x=at%nx,y=Math.floor(at/nx)%ny,z=Math.floor(at/nx/ny);if(!x||!y||!z||x>nx-2||y>ny-2||z>nz-2||taken(at))continue;n++
+   let near=99;for(let c=0;c<nz;c++)for(let b=0;b<ny;b++)for(let a=0;a<nx;a++)if(taken(a+nx*(b+ny*c)))near=Math.min(near,Math.max(Math.abs(a-x),Math.abs(b-y),Math.abs(c-z)));assert.equal(g.data[at*4+3],near,'the way that is clear')}
+ let steps=0;for(let i=0;i<3000;i++){const z=1-2*seed(),f=6.2832*seed(),r=Math.sqrt(1-z*z),d=[r*Math.cos(f),z,r*Math.sin(f)],from=[.3+5.4*seed(),.3+3.4*seed(),.3+7.4*seed()],hit=meet(g,from,d);steps+=hit.steps
+   const k=-from[2]/d[2],x=from[0]+d[0]*k,y=from[1]+d[1]*k,out=d[2]<0&&x>2&&x<4&&y>1&&y<3,edge=d[2]<0&&Math.min(Math.abs(x-2),Math.abs(x-4),Math.abs(y-1),Math.abs(y-3))<.26;if(!edge)assert.equal(g.data[hit.at*4]===OUTSIDE,out,'a ray finds the wall or the window')}
+ assert(steps/3000<12,'long free stretches are crossed in one step')
+ // Strips of the same size, straight and askew, across cubes and inside one.
+ for(const [turn,at] of [[0,[3,3.9,4]],[.4,[3.1,3.03,4.2]],[1.2,[2.9,2.4,3.7]]]){const c=Math.cos(turn),s=Math.sin(turn),strip=quad([-2,0,-.06],[2,0,-.06],[2,0,.06],[-2,0,.06]),h=make([part(room,{skin:3}),{pos:new Float32Array(strip),count:2,matrix:[c,0,-s,0,0,1,0,0,s,0,c,0,...at,1],lamp:1}]);let area=0
+   for(let i=0;i<h.data.length;i+=4)if(h.data[i+2]>0&&h.data[i]!==OUTSIDE)area+=h.data[i+2]/255*(h.data[i+3]-128)/127*h.size**2;assert(Math.abs(area/.48-.8)<.25,'a strip gives as much light as it has surface, however it lies: '+area.toFixed(2))}
+ const rail=make([part(room,{skin:3}),part([quad([1,1,3.95],[5,1,3.95],[5,1.05,3.95],[1,1.05,3.95])],{skin:4})]),a=(rail.data[cube(rail,3,1.02,3.95)*4+3]-128)/127;assert(a>0&&a<.3,'a rail lets most of the light by')
+ console.log('Light passed')
 }
 {// Every sound the game asks for by name is in the mixer, and every recording is on disk.
  const {readdirSync,readFileSync,existsSync}=await import('node:fs'),{effects,alarms,others}=await import('./dist/sound.js'),{loops}=await import('./dist/hearing.js')

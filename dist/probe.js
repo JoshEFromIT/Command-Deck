@@ -46,13 +46,14 @@ export function probes(renderer,scene,source){
    // A room is photographed on entry, and again when its `mood` (alert, power, what stands in it)
    // changes. The first picture of its six sides is lit by the one before it, the second by the
    // first: one light bounce. It takes two sides a frame, so nobody waits; only the very first room
-   // is done at once.
+   // is done at once. True when a picture has just been finished.
    room({low,high,eye:[x,y,z]},place,mood,hidden){
-     const k=room;box.set(low);box.set(high,3);box[6]=x;box[7]=y;box[8]=z;box[9]=1;box[10]=.45
+     const k=room;let done=false;box.set(low);box.set(high,3);box[6]=x;box[7]=y;box[8]=z;box[9]=1;box[10]=.45
      if(last!==k){last=k;if(k.left)k.left=k.left>6?12:6}         // what was begun on the film has been overwritten
      if(k.place!==place||!k.left&&k.mood!==mood){k.place=place;k.mood=mood;k.left=12;k.at.set(x,y,z)}
      if(k.sheet)scene.environment=k.sheet.texture
-     for(let n=k.sheet?1:6;n&&k.left;n--){shoot(k,(12-k.left)%6,2,hidden);k.left-=2;if(k.left%6===0)develop(k)}
+     for(let n=k.sheet?1:6;n&&k.left;n--){shoot(k,(12-k.left)%6,2,hidden);k.left-=2;if(k.left%6===0){develop(k);done=true}}
+     return done
    },
    // Outdoors the view is refreshed all the time, one side a frame, or one in `every`, and lit by the
    // last picture, as it is when the eye sees it. Until the first is complete the scene keeps the

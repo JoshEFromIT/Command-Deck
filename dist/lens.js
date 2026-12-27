@@ -82,7 +82,7 @@ const streakPass=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;
     gl_FragColor=vec4(o/w,1.);
   }`
 // three's own chunks do the tone mapping and encoding, so both render paths share one curve.
-const develop=`varying vec2 st;uniform sampler2D source,bloom,streak,shade;uniform float strength,strain,seed,aspect,full;
+const develop=`varying vec2 st;uniform sampler2D source,bloom,streak,shade,meter;uniform float strength,strain,seed,aspect,full,used;
   float grain(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))+seed));}
   void main(){
     vec2 c=st-.5;float r=dot(c*vec2(min(aspect,1.8)/1.4,1.),c*vec2(min(aspect,1.8)/1.4,1.));
@@ -98,6 +98,8 @@ const develop=`varying vec2 st;uniform sampler2D source,bloom,streak,shade;unifo
       o+=texture2D(streak,st).rgb*vec3(.42,.78,1.)*strength*.55;
     }
     o*=1.-smoothstep(.16,1.05,r)*.42;
+    // The eye opens in a dim room and narrows in a bright one, though not all the way.
+    if(used>.001)o*=mix(1.,clamp(pow(.34/max(texture2D(meter,vec2(.5)).x,.01),.42),.66,1.75),used);
     gl_FragColor=vec4(o,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -114,7 +116,7 @@ export function lens(renderer){
   const up=pass(upsample,{texel:new T.Vector2(),gain:1},{blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,transparent:true})
   const smear=pass(streakPass,{texel:new T.Vector2()})
   const crease=pass(occlusion,{texel:new T.Vector2(),project:new T.Vector2(),range:new T.Vector2(),radius:.6,split:1}),settle=pass(soften,{texel:new T.Vector2()})
-  const print=pass(develop,{bloom:null,streak:null,shade:null,strength:.5,strain:0,seed:0,aspect:1,full:1},{toneMapped:true})
+  const print=pass(develop,{bloom:null,streak:null,shade:null,meter:null,used:0,strength:.5,strain:0,seed:0,aspect:1,full:1},{toneMapped:true})
   const air=airPasses(pass),cold=[down,up,smear,crease,settle,print,air.march,air.settle,air.cast],size=new T.Vector2(),target=(w,h,options)=>new T.WebGLRenderTarget(w,h,{type:supported?T.HalfFloatType:T.UnsignedByteType,depthBuffer:false,...options})
   const plate=(w,h,full)=>target(w,h,{samples:4,depthBuffer:true,...full&&{depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)}})
   let film,chain=[],streak,shade=[],lit,mist=[],grain=0,trial=null,asked=false
@@ -174,13 +176,14 @@ export function lens(renderer){
       const i=cold.findIndex(m=>renderer.properties.get(m).currentProgram.isReady());if(i<0)return cold.length>0
       const [m]=cold.splice(i,1);this.rehearse(()=>{screen.material=m;renderer.render(stage,view)},true);return cold.length>0
     },
-    // `indoors` says that the eye is in a room, and the rest of the scene outside it.
-    render(scene,camera,{strength=.5,strain=0,time=0,contact=.6,indoors=false,weather:state=null}={}){
+    // `indoors` says that the eye is in a room, and the rest of the scene outside it. `meter` holds how
+    // bright it is there, and `used` how much the eye goes by it.
+    render(scene,camera,{strength=.5,strain=0,time=0,contact=.6,indoors=false,meter=null,used=0,weather:state=null}={}){
       split=indoors?.5:1;eye=camera;scene.updateMatrixWorld()
       const full=this.enabled;renderer.getDrawingBufferSize(size)
       if(film?.width!==size.x||film?.height!==size.y||!film.depthTexture===full)allocate(size.x,size.y,full)
       const show=frame=>{
-        print.uniforms.full.value=+full;print.uniforms.strength.value=strength;print.uniforms.strain.value=strain
+        print.uniforms.full.value=+full;print.uniforms.meter.value=meter;print.uniforms.used.value=used;print.uniforms.strength.value=strength;print.uniforms.strain.value=strain
         print.uniforms.seed.value=time%1;print.uniforms.aspect.value=size.x/size.y;draw(print,frame,null)
       }
       if(!full){

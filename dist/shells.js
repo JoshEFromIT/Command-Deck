@@ -31,7 +31,7 @@ const courses=(base,tones,joint,flecks)=>paint(1024,1024,(a,w,h)=>{
 })
 const paving=finish(0xc4c9cc,.02,.34,{map:courses('#c9ccca',['#cfd1ce','#c6cac9','#d3d3ce','#c0c6c8'],'#9aa1a4',['#e6e5df','#aab0b2','#b8ab98','#8f989d'])}),night=finish(0xffffff,.12,.22,{map:courses('#1a2331',['#1b2534','#182130','#1e2938','#161f2c'],'#3b4656',['#33465e','#0e151f','#7a684a','#526a86'])})
 for(const m of [paving,night])m.map.wrapS=m.map.wrapT=T.RepeatWrapping
-const plush=pile(0x3b2a35,1.4),quiet=pile(0x4c5a6b,1.4),sand=pile(0x8a7a66,1.4)
+const plush=pile(0x3b2a35,1.4),quiet=pile(0x4c5a6b,1.4),sand=pile(0x7f776c,1.4)
 // Floor and the size of one repeat of it, by what a room is for.
 const surfaces={promenade:[terrazzo,2.4],theatre:[plush,2],library:[parquet,2.6],shop:[parquet,2.6],garden:[lawn,3.4],tea:[parquet,2.6],botany:[wet,1.6],cabin:[sand,2],gym:[parquet,2.6],pool:[wet,1.6],lightroom:[slate,2],cargo:[serviceDeck,2.4],stores:[serviceDeck,2.4],workshop:[serviceDeck,2.4],reactor:[serviceDeck,2.4],coolant:[serviceDeck,2.4],surgery:[wet,1.6],sickbay:[wet,1.6],lab:[wet,1.6],operations:[quiet,2],briefing:[quiet,2],
  concourse:[paving,3],atrium:[paving,3],fleet:[night,3],dome:[night,3],registry:[quiet,2],personnel:[quiet,2],drydock:[quiet,2],council:[parquet,2.6],archive:[parquet,2.6],lounge:[parquet,2.6],inn:[parquet,2.6],family:[parquet,2.6],yard:[serviceDeck,2.4],ward:[wet,1.6],theatres:[wet,1.6],pharmacy:[wet,1.6],park:[lawn,3.4]}
@@ -54,7 +54,7 @@ function upper(p,axis,at,a,b,top,sides,from=4.6){
 }
 // A ribbed vault. The haunches are solid and carry the lamps; the crown is open to the stars.
 export const springing=r=>r.h-Math.min(r.arch||5.8,(r.x[1]-r.x[0])*.19)
-const vaulting=coat(molded(0xffffff,.5),0x6d7883,0xc4cdd6);vaulting.side=T.DoubleSide;vaulting.userData.civic=0xdbe2e8
+const vaulting=coat(molded(0xffffff,.5),0xbcc1c6,0xdadee2);vaulting.side=T.DoubleSide;vaulting.userData.civic=0xdbe2e8
 function vault(p,r,sun){
  const cx=(r.x[0]+r.x[1])/2,half=(r.x[1]-r.x[0])/2,low=springing(r),tall=r.h-low,[z0,z1]=r.z,long=z1-z0,n=Math.round(long/6.4)
  const on=(t,k=1)=>[cx-half*k*Math.cos(t),low+tall*k*Math.sin(t)]

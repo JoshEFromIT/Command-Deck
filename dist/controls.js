@@ -67,6 +67,7 @@ export function controls(ui){
  document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();ui.pause()}})
  addEventListener('pointerdown',e=>{
    switchTo(false);ui.unlock();ui.stir()
+   if(e.pointerType==='mouse')tapping.mouse()
    const btn=e.target.closest('button,[data-act]'),act=btn?.dataset.act
    if(ui.onWheel()&&!btn){if(!choice.busy)choice.begin(e.pointerId,e.clientX,e.clientY);return}
    if(btn&&holds.includes(act)){

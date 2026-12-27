@@ -8,13 +8,13 @@ export const FIRST=6,BASE=20            // first deck and first room number desc
 
 // x and z are the extents; h the ceiling. `view` names the glazed sides: f fore, a aft, p port,
 // s starboard, r roof. `part` is the section of the hull a hit must strike to be felt here.
-const passage=(name,fore,more)=>({name,x:[-2.75,2.75],z:[fore,39],lamp:.45,passage:true,...more})
+const passage=(name,fore,more)=>({name,x:[-2.75,2.75],z:[fore,39],lamp:.45,tone:0xf3f5f8,passage:true,...more})
 const cabins=[29,19,9,-1].flatMap((z,i)=>[-1,1].map(s=>({name:'Cabin 10-'+String(i*2+(s<0?1:2)).padStart(2,'0'),use:'cabin',style:(i*2+(s>0?1:0)*3)%4,x:s<0?[-12.5,-2.75]:[2.75,12.5],z:[z,z+10],view:s<0?'p':'s',tone:0xffe6cc,lamp:.6,part:s<0?'port':'starboard'})))
 const ship=[
  {name:'Operations',tone:'cool',rooms:[
   passage('Operations corridor',29,{part:'bridge'}),
   {name:'Operations centre',use:'operations',x:[-12,12],z:[3,29],h:7.4,tone:0xcfe2ff,lamp:.62,part:'bridge',enter:[0,26,0]},
-  {name:'Computer core',use:'computer',x:[2.75,14],z:[29,39],tone:0xbfdcff,lamp:.5,part:'bridge'},
+  {name:'Computer core',eye:[8.7,2.3,31],use:'computer',x:[2.75,14],z:[29,39],tone:0xbfdcff,lamp:.5,part:'bridge'},
   {name:'Briefing room',use:'briefing',x:[-14,-2.75],z:[29,39],view:'p',tone:0xffecd6,lamp:.6,part:'bridge'}
  ],doors:[[0,29,0,'OPERATIONS'],[2.75,34,1,'COMPUTER CORE'],[-2.75,34,1,'BRIEFING ROOM']],
  rises:[{x:[-12,-7.2],z:[3,29],y:.96},{x:[7.2,12],z:[3,29],y:.96}],
@@ -46,7 +46,7 @@ const ship=[
   passage('Arboretum lobby',31,{part:'port'}),
   {name:'Arboretum',use:'garden',x:[-17,17],z:[-9,31],h:14.5,view:'rps',tone:0xfff4d8,lamp:.9,part:'port',enter:[0,28.6,0]},
   {name:'Tea house',use:'tea',x:[-13,-2.75],z:[31,39],view:'p',tone:0xffdcb0,lamp:.55,part:'port'},
-  {name:'Botany laboratory',use:'botany',x:[2.75,13],z:[31,39],view:'s',tone:0xeaffdf,lamp:.7,part:'starboard'}
+  {name:'Botany laboratory',eye:[7.7,2.3,36.2],use:'botany',x:[2.75,13],z:[31,39],view:'s',tone:0xeaffdf,lamp:.7,part:'starboard'}
  ],doors:[[0,31,0,'ARBORETUM'],[-2.75,35,1,'TEA HOUSE'],[2.75,35,1,'BOTANY']],
  rises:[{x:[-6,6],z:[-9,-3.4],y:1.2}],stairs:[{x:[-2.2,2.2],z:[-3.4,-1],from:1.2,to:0,along:'z'}],
  fit:[['pond',8.2,9.5,0],...[[-12.6,25,9.4,0],[-6.6,20.4,8,1],[-14,15.6,10.4,0],[-7.4,8.6,9,2],[-13.4,3.8,9.6,1],[-9.6,-4.4,8,0],[13.6,26.2,9.2,1],[6.4,24.4,7.6,2],[14.6,18.6,8.6,0],[14.2,-1.6,9.8,1],[8.8,-5.4,8.4,0],[4.2,17.2,6.6,2]].map(([x,z,size,kind],i)=>['tree',x,z,i,{size,kind,ground:true}]),
@@ -68,12 +68,12 @@ const ship=[
 
  {name:'Medical and research',tone:'cool',rooms:[
   passage('Research corridor',9,{view:'f',part:'starboard'}),
-  {name:'Main sickbay',use:'sickbay',x:[-18,-2.75],z:[21,39],view:'p',tone:0xeaf6ff,lamp:.8,part:'port'},
-  {name:'Surgery',use:'surgery',x:[-18,-2.75],z:[9,21],tone:0xf0fbff,lamp:.75,part:'port'},
-  {name:'Materials laboratory',use:'lab',x:[2.75,18],z:[21,39],view:'s',tone:0xe4efff,lamp:.7,part:'starboard'},
+  {name:'Main sickbay',eye:[-8,2.3,33.5],use:'sickbay',x:[-18,-2.75],z:[21,39],view:'p',tone:0xeaf6ff,lamp:.8,part:'port'},
+  {name:'Surgery',eye:[-7.5,2.3,16.5],use:'surgery',x:[-18,-2.75],z:[9,21],tone:0xf0fbff,lamp:.75,part:'port'},
+  {name:'Materials laboratory',eye:[13.7,2.3,30],use:'lab',x:[2.75,18],z:[21,39],view:'s',tone:0xe4efff,lamp:.7,part:'starboard'},
   {name:'Xenobiology',use:'xeno',x:[2.75,18],z:[9,21],tone:0xc6e6ff,lamp:.4,part:'starboard'}
  ],doors:[[-2.75,30,1,'SICKBAY'],[-2.75,15,1,'SURGERY'],[2.75,30,1,'MATERIALS LAB'],[2.75,15,1,'XENOBIOLOGY']],
- fit:[...[-6.2,-10.2,-14.2].flatMap(x=>[['biobed',x,23,0],['biobed',x,37,PI]]),['island',-10.4,30,0],['cabinetry',-17.4,26,q],['plant',-17,32,0,{size:1.4}],
+ fit:[...[-6.2,-10.2,-14.2].flatMap(x=>[['biobed',x,23,0],['biobed',x,37,PI]]),['island',-10.4,30,0],['cabinetry',-17.4,26,q,{low:1}],['plant',-17,32,0,{size:1.4}],
   ['optable',-10.6,15,0],['cabinetry',-6,20,PI],['cabinetry',-14,20,PI],['cabinetry',-10.6,10,0],['column',-16.4,11,0],['column',-16.4,19,0],
   ['bench-lab',7,25,0],['bench-lab',7,35,0],['bench-lab',13,25,0],['bench-lab',13,35,0],['containment',10.4,30,0],['rack',16.9,24,-q],['rack',16.9,36,-q],
   ['tank',7,10.6,0],['tank',11,10.6,0],['tank',15,10.6,0],['tank',7,19.4,PI],['tank',11,19.4,PI],['tank',15,19.4,PI],['desk',13.6,15,-q]],
@@ -103,7 +103,7 @@ const ship=[
 
  {name:'Reactor',tone:'work',rooms:[
   passage('Reactor passage',29,{part:'engineering'}),
-  {name:'Reactor hall',use:'reactor',x:[-16,16],z:[-5,29],h:20,tone:0xd4e8ff,lamp:.8,part:'engineering',enter:[0,26.4,0]},
+  {name:'Reactor hall',eye:[0,3.4,17.5],use:'reactor',x:[-16,16],z:[-5,29],h:20,tone:0xd4e8ff,lamp:.8,part:'engineering',enter:[0,26.4,0]},
   {name:'Reactor control',use:'control',x:[2.75,14],z:[29,39],tone:0xcfe4ff,lamp:.55,part:'engineering'},
   {name:'Coolant plant',use:'coolant',x:[-14,-2.75],z:[29,39],tone:0xc9f0ff,lamp:.55,part:'engineering'}
  ],doors:[[0,29,0,'REACTOR HALL'],[2.75,34,1,'REACTOR CONTROL'],[-2.75,34,1,'COOLANT PLANT']],

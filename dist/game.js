@@ -7,8 +7,9 @@ import {entryFX} from './entry.js'
 import {lens} from './lens.js'
 import {reflections} from './rigs.js'
 import {probes} from './probe.js'
+import {radiance} from './radiance.js'
 import {fixtures} from './fixtures.js'
-import {volume,opening,facing} from './rooms.js'
+import {volume,zones,opening,facing} from './rooms.js'
 import {damageArt} from './faults.js'
 import {theatre} from './stage.js'
 import {trouble,following,reachable,vantage,alarm} from './trouble.js'
@@ -113,7 +114,7 @@ sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.027
 bounce.position.set(3,4,9)
 const shine=new T.PointLight(0xff4830,0,24)
 scene.add(shine)
-const prefilter=new T.PMREMGenerator(renderer),rigs=reflections(prefilter),camera=lens(renderer),probe=probes(renderer,scene,prefilter),ceiling=fixtures(scene)
+const prefilter=new T.PMREMGenerator(renderer),rigs=reflections(prefilter),camera=lens(renderer),probe=probes(renderer,scene,prefilter),ceiling=fixtures(scene),glow=radiance(renderer)
 scene.environment=rigs.space
 if(document.fonts)await Promise.all(['22px Michroma','500 22px "Inter Tight"','600 22px "Inter Tight"'].map(f=>document.fonts.load(f))).catch(()=>{})
 const space=universe(scene),ship=cruiser(scene),station=displays(),inside=interior(scene,station.screens),fx=weaponry(scene,ship.hull,ceiling),warp=warpEffect(scene)
@@ -162,7 +163,7 @@ function unpack(){
 const ahead=[
  ms=>p.graphics!=='Performance'&&!camera.prepare(ms>9?3:1),
  ms=>!!land&&!land.forest.book.develop(renderer,ms>9?8:4),
- unpack,()=>camera.warm(),ms=>ready.work(ms)>0]
+ unpack,()=>glow.warm(),()=>camera.warm(),ms=>ready.work(ms)>0]
 function foresee(dt){
  for(const deck of inside.finished())ready.add(deck)
  if(p.lift){ready.work(4);return}           // a deck that was just built is unpacked before the doors open
@@ -919,7 +920,7 @@ function lighting(exterior){
  if(sunMode!==mode){
    sunMode=mode
    const r=exterior?22:17
-   Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:exterior?.1:.42,far:exterior?142:5.4});sun.shadow.camera.updateProjectionMatrix()
+   Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:exterior?.1:1.9,far:exterior?142:5.4});sun.shadow.camera.updateProjectionMatrix()
  }
  // The light of the open sky, for as long as no picture of it can be taken.
  scene.environment=!exterior?rigs.cabin:p.graphics==='Performance'&&(p.landed||p.airborne&&p.air.h<430)?rigs.sky(lightAt(p.clime,p.air.h).sky):rigs.space
@@ -938,15 +939,17 @@ function lighting(exterior){
  }else{
    // The ceiling as one soft source: it starts below the coves, so the overhead structure
    // casts nothing and only people and furniture throw a shadow on the deck.
-   const deck=p.levelY;sun.target.position.set(cam.position.x,deck,cam.position.z);sun.position.set(cam.position.x+.16,deck+4.5,cam.position.z-.2)
+   const deck=p.levelY,k=.5+.5*glow.on;sun.target.position.set(cam.position.x,deck,cam.position.z);sun.position.set(cam.position.x+.16,deck+4.5,cam.position.z-.2)
    const power=1-s.blackout*.85
-   renderer.toneMappingExposure=1.16;sun.intensity=1.05*power;bounce.intensity=0;ambient.intensity=.1+.3*power
+   renderer.toneMappingExposure=1.16;sun.intensity=1.05*power*k;bounce.intensity=0;ambient.intensity=(.1+.3*power)*k
    ambient.color.set(0xeaf3ff);ambient.groundColor.set(0x8a9ab0)
    shine.position.copy(cam.position);shine.position.y+=1.54;bounce.position.set(3,4,9)
  }
  shine.intensity=s.hit*195+(s.alert?(1+Math.sin(s.t*5))*13:0)
 }
 const deepSpace=new T.Color(0x01030a)
+// What radiance.js has to know about a deck to light it.
+const lampsOf=deck=>{const docked=deck===0&&p.docked;return {key:deck+(docked?'+':''),deck,waiting:deck>=FIRST&&!inside.built.has(deck)||!inside.furnished(),zones:()=>zones(deck,docked),roots:()=>[[inside.levels[deck]],[inside.cab,-6*deck-p.levelY]]}}
 // A place on the land as it is drawn: out where the camera is, and lower with distance.
 const worldly=at=>fallen(land.land.localToWorld(V(...at)))
 // Where each thing that can be marked stands in the world at this moment.
@@ -1019,6 +1022,14 @@ function tiltWorld(dt,outside){
 function sunlit(density,sky){
  const {sunAt,sunHue,skyHue}=level,v=V().copy(sunward).applyQuaternion(land.land.quaternion).transformDirection(cam.matrixWorldInverse);sunAt.value.set(v.x,v.y,v.z,1)
  sunHue.value.set(daystar.r,.94*daystar.g,.86*daystar.b).multiply(tinge.set(...sky.hue)).multiplyScalar((2.5+4.3*density)*.82*sky.sun);skyHue.value=1.7*(.06+.94*sky.sky)+sky.flash*2.4
+}
+// What comes in through the windows: the open sky by day, or a single star among the others.
+const beam=V(),dawn=new T.Color()
+function daylight(density,sky){
+ const {up,level,low,orb,orbLight}=glow.sky,z=heavens.zenith.value,h=heavens.hazeTint.value,k=density*sky.sky*6.5
+ up.set(z.x**2.2*k,z.y**2.2*k,z.z**2.2*k).addScalar(.004);level.set(h.r**2.2*k*.8,h.g**2.2*k*.8,h.b**2.2*k*.8).addScalar(.004);low.copy(level).multiplyScalar(.3)
+ if(density>.5){beam.copy(sunward).applyQuaternion(land.land.quaternion);dawn.copy(starlight).multiplyScalar(60*density*sky.sun)}else{space.source.getWorldPosition(beam).normalize();dawn.copy(daystar).multiplyScalar(26)}
+ orb.set(beam.x,beam.y,beam.z,.985);orbLight.set(dawn.r,dawn.g,dawn.b)
 }
 const tinge=V(),starlight=new T.Color(),gazing=V(),eyeAt=V()
 // Everything in the land that answers to the light, the rain and the wind.
@@ -1193,6 +1204,10 @@ if(p.film&&land){
  // One decision a frame about what belongs on the screen, handed to everything that draws there.
  const show=needed(s,p)
  map(s,p,inside,show.map)
+ const id=outside||car?null:p.lift?9:room(p.x,p.z,p.deck),dim=id===2&&p.dim
+ // The lamps light the rooms they hang in. While the lift is on its way, the deck ahead is worked out.
+ glow.update(dt,outside||car||p.graphics==='Performance'?null:{...lampsOf(p.deck),level:p.levelY,riding:!!p.lift,next:p.lift&&p.lift.to!==p.deck?lampsOf(p.lift.to):null,eye:volume(id,p.levelY)?.eye,at:cam.position.toArray()},{ms:p.lift?5:4,points:p.fingers?16000:30000,inside:!outside&&!car})
+ if(!outside)daylight(planet?density:0,sky)
  lighting(outside)
  // Near the city her star and her glow take over from the studio key.
  if(ext&&city.near>0&&!planet){const w=city.near;sun.position.sub(sun.target.position).normalize().lerp(city.sun,w).normalize().multiplyScalar(41).add(sun.target.position);ambient.intensity+=.3*w}
@@ -1206,9 +1221,9 @@ if(p.film&&land){
      shine.intensity+=p.faultSound.level*(p.faultSound.hue===0xff8a3a?34+14*Math.sin(s.t*18)+8*Math.sin(s.t*41):20)
    }
  }
- const id=outside||car?null:p.lift?9:room(p.x,p.z,p.deck),dim=id===2&&p.dim
+
  if(dim)sun.intensity*=.25
- ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:Math.max(.17*p.dark,(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(1-p.strain*(.45+.35*(Math.sin(s.t*13)*Math.sin(s.t*2.9)>.35)))*(1-.86*p.dark)*(dim?.2:s.alert?.62:1)),tint:p.dark>.6?0xff5a44:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
+ ceiling.update({id,x:p.x,z:p.z,level:p.levelY,power:Math.max(.17*p.dark,(1-s.blackout*(.72+.2*Math.cos(s.t*23)))*(1-p.strain*(.45+.35*(Math.sin(s.t*13)*Math.sin(s.t*2.9)>.35)))*(1-.86*p.dark)*(dim?.2:s.alert?.62:1))*(1-glow.on)*.5,tint:p.dark>.6?0xff5a44:s.alert?0xff9a86:dim?0xffb87c:undefined},dt)
  // Sunlight takes the colour of the star it comes from.
  if(outside&&planet){
    // Low sun, clear sky: about twice as much light from the one as from the other.
@@ -1235,7 +1250,7 @@ if(p.film&&land){
    shadowKey=change
  }
  if(p.graphics==='Performance'||car)probe.off()
- else if(!outside)probe.room(volume(id,p.levelY),p.lift?'lift':id+'/'+p.deck,[s.alert,s.blackout>.2||p.dark>.5,dim,p.livery,inside.furnished()].join(),()=>[...inside.people.figures,drama.root])
+ else if(!outside){if(probe.room(volume(id,p.levelY),p.lift?'lift':id+'/'+p.deck,[s.alert,s.blackout>.2||p.dark>.5,dim,p.livery,inside.furnished(),glow.left<1].join(),()=>[...inside.people.figures,drama.root]))glow.photographed()}
  else if(planet&&air.h<460)probe.sky(ship.hull.position,()=>[ship.hull,...land.city.fine])
  else if(ext&&p.sail)probe.sky(ship.hull.position,()=>[ship.hull],9)
  else probe.off()
@@ -1248,7 +1263,7 @@ if(p.film&&land){
    for(const h of field.sounds())audio.cue(h.name,h.gain,h.pan)
    land.city.see(cam,land.land,renderer,fromAbove())
  }
- camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42,indoors:!outside,
+ camera.render(scene,cam,{strength:outside?.55:.34,strain:wave+recoil*.6,time:s.t,contact:outside?1.5:.42,indoors:!outside,meter:glow.meter,used:glow.on,
    weather:aerial?{...skyward,star:starlight,sun:sky.day,haze:.0006*thick,curtain:stuff==='motes'?0:falling(p.clime,eye)*.85,spark:sparkling(p.clime),land:land.land,clear:outside?0:19,strength:density,near:foreground(),steps:fine?72:48,scale:fine?2:3}:null})
  drawScreen(s,p,show);updateGlass(s,p,tucked,show.glass);refreshMenu(s,p);drawWheel(s,p)
 }

@@ -7,7 +7,7 @@ import {coat} from './livery.js'
 import {viewer,wireShip} from './viewer.js'
 import {wetGlass} from './tempest.js'
 
-const graphite=molded(0x1a2129,.36,.35),shell=molded(0x2d3640,.4,.25),bone=coat(molded(0xffffff,.3),0x98a3ae,0xd2d9df),black=molded(0x0c1015,.3,.4)
+const graphite=molded(0x1a2129,.36,.35),shell=molded(0x2d3640,.4,.25),bone=coat(molded(0xffffff,.3),0xb9c2cb,0xdde3e8),black=molded(0x0c1015,.3,.4)
 const leather=hide(0x15191e,2.2),seatCloth=hide(0x1f3a5c,2.2),glass=finish(0x05090d,.2,.07)
 export const deckGloss=floorM.clone();deckGloss.color.set(0x4d545c);deckGloss.roughness=.7;deckGloss.normalScale.setScalar(.3)
 const soffit=headliner.clone();soffit.color.set(0x5a6470)

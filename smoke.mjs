@@ -33,7 +33,9 @@ try{
  const wheel=state=>page.waitForSelector('#wheel',{state,timeout:60000})
  // With fingers: the wheel opens, an order on it opens the ship's systems, and they close again.
  const tap=async (what,which=0)=>{const b=await page.locator(what).nth(which).boundingBox();assert.ok(b,what+' is not there to tap');await page.touchscreen.tap(b.x+b.width/2,b.y+b.height/2);await drawn(2);assert.deepEqual(faults,[],'after tapping '+what)}
- await tap('#bar [data-act=orders]');await wheel('visible');await tap('#wheel .pages button',2);await tap('.wedge',4);await wheel('hidden');await page.waitForSelector('article[data-menu=systems]',{timeout:60000});await tap('#close');await page.waitForSelector('#overlay',{state:'hidden',timeout:60000})
+ await tap('#bar [data-act=orders]');await wheel('visible');await tap('#wheel .pages button',2);await tap('.wedge',4);await wheel('hidden');await page.waitForSelector('article[data-menu=systems]',{timeout:60000});// The page is busy for a second just as the finger leaves, so the browser's own click comes late, over whatever lay under the menu.
+ await page.evaluate(()=>addEventListener('pointerup',()=>{const t=performance.now();while(performance.now()-t<1000);},{once:true}))
+ await tap('#close');await drawn(2);await page.waitForTimeout(400);await page.waitForSelector('#overlay',{state:'hidden',timeout:60000})
  // Bridge, every display setting, the orders wheel, on foot, map, back to the chair, settings, exterior.
  await press('v');for(const now of ['clear','full','quiet']){await press('i');await becomes('display',now)}
  await press('Tab');await wheel('visible');await press('r');await press('Tab');await wheel('hidden')

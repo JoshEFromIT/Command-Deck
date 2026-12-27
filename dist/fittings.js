@@ -4,7 +4,7 @@ import {T,PI,group,mesh,box,rounded,creased,cyl,ring,pipe,panel,sign,lit,paint,m
 import {doorM,mapped} from './materials.js'
 import {coat} from './livery.js'
 
-const smoked=new T.MeshStandardMaterial({color:0x070c12,roughness:.08,metalness:.2}),white=coat(molded(0xffffff,.36),0x66727e,0xc9d2db),rubber=molded(0x1b2229,.62)
+const smoked=new T.MeshStandardMaterial({color:0x070c12,roughness:.08,metalness:.2}),white=coat(molded(0xffffff,.36),0xc8ccd0,0xe4e7ea),rubber=molded(0x1b2229,.62)
 const amber=lit(0xffb466)
 function roundRect(path,w,h,r,y=0){
  const a=w/2,b=h/2

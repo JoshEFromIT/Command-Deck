@@ -19,7 +19,7 @@ const works=[
 // A framed picture on a wall, front toward +z.
 export function picture(p,k,w=1.35){const h=w*2/3;rounded(p,walnut,0,0,.02,w+.2,h+.2,.05,.012);box(p,mat,0,0,.047,w+.13,h+.13,.006);panel(p,works[k%works.length](),0,0,.053,w,h);box(p,silver,0,h/2+.2,.1,w*.5,.02,.03);box(p,warm,0,h/2+.185,.1,w*.44,.008,.02)}
 // Slatted timber over a wall, with light behind its edges.
-export function slats(p,w,h=2.5,y=1.62){box(p,walnut,0,y,.03,w,h,.03);for(let x=-w/2+.05;x<w/2;x+=.105)box(p,walnut,x,y,.075,.052,h,.06);for(const s of [-1,1])box(p,warm,0,y+s*(h/2+.02),.03,w-.1,.014,.03)}
+export function slats(p,w,h=2.5,y=1.62){box(p,walnut,0,y,.042,w,h,.03);for(let x=-w/2+.05;x<w/2;x+=.105)box(p,walnut,x,y,.075,.052,h,.06);for(const s of [-1,1])box(p,warm,0,y+s*(h/2+.02),.03,w-.1,.014,.03)}
 // `list`: [side wall (-1 toward the bow end, 1 the other), along the wall, what].
 export function dress(p,r,list){for(const [side,at,what,size] of list){const g=group(p,r.x[0]+(r.x[1]-r.x[0])*at,0,side<0?r.z[0]+.13:r.z[1]-.13);g.rotation.y=side<0?0:PI;if(what==='slats')slats(g,size);else{const f=group(g,0,1.86,.1*(size||0));picture(f,what)}}}
 // A jacket on a hanger, hung from its collar.

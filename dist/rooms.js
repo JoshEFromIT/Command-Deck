@@ -3,22 +3,25 @@
 import {rooms as larger} from './floors.js'
 export const HEIGHT=4.44
 const wing=(left,fore)=>({x:left?[-15,-2.75]:[2.75,15],z:fore?[7,23]:[23,39]})
-const hall=start=>({x:[-2.75,2.75],z:[start,39],lamp:.42})
+const hall=start=>({x:[-2.75,2.75],z:[start,39],lamp:.42,tone:0xf3f5f8})
 const bay=(eye,more)=>({x:[-10,10],z:[12,29],eye,...more})
 export const volumes={
  0:{x:[-9,9],z:[15,31],eye:[0,2.2,23.9],tone:0xe4edff,lamp:.62},
  1:hall(7),7:hall(31),8:hall(29),17:hall(29),18:hall(29),19:hall(29),
- 2:{...wing(true,true),tone:0xffe3c6,lamp:.6},3:{...wing(false,true),tone:0xffe8d0,lamp:.62},
+ 2:{...wing(true,true),tone:0xffe3c6,lamp:.6,dims:true},3:{...wing(false,true),tone:0xffe8d0,lamp:.62},
  4:{...wing(true,false),tone:0xeaf5ff,lamp:.7},5:{...wing(false,false),tone:0xf1ffe9,lamp:.8},
- 6:bay([0,2.4,25.4],{tone:0xd9ecff,lamp:.7}),14:bay([0,2.6,24.6],{lamp:.5}),15:bay([0,2.8,24.4]),16:bay([0,2.3,20.5],{lamp:.7}),
+ 6:bay([0,2.4,25.4],{tone:0xd9ecff,lamp:.7}),14:bay([0,2.6,24.6],{lamp:.5}),15:bay([0,2.8,24.4]),16:bay([0,2.3,18.3],{lamp:.7}),
  9:{x:[-2.75,2.75],z:[39,44]},11:{x:[2.75,18],z:[33,37]},12:{x:[18,34],z:[26,44],eye:[24.4,2.4,35]},
  ...Object.fromEntries(larger.map(r=>[r.id,{x:r.x,z:r.z,h:r.h,tone:r.tone,lamp:r.lamp,eye:r.eye||[(r.x[0]+r.x[1])/2,r.h>6?3.4:2.3,(r.z[0]+r.z[1])/2+(r.h>6?1.7:0)]}]))
 }
 export function volume(id,level=0){
  const v=volumes[id];if(!v)return null
  const eye=v.eye||[(v.x[0]+v.x[1])/2,2.3,(v.z[0]+v.z[1])/2]
- return {low:[v.x[0],level,v.z[0]],high:[v.x[1],level+(v.h||HEIGHT),v.z[1]],eye:[eye[0],eye[1]+level,eye[2]],tone:v.tone??0xeef5ff,lamp:v.lamp??1}
+ return {id,dims:v.dims,low:[v.x[0],level,v.z[0]],high:[v.x[1],level+(v.h||HEIGHT),v.z[1]],eye:[eye[0],eye[1]+level,eye[2]],tone:v.tone??0xeef5ff,lamp:v.lamp??1}
 }
+// All rooms of a deck. The lift car stands at every one of them, and the lock at Concord counts while she is docked.
+const first=[[0,7],[1,2,3,4,5],[6,8],[14,17],[15,18],[16,19]]
+export const zones=(deck,docked)=>[...first[deck]||larger.filter(r=>r.deck===deck).map(r=>r.id),9,...docked?[11,12]:[]].map(id=>volume(id,deck*-6))
 // Points along the two light coves that run fore and aft through the ceiling of each room.
 export function lamps(id){
  const v=volumes[id];if(!v)return []
