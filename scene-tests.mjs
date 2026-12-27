@@ -98,16 +98,23 @@ scene.traverse(o=>assert.equal(typeof o.visible,'boolean','hidden or not? '+(o.n
  inside.sealed=false;console.log('Nothing is missing where doors are shut')
 }
 {// The ship once more, the way it goes up in the game: a step at a time, while the furniture comes in.
- // What arrives halfway stands in its place like everything else, and what moves is still in one piece.
- const later=interior(new T.Scene(),panels.screens),v=new T.Vector3();await later.fetch()
- for(let d=0;d<decks.length;d++){
+ // What arrives halfway stands in its place like everything else. What the game moves is still in one
+ // piece: a group that has given a part of itself to the wall it hangs on must not move any more.
+ const given=new Set(),leaving=[],{removeFromParent,add}=T.Object3D.prototype
+ T.Object3D.prototype.removeFromParent=function(){const up=[];for(let o=this.parent;o;o=o.parent)up.push(o);if(this.isMesh)leaving.push(up);return removeFromParent.call(this)}
+ T.Object3D.prototype.add=function(...all){for(const up of leaving.splice(0))for(const g of up.slice(0,Math.max(0,up.indexOf(this))))given.add(g);return add.apply(this,all)}
+ const {levels}=await import('./dist/ship.js'),later=interior(new T.Scene(),panels.screens),v=new T.Vector3(),pose=o=>[o.position,o.quaternion,o.scale].map(k=>k.toArray()).join(),torn=[];await later.fetch()
+ for(let d=0;d<levels.length;d++){
    while(!later.built.has(d)){later.prepare(d,0);await new Promise(done=>setImmediate(done))}
    await delivered();const level=later.levels[d];level.updateWorldMatrix(true,true)
    level.traverse(o=>{
      if(o.isMesh&&!o.isSkinnedMesh&&!o.isInstancedMesh){const at=o.geometry.attributes.position;for(let i=0;i<at.count;i+=7){v.fromBufferAttribute(at,i).applyMatrix4(o.matrixWorld);assert(Math.abs(v.x)<80&&Math.abs(v.y+6*d)<60&&Math.abs(v.z)<120,'deck '+d+' has a corner at '+v.toArray().map(Math.round))}}
-     if(o.isGroup&&o.userData.keep){let any=false;o.traverse(q=>{if(q.isMesh||q.isSprite||q.isPoints)any=true});assert(any||!o.children.length,'deck '+d+': nothing is left of what moves at '+o.position.toArray().map(k=>k.toFixed(1)))}
    })
+   const poses=new Map(),watch=new Ship(),q={...p,out:false,lift:null,docked:false,deck:d,levelY:-6*d,x:0,z:36};level.traverse(o=>{if(!o.isMesh&&!o.isBone)poses.set(o,pose(o))})
+   for(let i=0;i<60;i++){watch.t+=.37;later.update(watch,q,.1)}
+   for(const [o,was] of poses)if(pose(o)!==was&&given.has(o))torn.push('deck '+d+' at '+o.getWorldPosition(v).toArray().map(k=>k.toFixed(1)))
  }
+ Object.assign(T.Object3D.prototype,{removeFromParent,add});assert.deepEqual(torn,[],'moves, but parts of it stay in the wall')
  console.log('Decks built while their furniture arrives are whole')
 }
 {// Only what open doors lead to is drawn: with her door shut a cabin is not there at all, and between
