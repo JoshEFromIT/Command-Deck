@@ -65,10 +65,16 @@ try{
  await tap('#layout');await settled(false);assert.equal(await homes(),before,'every control is back in its place');near(await edge('#world','bottom'),900,'the picture has the whole page again')
  console.log('The game starts, draws and answers in a browser, in one piece and folded')
  // Pictures arrive all the same: unpacked by the worker if it is allowed to help at all, or by the browser.
- for(const alone of [false,true]){
+ const ways=[];for(const alone of [false,true]){
    const other=await browser.newPage();if(alone)await other.addInitScript(()=>{delete window.Worker});await other.goto('http://127.0.0.1:'+server.address().port+strict+'credits.txt')
-   const got=await other.evaluate(async()=>{const {unpack}=await import(new URL('supply.js',location)),{image,mean}=await unpack({url:'assets/moon.jpg',flip:true});return {size:image.width,kind:image.constructor.name,mean:!!mean,none:await unpack({url:'assets/none.jpg'}).then(()=>false,()=>true)}})
-   assert.deepEqual(got,alone?{size:1280,kind:'HTMLImageElement',mean:false,none:true}:{size:1280,kind:'ImageBitmap',mean:true,none:true});await other.close()
+   const got=await other.evaluate(async()=>{const {unpack}=await import(new URL('supply.js',location)),{image,mean}=await unpack({url:'assets/moon.jpg',flip:true}),c=document.createElement('canvas'),a=c.getContext('2d');c.width=image.width;c.height=image.height
+     // Laid out as the chip gets it, a turned picture is the plain one upside down.
+     if(image instanceof ImageData){a.putImageData(image,0,0);const t=document.createElement('canvas');t.width=c.width;t.height=c.height;const b=t.getContext('2d');b.scale(1,-1);b.drawImage(c,0,-c.height);a.drawImage(t,0,0)}else a.drawImage(image,0,0)
+     const seen=[[.2,.2],[.7,.3],[.4,.8]].map(([x,y])=>a.getImageData(c.width*x,c.height*y,1,1).data[0])
+     return {size:image.width,kind:image.constructor.name,mean:!!mean,seen,none:await unpack({url:'assets/none.jpg'}).then(()=>false,()=>true)}})
+   const {seen,...rest}=got;assert.deepEqual(rest,alone?{size:1280,kind:'HTMLImageElement',mean:false,none:true}:{size:1280,kind:'ImageData',mean:true,none:true});await other.close()
+   ways.push(seen)
  }
+ assert.ok(ways[0].every((v,i)=>Math.abs(v-ways[1][i])<4)&&new Set(ways[0]).size>1,'both ways show the same picture: '+ways.join(' and '))
  console.log('Pictures arrive on a host that keeps its workers from fetching')
 }finally{await browser.close();server.close()}

@@ -149,7 +149,8 @@ export function* bridge(b,{end,block,screens}){
  }
 
  // ---- Duty stations along each side, three bays between white ribs.
- const ribShape=new T.Shape();ribShape.moveTo(9,0);ribShape.lineTo(9,4.6);ribShape.lineTo(5.9,4.6);ribShape.lineTo(5.95,4.46);ribShape.quadraticCurveTo(7.9,4.36,8.3,3.3);ribShape.lineTo(8.56,1.3);ribShape.quadraticCurveTo(8.5,.4,8.12,0);ribShape.closePath()
+ // A rib leaves the wall and leans in under the ceiling as an arch, with the dark corner open behind it.
+ const ribShape=new T.Shape();ribShape.moveTo(9,0);ribShape.lineTo(9,2.2);ribShape.bezierCurveTo(9,3.62,8.36,4.6,6.9,4.6);ribShape.lineTo(5.9,4.6);ribShape.lineTo(5.95,4.46);ribShape.quadraticCurveTo(7.9,4.36,8.3,3.3);ribShape.lineTo(8.56,1.3);ribShape.quadraticCurveTo(8.5,.4,8.12,0);ribShape.closePath()
  const ribs=creased(new T.ExtrudeGeometry(ribShape,{depth:.34,bevelThickness:.05,bevelSize:.05,bevelSegments:4,curveSegments:16}).translate(0,0,-.17))
  for(const s of [-1,1]){
    box(b,graphite,s*9,2.3,23.3,.2,4.6,15.6)

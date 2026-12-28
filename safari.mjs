@@ -1,0 +1,102 @@
+// Opens the game in Safari's engine and looks where that engine has tripped it before: pictures that
+// change hands on their way to the walls, and shaders that read depth too coarsely. The other browser
+// test runs in Chromium, which forgives both. On a Mac this drives Safari itself, on Linux WebKitGTK.
+// Both speak WebDriver, so there is nothing to install from npm.
+//   Mac:    sudo safaridriver --enable && node safari.mjs
+//   Linux:  sudo apt-get install webkit2gtk-driver xvfb && xvfb-run -a node safari.mjs
+// DIST=folder looks at another build. SHOTS=folder keeps a picture of every stop on the way.
+import {createServer} from 'node:http'
+import {readFile,readdir,writeFile,mkdir} from 'node:fs/promises'
+import {spawn} from 'node:child_process'
+import {resolve,extname} from 'node:path'
+import {pathToFileURL} from 'node:url'
+
+const {DIST='dist',SHOTS}=process.env,root=pathToFileURL(resolve(import.meta.dirname,DIST)+'/'),mac=process.platform==='darwin'
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.mp3':'audio/mpeg','.glb':'model/gltf-binary','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}
+const pause=ms=>new Promise(done=>setTimeout(done,ms)),wrong=[]
+
+// ---- What runs in the page.
+// It listens from the first moment on. Under /phone/ the page also believes that it is held in a hand.
+function listen(phone){
+ const said=window.said=[],coarse=window.coarse=[],error=console.error;console.error=(...a)=>{said.push(a.join(' ').slice(0,600));error(...a)}
+ addEventListener('error',e=>said.push(e.message+' '+e.filename+':'+e.lineno));addEventListener('unhandledrejection',e=>said.push('rejected: '+(e.reason?.stack||e.reason)))
+ const {shaderSource}=WebGL2RenderingContext.prototype;window.shaders=0
+ WebGL2RenderingContext.prototype.shaderSource=function(shader,text){
+   if(/\bsampler\w+/.test(text)){window.shaders++;if(!text.includes('precision highp sampler2D;'))coarse.push(text.match(/#define SHADER_NAME (\w*)/)?.[1]||'unnamed')}
+   return shaderSource.call(this,shader,text)
+ }
+ if(phone){const ask=matchMedia.bind(window);window.matchMedia=q=>/pointer:\s*coarse/.test(q)?{matches:true,media:q,addEventListener(){},removeEventListener(){}}:ask(q)}
+}
+// Unpacks every picture the way the game does, ten at a time and each off to the graphics chip at once,
+// and compares it with what the browser makes of the same file by itself.
+async function pictures(files,rounds){
+ const {unpack,edition}=await import(new URL('supply.js',document.baseURI)),gl=document.createElement('canvas').getContext('webgl2'),side=16
+ const small=(image,turned)=>{
+   if(image instanceof ImageData){const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').putImageData(image,0,0);image=c}
+   const c=document.createElement('canvas');c.width=c.height=side;const a=c.getContext('2d',{willReadFrequently:true});if(turned){a.translate(0,side);a.scale(1,-1)}
+   a.imageSmoothingQuality='high';a.drawImage(image,0,0,side,side);return a.getImageData(0,0,side,side).data
+ }
+ const apart=(a,b)=>{let sum=0;for(let i=0;i<a.length;i++)sum+=Math.abs(a[i]-b[i]);return sum/a.length},plain={}
+ for(const file of files){const i=new Image();i.src=edition(file);await i.decode();plain[file]=small(i,true)}
+ const queue=Array.from({length:rounds},()=>files).flat(),bad=[],kinds=new Set();let longest=0,all=0
+ await Promise.all(Array.from({length:10},async()=>{for(let file;file=queue.shift();){
+   const {image}=await unpack({url:edition(file),flip:true}),map=gl.createTexture(),t=performance.now()
+   gl.bindTexture(gl.TEXTURE_2D,map);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);const took=performance.now()-t;longest=Math.max(longest,took);all+=took
+   kinds.add(image.constructor.name);const got=small(image,image instanceof HTMLImageElement);image.close?.();gl.deleteTexture(map)
+   if(apart(got,plain[file])>9){const [nearest]=files.map(f=>[apart(got,plain[f]),f]).sort((a,b)=>a[0]-b[0]);bad.push(file+' looks like '+(nearest[0]<4?nearest[1]:'none of them'))}
+ }}))
+ return {bad,kinds:[...kinds].join(),longest:Math.round(longest),all:Math.round(all)}
+}
+
+// ---- The browser, by remote control.
+const server=createServer(async(q,r)=>{
+ const path=decodeURIComponent(new URL(q.url,'http://x').pathname),phone=path.startsWith('/phone/'),name=path.replace(/^\/(phone\/)?/,'')||'index.html'
+ try{
+   let body=await readFile(new URL(name,root));if(name==='index.html')body=String(body).replace(/<head[^>]*>/,m=>m+'<script>('+listen+')('+phone+')</script>')
+   r.writeHead(200,{'content-type':types[extname(name)]||'application/octet-stream','cache-control':'no-store'}).end(body)
+ }catch{r.writeHead(404).end()}
+}).listen(0,'127.0.0.1');await new Promise(done=>server.on('listening',done))
+const port=20000+Math.floor(Math.random()*20000),driver=mac?spawn('safaridriver',['-p',port],{stdio:'inherit'})
+ :spawn('dbus-run-session',['--','WebKitWebDriver','--port='+port],{stdio:'ignore',detached:true,env:{...process.env,WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS:'1',NO_AT_BRIDGE:'1'}})
+driver.on('error',e=>{console.error(e.message);process.exit(1)})
+const call=async(method,path,body)=>{
+ const answer=await fetch('http://127.0.0.1:'+port+path,{method,...body&&{body:JSON.stringify(body),headers:{'content-type':'application/json'}}}),{value}=await answer.json()
+ if(value?.error)throw Error(path.split('/').slice(3).join('/')+': '+value.error+', '+value.message);return value
+}
+const browser=mac?{browserName:'safari'}:{'webkitgtk:browserOptions':{binary:'/usr/lib/'+(process.arch==='arm64'?'aarch64':'x86_64')+'-linux-gnu/webkit2gtk-4.1/MiniBrowser',args:['--automation']}}
+let session
+for(let tries=40;!session;await pause(500))session=await call('POST','/session',{capabilities:{alwaysMatch:browser}}).catch(e=>{if(!--tries)throw e})
+const at='/session/'+session.sessionId,{browserName,browserVersion}=session.capabilities
+const run=(work,...args)=>call('POST',at+'/execute/async',{script:'const args=[...arguments],done=args.pop();('+work+')(...args).then(v=>done({v}),e=>done({e:e.message+" "+e.stack}))',args}).then(({v,e})=>{if(e)throw Error(e);return v})
+// Not every driver can press a key, so the page is told that one was.
+const key=async code=>{await run(async code=>{const tell=type=>dispatchEvent(new KeyboardEvent(type,{code,bubbles:true,cancelable:true}));tell('keydown');await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,60)));tell('keyup')},code);await pause(700)}
+const until=async(what,test,seconds,...args)=>{for(const end=Date.now()+seconds*1000;Date.now()<end;await pause(300))if(await run(test,...args))return true;wrong.push(what);return false}
+const shot=async name=>{if(!SHOTS)return;await mkdir(SHOTS,{recursive:true});await writeFile(SHOTS+'/'+name+'.png',Buffer.from(await call('GET',at+'/screenshot'),'base64'))}
+
+try{
+ await call('POST',at+'/timeouts',{script:120000,pageLoad:60000});await call('POST',at+'/window/rect',{width:951,height:700})
+ const files=(await readdir(new URL('assets/',root))).filter(f=>f.endsWith('.jpg')).map(f=>'assets/'+f)
+ for(const [name,path] of [['desk','/'],['phone','/phone/']]){
+   await call('POST',at+'/url',{url:'http://127.0.0.1:'+server.address().port+path});const t=Date.now()
+   if(!await until(name+': the game does not start',async()=>document.getElementById('load')?.hidden===true,90))console.log(await run(async()=>document.body.innerText.slice(0,400)))
+   const took=((Date.now()-t)/1000).toFixed(1),{bad,kinds,longest,all}=await run(pictures,files,2)
+   console.log(browserName,browserVersion,name+': started in '+took+' s, '+files.length*2+' pictures unpacked as '+kinds+', '+bad.length+' of them mixed up. The page stood still for '+all+' ms, '+longest+' at most')
+   if(bad.length)wrong.push(name+': '+bad.length+' pictures mixed up. '+bad.slice(0,8).join(', '))
+   await shot(name+'-space')
+ }
+ // Up from the chair, to the wheel, and down to the second deck, as anyone would.
+ await key('KeyB');await until('nobody gets up from the chair',async()=>document.body.dataset.now==='foot',20);await pause(4000);await shot('bridge')
+ await key('Tab');await key('Digit3')
+ if(await until('the list of decks does not open',async()=>!!document.querySelector('[data-act=room-first-1]'),20)){
+   await run(async()=>document.querySelector('[data-act=room-first-1]').click())
+   await until('nobody arrives on deck 2',async()=>/habitation/i.test(document.getElementById('place').textContent)&&document.body.dataset.now==='foot',100);await pause(6000);await shot('habitation')
+ }
+ const {said,coarse,shaders,place}=await run(async()=>({said,coarse,shaders,place:document.getElementById('place').textContent}))
+ console.log(browserName+': '+place+' reached, '+shaders+' shaders with pictures, '+coarse.length+' of them read coarsely, '+said.length+' errors')
+ if(coarse.length)wrong.push(coarse.length+' shaders read their pictures at the lowest precision: '+[...new Set(coarse)].slice(0,8).join(', '));if(said.length)wrong.push(...said.slice(0,6))
+}finally{
+ await call('DELETE',at).catch(()=>{});if(mac)driver.kill();else try{process.kill(-driver.pid)}catch{};server.close()
+}
+if(wrong.length){console.error('In Safari\'s engine:\n- '+wrong.join('\n- '));process.exit(1)}
+console.log('The game is whole in Safari\'s engine')
+process.exit(0)

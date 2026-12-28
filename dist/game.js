@@ -77,6 +77,7 @@ import {installWheel,drawWheel,point,reach as onWheel,turnPage,chosen} from './w
 import {clamshell} from './clamshell.js'
 import {layouts,pages as instruments} from './fold.js'
 import {marks} from './marks.js'
+import {exact} from './exact.js'
 import {fullscreen} from './fullscreen.js'
 import {installScreen,drawScreen} from './screen.js'
 import {drawMenu,refreshMenu,moveChoice,choice,highlight} from './ui.js'
@@ -104,7 +105,7 @@ p.marks=()=>[landingPad,landingSite()]
 const landingSite=()=>{if(p.landing)return p.landing.site;const l=p.missions.active&&p.missions.leg;return l&&l.goal==='land'&&l.sector===p.sector?l.site:landingPad}
 const scene=new T.Scene();placing(scene)
 const cam=new T.PerspectiveCamera(40,1,.035,3400)
-const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:false,depth:false,stencil:false,powerPreference:'high-performance'})   // the lens smooths the edges and keeps the depth
+const renderer=exact(new T.WebGLRenderer({canvas:$('world'),antialias:false,depth:false,stencil:false,powerPreference:'high-performance'}))   // the lens smooths the edges and keeps the depth
 renderer.debug.checkShaderErrors=/^(localhost|127\.)/.test(location.hostname)      // asking costs time, and only a developer reads the answer
 // A phone may take the graphics chip away from a page in the background. What was sent there is
 // lost, and much of it was not kept, so the page starts again; the voyage is stored.

@@ -7,6 +7,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      against:
+        description: Also look at the build of this commit in Safari, for comparison
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -37,8 +41,35 @@ jobs:
         with:
           path: dist
 
+  # Most players hold an iPhone, and Safari has faults and rules of its own.
+  safari:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: sudo safaridriver --enable
+      - name: Look at an older build
+        if: inputs.against
+        env:
+          AGAINST: ${{ inputs.against }}
+        run: |
+          git fetch --depth 1 origin "$AGAINST" && mkdir "$RUNNER_TEMP/older" && git archive FETCH_HEAD dist | tar -x -C "$RUNNER_TEMP/older"
+          DIST="$RUNNER_TEMP/older/dist" SHOTS=shots/older node safari.mjs || echo 'That is the older build'
+      - name: Play in Safari
+        run: SHOTS=shots node safari.mjs
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: safari
+          path: shots
+          if-no-files-found: ignore
+
   deploy:
-    needs: test
+    needs: [test, safari]
     if: github.ref == 'refs/heads/main' && github.event.repository.has_pages
     runs-on: ubuntu-latest
     permissions:

@@ -23,7 +23,8 @@ const hire=()=>clerk??=new Promise(ok=>{
  w.onerror=e=>{e.preventDefault?.();clerk=Promise.resolve(null);no()}
  w.onmessage=({data})=>{
    if('able' in data)return ok(data.able?w:null)
-   const q=asked.get(data.id);asked.delete(data.id);if(data.error)q?.no(Object.assign(Error(data.error),{lost:data.lost}));else q?.ok(data)
+   const q=asked.get(data.id);asked.delete(data.id);if(data.error)return q?.no(Object.assign(Error(data.error),{lost:data.lost}))
+   const {bytes,w:wide,h:high,...rest}=data;q?.ok({...rest,image:new ImageData(new Uint8ClampedArray(bytes),wide,high)})
  }
  setTimeout(()=>ok(null),5000)
 })
