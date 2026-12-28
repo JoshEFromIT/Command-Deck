@@ -24,8 +24,9 @@ T.ShaderChunk.envmap_physical_pars_fragment=T.ShaderChunk.envmap_physical_pars_f
 export function probes(renderer,scene,source){
  // A lamp mirrored in polish can outshine a half float. Blurring would spread that one undefined
  // texel over the whole map, and the next room is lit by this one, so it is caught on the way in.
+ // One that is no number at all turns to nothing first, for on Apple's chips it passes any question.
  source.compileCubemapShader();const reader=source._cubemapMaterial,plain='gl_FragColor = textureCube( envMap, vec3( flipEnvMap * vOutputDirection.x, vOutputDirection.yz ) );'
- if(reader.fragmentShader.includes(plain)){reader.fragmentShader=reader.fragmentShader.replace(plain,plain+'\nvec3 c=gl_FragColor.rgb;gl_FragColor=vec4(c.r+c.g+c.b<4e3&&c.r+c.g+c.b>=0.?min(c,vec3(40.)):vec3(1.),1.);');reader.needsUpdate=true}
+ if(reader.fragmentShader.includes(plain)){reader.fragmentShader=reader.fragmentShader.replace(plain,plain+'\nvec3 c=max(gl_FragColor.rgb,0.);gl_FragColor=vec4(c.r+c.g+c.b<4e3?min(c,vec3(40.)):vec3(1.),1.);');reader.needsUpdate=true}
  // Its shader is asked for now, for the kind of plate it will develop, and is there when the first picture is taken.
  const plate=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType});renderer.setRenderTarget(plate);source._compileMaterial(reader);renderer.setRenderTarget(null)
  const film=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:false}),eye=new T.CubeCamera(.12,1200,film)
