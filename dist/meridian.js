@@ -69,7 +69,7 @@ const wordmark=(w,h,lines)=>paint(w,h,(a,W)=>{
 })
 
 export function cruiser(scene){
-  const hull=group(scene),fixed=group(hull),jets=[],lamps=[],strobes=[]
+  const hull=group(scene),fixed=group(hull),jets=[],lamps=[],strobes=[],rimLights=[],beacons=[],wingtips=[]
   // Bare, dark metal by default: light belongs to the windows, the markings and the engines.
   const shell={metalness:.5,roughness:.5,clearcoat:.14}
   const iron=coat(plated({...shell,contrast:.34,weave:.55}),0x454a50,0x7b8794),slate=coat(plated({...shell,contrast:.34,scale:.86,weave:.5}),0x4a5059,0x5d6874)
@@ -172,10 +172,23 @@ export function cruiser(scene){
     const tip=trench.point(ringAt(side*1.5,0)[0],.5)
     lamps.push(halo(hull,tip[0]+side*.2,tip[1],tip[2],.9,.9,side<0?0xff4238:0x4dffb0))
     const top=b.point(.93,.25);strobes.push(halo(pack,top[0],top[1]+.06,top[2],1.6,1.6,0xf2fbff))
+    // Coloured navigation lamps on the outboard shoulders of the engine pods.
+    const wing=frame(b,pod.u(3.2),.07),winglight=halo(pack,wing.p[0]+wing.n[0]*.08,wing.p[1]+wing.n[1]*.08,wing.p[2]+wing.n[2]*.08,1.05,1.05,side<0?0xff4238:0x4dffb0)
+    winglight.userData={mark:'wingtip',part:name};wingtips.push(winglight)
     // Sublight exhausts glow in the after quarters of the rim trench.
     lay(skin({...trench,flip:true},{u:[ringAt(side>0?2.2:-2.6,0)[0],ringAt(side>0?2.6:-2.2,0)[0]],v:[.12,.88],nu:20,nv:2,gap:.012}),impulse)
     bake(works)
   }
+  // Blinking marker lights round the rim chase, with alternating anti-collision beacons on the
+  // bridge and under the lower sensor dome.
+  ;[[-2.65,'port'],[-2.05,'port'],[-.85,'port'],[-.45,'bow'],[.45,'bow'],[.85,'starboard'],[2.05,'starboard'],[2.65,'starboard']]
+   .forEach(([a,part],i)=>{
+     const {p,n}=frame(trench,ringAt(a,0)[0],.5),o=halo(hull,p[0]+n[0]*.08,p[1],p[2]+n[2]*.08,.82,.82,i%2?0xffe0a8:0xffb45c)
+     o.userData={mark:'rim',part,phase:i*.78};rimLights.push(o)
+   })
+  ;[[0,2.78,-6.62,'bridge',1.2],[0,-.86,-8.35,'engineering',1.05]].forEach(([x,y,z,part,size],i)=>{
+    const o=halo(hull,x,y,z,size,size,0xff8a3d);o.userData={mark:'beacon',part,phase:i?Math.PI:0};beacons.push(o)
+  })
   bake(fixed)
   const ports=windows(hull,cabinLights(),.082,.05),cabins=windows(hull,slots(),.05,.15)
   lifeboats(hull)
@@ -234,6 +247,9 @@ export function cruiser(scene){
       const flash=(offset,rate,sharp)=>Math.pow(Math.max(0,Math.cos(s.t*rate+offset)),sharp)
       lamps.forEach((o,i)=>{o.material.opacity=.3+.7*flash(0,2.4,6);o.visible=!s.frame.shed[i?'port':'starboard']})
       strobes.forEach((o,i)=>o.material.opacity=flash(i*.5,3.1,60))
+      rimLights.forEach(o=>{o.material.opacity=.06+.94*flash(-o.userData.phase,2.05,7);o.visible=!s.frame.shed[o.userData.part]})
+      beacons.forEach(o=>{o.material.opacity=.08+.92*flash(o.userData.phase,2.1,4);o.visible=!s.frame.shed[o.userData.part]})
+      wingtips.forEach((o,i)=>{o.material.opacity=.28+.72*flash(i?1.1:0,1.8,5);o.visible=!s.frame.shed[i?'portPod':'starboardPod']})
       channel.uniforms.power.value=(.28+s.speedNow*.0085)*drive
       channel.uniforms.flow.value=s.t*(1.5+s.speedNow*.03)
       domes.uniforms.power.value=bowl.uniforms.power.value=(.3+s.speedNow*.007)*drive;domes.uniforms.flow.value=s.t*(1.1+s.speedNow*.02);bowl.uniforms.flow.value=s.t
