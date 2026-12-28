@@ -28,7 +28,7 @@ const shell=(uniforms,layer)=>new T.ShaderMaterial({...flame,side:T.DoubleSide,u
   float w=gas(vec3(cos(a)*2.4,sin(a)*2.4,s*7.-time*5.+layer*9.))-.5;p.xy*=1.+layer*.1+w*(.05+.7*s*s);
   vec4 v=modelViewMatrix*vec4(p,1.);n=normalMatrix*normal;e=-v.xyz;gl_Position=projectionMatrix*v;}`,
  fragmentShader:`varying vec2 st;varying vec3 n,e;uniform float time,power,layer;${noise}void main(){
-  float a=st.x*6.28318,s=st.y,run=s*9.-time*(5.+layer);vec3 q=vec3(cos(a),sin(a),0.);
+  float a=st.x*6.28318,s=clamp(st.y,0.,1.),run=s*9.-time*(5.+layer);vec3 q=vec3(cos(a),sin(a),0.);
   float broad=gas(q*3.+vec3(0.,0.,run*.7+layer*7.)),fine=gas(q*11.+vec3(5.,0.,run*1.5)),hair=gas(q*34.+vec3(0.,9.,run*1.1+layer*3.));
   float streak=broad*.45+fine*.33+hair*.22,face=abs(dot(normalize(n),normalize(e))),rim=pow(1.-face,1.7);
   // Brightest where the air is stopped dead, then in strands that thin out down the tail.

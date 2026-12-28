@@ -31,13 +31,15 @@ function listen(app,asks){
    if(/\bsampler\w+/.test(text)){window.shaders++;if(!text.includes('precision highp sampler2D;'))coarse.push(text.match(/#define SHADER_NAME (\w*)/)?.[1]||'unnamed')}
    return shaderSource.call(this,shader,text)
  }
- // Once asked to, it goes through the next finished picture of the scene, before the lens has it.
+ // Once asked to, it goes through the next finished picture of the scene, before the lens has it. A sum without
+ // an answer leaves no number there. One that runs away leaves infinity or, on some chips, the largest number they
+ // hold. A quarter of that is the limit, because each pixel is the mean of four samples. The sun is about 70.
  const {blitFramebuffer}=WebGL2RenderingContext.prototype
  WebGL2RenderingContext.prototype.blitFramebuffer=function(...a){
    blitFramebuffer.apply(this,a);const tell=window.judge,[,,w,h]=a;if(!tell||w<200||!(a[8]&this.COLOR_BUFFER_BIT))return
    const all=new Float32Array(w*h*4),from=this.getParameter(this.READ_FRAMEBUFFER_BINDING);window.judge=null
    this.bindFramebuffer(this.READ_FRAMEBUFFER,this.getParameter(this.DRAW_FRAMEBUFFER_BINDING));this.readPixels(0,0,w,h,this.RGBA,this.FLOAT,all);this.bindFramebuffer(this.READ_FRAMEBUFFER,from)
-   let n=0;for(let i=0;i<all.length;i+=4)if(!Number.isFinite(all[i]+all[i+1]+all[i+2]))n++;tell(n)
+   let n=0;for(let i=0;i<all.length;i+=4)if(!(Math.abs(all[i])+Math.abs(all[i+1])+Math.abs(all[i+2])<16e3))n++;tell(n)
  }
  const frame=requestAnimationFrame;window.requestAnimationFrame=f=>frame(t=>{f(t);window.wanted?.()})
  if(app){
@@ -152,7 +154,7 @@ const key=async code=>{await run(async code=>{const tell=type=>dispatchEvent(new
 const until=async(what,test,seconds,...args)=>{for(const end=Date.now()+seconds*1000;Date.now()<end;await pause(300))if(await run(test,...args))return true;wrong.push(what);return false}
 // A stop on the way: every pixel of the scene has to be a number, and whoever wants a picture gets one.
 const look=async name=>{
- const flaws=await run(judged);if(flaws)wrong.push(name+': '+flaws+' pixels are no numbers')
+ const flaws=await run(judged);if(flaws)wrong.push(name+': '+flaws+' pixels hold no number, or one beyond all bounds')
  if(!SHOTS)return;const file=SHOTS+'/'+name+'.png';await mkdir(SHOTS,{recursive:true});await browser.shot(file)
  if(LOG&&mac){execFileSync('sips',['-Z','1000','-s','format','jpeg','-s','formatOptions','60',file,'--out',file+'.jpg'],{stdio:'ignore'});console.log(['@@'+name,...(await readFile(file+'.jpg')).toString('base64').match(/.{1,4000}/g),'@@'].join('\n'))}
 }

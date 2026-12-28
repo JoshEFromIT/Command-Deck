@@ -47,9 +47,9 @@ const soften=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;
     gl_FragColor=vec4(vec3(sum/total),1.);
   }`
 const downsample=`varying vec2 st;uniform sampler2D source;uniform vec2 texel;uniform float first;
-  vec3 at(float x,float y){vec3 c=texture2D(source,st+texel*vec2(x,y)).rgb;
-    // One undefined pixel would otherwise spread over the whole chain.
-    return c.r+c.g+c.b>=0.?min(c,vec3(48.)):vec3(0.);}
+  // One undefined pixel would otherwise spread over the whole chain. Asking whether it is one leads
+  // nowhere, because Apple's chips say yes to anything about it; the larger of it and nothing is nothing.
+  vec3 at(float x,float y){return min(max(texture2D(source,st+texel*vec2(x,y)).rgb,0.),48.);}
   // Weighting by luminance on the first pass stops single bright pixels from flickering.
   vec4 weigh(vec3 c,float w){float k=w/mix(1.,1.+dot(c,vec3(.2126,.7152,.0722)),first);return vec4(c*k,k);}
   void main(){
@@ -86,7 +86,7 @@ const develop=`varying vec2 st;uniform sampler2D source,bloom,streak,shade,meter
   float grain(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))+seed));}
   void main(){
     vec2 c=st-.5;float r=dot(c*vec2(min(aspect,1.8)/1.4,1.),c*vec2(min(aspect,1.8)/1.4,1.));
-    vec3 o=texture2D(source,st).rgb;
+    vec3 o=max(texture2D(source,st).rgb,0.);
     if(strain>.001){
       o.r=texture2D(source,st-c*r*strain*.05).r;
       o.b=texture2D(source,st+c*r*strain*.05).b;

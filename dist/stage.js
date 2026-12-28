@@ -44,7 +44,7 @@ function bolt(parent){
  const g=new T.BufferGeometry();g.setIndex(index);g.setAttribute('position',new T.BufferAttribute(centre,3));g.setAttribute('along',new T.BufferAttribute(along,3));g.setAttribute('side',new T.BufferAttribute(side,1))
  const uniforms={power:{value:1},wide:{value:.16}},m=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
   vertexShader:`attribute vec3 along;attribute float side;uniform float wide;varying float e;void main(){e=side;vec4 v=modelViewMatrix*vec4(position,1.);vec3 t=normalize((modelViewMatrix*vec4(along,0.)).xyz),s=normalize(cross(t,normalize(v.xyz)));v.xyz+=s*side*wide;gl_Position=projectionMatrix*v;}`,
-  fragmentShader:`uniform float power;varying float e;void main(){float d=abs(e);vec3 c=vec3(.16,.42,1.)*pow(1.-d,3.)*1.5+vec3(2.6,3.6,5.)*smoothstep(.2,.04,d);gl_FragColor=vec4(c*power,1.);
+  fragmentShader:`uniform float power;varying float e;void main(){float d=min(abs(e),1.);vec3 c=vec3(.16,.42,1.)*pow(1.-d,3.)*1.5+vec3(2.6,3.6,5.)*smoothstep(.2,.04,d);gl_FragColor=vec4(c*power,1.);
    #include <colorspace_fragment>
   }`})
  const o=new T.Mesh(g,m);o.frustumCulled=false;o.visible=false;o.renderOrder=8;parent.add(o);const ends=[0,1].map(()=>halo(parent,0,0,0,.9,.9,0x8fc4ff,0))

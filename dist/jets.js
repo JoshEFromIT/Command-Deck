@@ -15,15 +15,15 @@ export function jets(hull){
  const each=(size,of)=>new T.InstancedBufferAttribute(new Float32Array(nozzles.flatMap(of)),size)
  flame.setAttribute('at',each(3,o=>o.p));flame.setAttribute('way',each(3,o=>o.out));flame.setAttribute('form',each(2,o=>[o.size,o.kind==='lift'?1:0]));flame.setAttribute('level',level);flame.instanceCount=n
  const fire=new T.Mesh(flame,new T.ShaderMaterial({...seen,side:T.DoubleSide,uniforms:{time},
-  vertexShader:`attribute vec3 at,way;attribute vec2 form;attribute float level;uniform float time;varying float v,soft,power,lift,turn;
-  void main(){v=position.z;power=level;lift=form.y;turn=atan(position.y,position.x);
+  vertexShader:`attribute vec3 at,way;attribute vec2 form;attribute float level;uniform float time;varying float along,soft,power,lift,turn;
+  void main(){along=position.z;power=level;lift=form.y;turn=atan(position.y,position.x);
    vec3 u=normalize(cross(abs(way.y)>.9?vec3(1.,0.,0.):vec3(0.,1.,0.),way)),w=cross(way,u);
-   float beat=1.+.05*sin(time*61.+at.x*7.+at.z*3.)+.035*sin(time*97.+at.z*5.),reach=form.x*level*mix(3.1,5.4,lift)*beat,wide=form.x*(.17+.3*v*mix(1.25,.8,lift))*(.55+.45*level);
-   vec3 out3=u*position.x+w*position.y;vec4 p=modelViewMatrix*vec4(at+way*v*reach+out3*wide,1.);
+   float beat=1.+.05*sin(time*61.+at.x*7.+at.z*3.)+.035*sin(time*97.+at.z*5.),reach=form.x*level*mix(3.1,5.4,lift)*beat,wide=form.x*(.17+.3*along*mix(1.25,.8,lift))*(.55+.45*level);
+   vec3 out3=u*position.x+w*position.y;vec4 p=modelViewMatrix*vec4(at+way*along*reach+out3*wide,1.);
    soft=abs(dot(normalize(normalMatrix*out3),normalize(-p.xyz)));gl_Position=level>.012?projectionMatrix*p:vec4(0.,0.,2.,1.);}`,
-  fragmentShader:`varying float v,soft,power,lift,turn;uniform float time;
-  void main(){float rings=.72+.42*lift*pow(max(0.,cos(v*21.-.6)),3.)*(1.-v),flow=.86+.14*sin(turn*5.+v*17.-time*47.);
-   float body=pow(1.-v,mix(1.35,1.8,lift))*smoothstep(0.,.04,v)*pow(soft,1.6)*rings*flow;
+  fragmentShader:`varying float along,soft,power,lift,turn;uniform float time;
+  void main(){float v=clamp(along,0.,1.),rings=.72+.42*lift*pow(max(0.,cos(v*21.-.6)),3.)*(1.-v),flow=.86+.14*sin(turn*5.+v*17.-time*47.);
+   float body=pow(1.-v,mix(1.35,1.8,lift))*smoothstep(0.,.04,v)*pow(min(soft,1.),1.6)*rings*flow;
    vec3 c=mix(mix(vec3(.6,.78,.98),vec3(.24,.55,1.),lift),vec3(.96,.99,1.),pow(1.-v,5.));gl_FragColor=vec4(c*1.5,min(1.,body*(.35+.75*power)));${screenColor}}`}))
  fire.frustumCulled=false;fire.renderOrder=6;root.add(fire)
  // ---- Mouths.

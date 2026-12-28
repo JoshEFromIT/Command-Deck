@@ -81,6 +81,8 @@
 
 /* ---- Large: half of the inner screen, or of a tablet */
 .console #deck{gap:8px 14px;grid-template:"scope scope scope drive" minmax(0,1fr) "stick gauges tools drive" auto "stick notes notes drive" auto "stick bar bar drive" auto/var(--dish) minmax(0,1fr) auto auto}
+/* Where the row is short, the readouts need the room more than a fourth key. Full screen is under Pause as well. */
+@media(max-width:719px){.console #hud #full{display:none}}
 /* Menus and the orders wheel open below the fold too, where the thumbs are, and the picture stays in sight. */
 .console :is(#overlay,#wheel){top:calc(var(--view) + var(--bar))}
 .console #overlay{padding-block:8px max(8px,env(safe-area-inset-bottom))}

@@ -196,7 +196,7 @@ export function atmosphericFX(scene,land,hull){
  // A column of light over the landing place: soft at the edges, bright at the foot and gone at the top.
  const beam=mesh(guide,new T.CylinderGeometry(.75,1.1,90,24,1,true),new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false,uniforms:{power:{value:0}},
   vertexShader:'varying float v,soft;void main(){v=uv.y;vec4 p=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*vec3(position.x,0.,position.z));soft=abs(dot(n,normalize(-p.xyz)));gl_Position=projectionMatrix*p;}',
-  fragmentShader:'varying float v,soft;uniform float power;void main(){float a=pow(soft,2.4)*pow(1.-v,1.7)*power;gl_FragColor=vec4(vec3(.22,.8,1.)*a,1.);}'}),0,45,0)
+  fragmentShader:'varying float v,soft;uniform float power;void main(){float a=pow(min(soft,1.),2.4)*pow(1.-clamp(v,0.,1.),1.7)*power;gl_FragColor=vec4(vec3(.22,.8,1.)*a,1.);}'}),0,45,0)
  // A ring of light on the ground where she is being set down, away from the pad.
  const ringMark=mesh(guide,new T.RingGeometry(9.3,10,96).rotateX(-PI/2),lit(0x7fe8ff,{transparent:true,opacity:.6,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}));let draped=null
  // It lies on the ground, whatever shape the ground is.

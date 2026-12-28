@@ -66,8 +66,8 @@ function plasma(hull){
  const mat=new T.ShaderMaterial({...glow,uniforms:u,vertexShader:vertex,fragmentShader:`
    varying vec2 st;uniform float power;uniform float t;
    void main(){
-    float a=st.x*6.283185;
-    float v=st.y;
+    // Seen edge on, the outline of the cone lies beyond its own ends, and a seventh power makes that a star.
+    float a=st.x*6.283185,v=clamp(st.y,0.,1.);
     float b=.77+.13*sin(a*12.+v*7.-t*19.)+.09*sin(a*23.-v*14.+t*15.);
     float focus=pow(1.-v,1.75)*(.6+.39*pow(sin(v*19.-1.5),2.));
     vec3 color=mix(vec3(.2,.57,1.),vec3(.94,1.,1.),pow(1.-v,7.));
