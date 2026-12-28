@@ -13,9 +13,9 @@ export function stores(fetching,{hands=10,again=2,wait=ms=>new Promise(r=>setTim
  const attempt=(o,left)=>Promise.resolve().then(()=>fetching(o.file,o.how,o.rank)).catch(e=>{if(!left)throw e;return wait(700*(again-left+1)).then(()=>attempt(o,left-1))})
  function send(){
    due=false
-   // What is needed now does not wait for a free hand.
+   // What is needed now does not wait for a free hand. An order is done before it is handed over, so whoever gets it can drop it.
    for(let o;(o=next())&&(out<hands||o.rank===soon.now&&out<hands+6);){
-     queue.delete(o);out++;attempt(o,again).then(o.ok,o.no).finally(()=>{out--;o.done=true;send()})
+     queue.delete(o);out++;const done=hand=>what=>{o.done=true;hand(what)};attempt(o,again).then(done(o.ok),done(o.no)).finally(()=>{out--;send()})
    }
  }
  // Orders placed together are sorted before the first of them leaves.
@@ -28,7 +28,7 @@ export function stores(fetching,{hands=10,again=2,wait=ms=>new Promise(r=>setTim
      else if(rank<o.rank){o.rank=rank;if(queue.has(o))later()}
      return o.promise
    },
-   // It has been handed over and nobody will ask for its contents again.
+   // It has been handed over and nobody will ask for its contents again. Until then the ledger holds on to them.
    drop(file){const o=orders.get(file);if(o?.done)o.promise=Promise.resolve()},
    // How many of the orders up to this rank have arrived, and how many there are.
    tally(rank=soon.later){let here=0,all=0;for(const o of orders.values())if(o.rank<=rank){all++;if(o.done)here++}return {here,all}},

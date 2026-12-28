@@ -959,6 +959,8 @@ console.log('Thrust detents, torpedo lock, flight time, reload, evasion and both
  await tick();assert.deepEqual(sent,['b','c'],'sorted before the first one leaves, and no more than there are hands');store.order('d',soon.bridge);await way.b.ok();assert.equal(await first,'B');assert.deepEqual(sent,['b','c','d'],'sooner is moved up')
  store.order('e',soon.now);await tick();assert.equal(sent.at(-1),'e','what is needed now does not wait for a hand');assert.deepEqual(store.tally(soon.first),{here:1,all:2});store.drop('b');assert.equal(await store.order('b'),undefined,'given up once it has been handed over')
  await way.e.no();assert.equal(sent.at(-1),'e','asked for again');await way.e.ok();assert.equal(await store.order('e'),'E');await way.c.ok();await way.d.ok();assert.equal(sent.at(-1),'a');const lost=assert.rejects(a);await way.a.no();await way.a.no();await lost;await store.settled();assert.deepEqual(store.tally(),{here:5,all:5});assert.equal(sent.length,7)
+ // Whoever is handed something can have it struck from the ledger at that very moment, or every picture would stay in memory.
+ {const s=stores(async file=>file),got=await s.order('x').then(v=>{s.drop('x');return v});assert.equal(got,'x');assert.equal(await s.order('x'),undefined,'dropped as it was handed over')}
  // Building in steps: a job without a limit is finished, one with a limit does one part at least.
  const job=function*(){for(let i=0;i<5;i++)yield;return 'done'};assert.deepEqual(proceed(job()),{done:true,value:'done'});const slow=job();for(let i=0;i<5;i++)assert.equal(proceed(slow,0).done,false);assert.equal(proceed(slow,0).value,'done')
  // The page lists every code file, so that none has to be found first.

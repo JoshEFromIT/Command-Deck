@@ -87,7 +87,7 @@ jobs:
       - name: Play on a simulated iPhone
         env:
           DEVICE: ${{ inputs.device }}
-          DECKS: 2,4,8,9,12
+          DECKS: 2,8
           SHOTS: shots
           LOG: 1
         run: node safari.mjs

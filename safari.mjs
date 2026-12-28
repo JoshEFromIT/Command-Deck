@@ -105,7 +105,7 @@ async function serve(q,r){
  if(path==='/orders'){if(+search.slice(1)<page)return r.writeHead(410).end();waiting?.writeHead(204).end();waiting=r;r.on('close',()=>{if(waiting===r)waiting=null});return hand()}
  if(path==='/answers'){let text='';for await(const part of q)text+=part;const {id,...told}=JSON.parse(text);orders.get(id)?.tell(told);orders.delete(id);return r.end()}
  const listener='<script>('+listen+')('+app+','+page+')</script>'
- if(path==='/bare')return r.writeHead(200,{'content-type':'text/html'}).end('<!doctype html><title>Bare</title>'+listener)
+ if(path==='/bare'&&++loads)return r.writeHead(200,{'content-type':'text/html'}).end('<!doctype html><title>Bare</title>'+listener)
  if(path.startsWith('/known/'))return r.writeHead(200,{'content-type':'image/png'}).end(png(known(+path.slice(7),512),512))
  try{
    let body=await readFile(new URL(name,root));if(name==='index.html'){loads++;body=String(body).replace(/<head[^>]*>/,m=>m+listener)}
@@ -161,6 +161,13 @@ async function byPhone(){
     try{simctl('io',phone.udid,'screenshot',...lit?['--display='+lit[1]]:[],file)}
     catch(e){console.log('No picture of the screen: '+String(e.stderr).trim());await fromChip(run,file)}
   },
+  // Why a page had to be loaded again, in the words of the engine and of the system, which may have wanted its memory back.
+  why(){
+    const ask='subsystem BEGINSWITH "com.apple.WebKit" AND ('+['erminat','nresponsive','rocessDid','emory limit','eload','jetsam'].map(w=>'eventMessage CONTAINS "'+w+'"').join(' OR ')+')',
+      show=['show','--last','15m','--style','compact','--predicate'],said=f=>{try{return f()}catch(e){return e.stderr||e.message}}
+    return ['The engine:',said(()=>simctl('spawn',phone.udid,'log',...show,ask)),'The system:',said(()=>execFileSync('log',[...show,'process == "kernel" AND eventMessage CONTAINS "memorystatus"'],{timeout:200000,maxBuffer:1e8}))]
+     .flatMap(t=>String(t).split('\n').slice(0,45)).map(line=>line.slice(0,330)).join('\n')
+  },
   close:async()=>void simctl('shutdown',phone.udid)}
 }
 const browser=await(DEVICE?byPhone():byDriver()),{run}=browser
@@ -190,13 +197,15 @@ async function crashes(){
 // ---- The tour. What it returns is the last word when nothing is wrong.
 async function tour(){
  if(WAYS){await browser.open('/bare');console.log((await ways(run)).join('\n'));if(WAYS==='only')return 'Only the ways were asked for'}
+ // A phone that has just been switched on is busy with itself. An empty page tells whether it keeps what it opens.
+ if(DEVICE){loads=0;await browser.open('/bare');await pause(20000);console.log('An empty page was loaded '+loads+(loads>1?' times':' time')+' in its first 20 seconds')}
  const files=(await readdir(new URL('assets/',root))).filter(f=>f.endsWith('.jpg')).map(f=>'assets/'+f)
  for(const [name,path] of browser.pages){
    loads=0;await browser.open(path);const t=Date.now()
    if(!await until(name+': the game does not start',async()=>document.getElementById('load')?.hidden===true,120))console.log(await run(async()=>document.body.innerText.slice(0,400)))
    const took=((Date.now()-t)/1000).toFixed(1);await pause(3000);await look(name+'-space')
    const {bad,kinds,longest,all,off}=await run(pictures,files,2),room=await run(async()=>innerWidth+'×'+innerHeight+' at '+devicePixelRatio+', on a screen of '+screen.width+'×'+screen.height)
-   console.log(browser.name+', '+name+' '+room+': started in '+took+' s, '+files.length*2+' pictures unpacked as '+kinds+', '+bad.length+' of them wrong, '+off+' off at most. The page stood still for '+all+' ms, '+longest+' at most'+held()+(loads>1?'. It was loaded '+loads+' times':''))
+   console.log(browser.name+', '+name+' '+room+': started in '+took+' s, '+files.length*2+' pictures unpacked as '+kinds+', '+bad.length+' of them wrong, '+off+' off at most. The page stood still for '+all+' ms, '+longest+' at most'+held()+(loads>1?'. It was loaded '+loads+' times. '+(browser.why?.()||''):''))
    if(bad.length)wrong.push(name+': '+bad.length+' pictures come out wrong. '+bad.slice(0,8).join(', '))
    if(name!==browser.pages.at(-1)[0])wrong.push(...(await run(async()=>said)).slice(0,6).map(line=>name+': '+line))
  }

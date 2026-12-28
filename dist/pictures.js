@@ -23,8 +23,8 @@ class Parcel{
  }
  get stand(){return this.dot??=new T.Source(dot(this.source.mean,this.cut))}
  send(rank){
-   const way=supply.order(edition(this.file),rank,{flip:true,cut:this.cut})
-   this.way??=way.then(({image})=>this.arrive(image),e=>{console.warn('Picture unavailable',this.file,e.message);this.arrive(this.stand.data)})
+   const file=edition(this.file),way=supply.order(file,rank,{flip:true,cut:this.cut})
+   this.way??=way.then(({image})=>{supply.drop(file);this.arrive(image)},e=>{console.warn('Picture unavailable',this.file,e.message);this.arrive(this.stand.data)})
  }
  arrive(image){
    this.here=true;this.source.data=image;this.source.version++;this.upside=!bare(image)       // the clerk has turned it already
