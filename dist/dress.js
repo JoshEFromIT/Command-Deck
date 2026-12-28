@@ -1,6 +1,6 @@
 // Author the walking paths independently of asynchronous model downloads.
 // The same local GLB and material are shared by all copies in the scene.
-import {T,group,box,rim} from './art.js'
+import {T,group,box,rim,reading} from './art.js'
 import {model,arrived} from './models.js'
 import {soon} from './supply.js'
 import {lay} from './pictures.js'
@@ -19,7 +19,7 @@ export const hasten=level=>{for(const {name} of bound(level))model('assets/'+nam
 const dyed={'furniture/couch':[8.2,3.2,1.3]}
 // And terracotta becomes stoneware: the light and dark of the picture stay, its colour goes.
 function fired(m){
- const i=m.map.image,c=document.createElement('canvas'),a=c.getContext('2d');c.width=i.width;c.height=i.height;lay(a,i);a.globalCompositeOperation='color';a.fillStyle='#8d877d';a.fillRect(0,0,c.width,c.height)
+ const i=m.map.image,c=document.createElement('canvas'),a=c.getContext('2d',reading);c.width=i.width;c.height=i.height;lay(a,i);a.globalCompositeOperation='color';a.fillStyle='#8d877d';a.fillRect(0,0,c.width,c.height)
  const map=new T.CanvasTexture(c);map.flipY=m.map.flipY;map.colorSpace=m.map.colorSpace;map.wrapS=m.map.wrapS;map.wrapT=m.map.wrapT;map.anisotropy=m.map.anisotropy;m.map.dispose();m.map=map;m.color.setScalar(1.55)
 }
 // `size` fits a model to a space; without it the scan keeps its real dimensions.

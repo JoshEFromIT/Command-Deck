@@ -84,12 +84,18 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: sudo safaridriver --enable && xcrun simctl list devices available | grep -i 'iphone\|--'
+      - name: What the simulator can do
+        run: |
+          xcrun simctl list devices available | grep -i 'iphone\|--'
+          xcrun simctl help | grep -i 'fold\|hinge\|posture\|rotat\|orient\|display' || true
+          xcrun simctl help ui 2>&1 | head -40 || true
+          xcrun simctl help io 2>&1 | head -30 || true
       - name: Play on a simulated iPhone
         env:
           DEVICE: ${{ inputs.device }}
           SHOTS: shots
           LOG: 1
+          WAYS: 1
         run: node safari.mjs
       - name: Look at an older build
         if: always() && inputs.against

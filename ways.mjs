@@ -75,7 +75,11 @@ async function walk(known,bench,at){
    await tryOut(tag+': ImageData, chip',async()=>judge(chip(new ImageData(new Uint8ClampedArray(known(n,size)),size,size)),n))
    await tryOut(tag+': Image, chip',async()=>judge(chip(await picture(n)),n)+', '+chip.took.toFixed(1)+' ms')
    await tryOut(tag+': page bitmap, chip',async()=>{const b=await createImageBitmap(await(await fetch(at+n)).blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});return judge(chip(b),n)+', '+chip.took.toFixed(1)+' ms'})
-   await tryOut(tag+': Image, page canvas',async()=>{const c=document.createElement('canvas');c.width=c.height=size;const a=c.getContext('2d');a.drawImage(await picture(n),0,0);return judge(a.getImageData(0,0,size,size).data,n)})
+   for(const [name,how] of [['page canvas',undefined],['page canvas for reading',{willReadFrequently:true}]]){
+     const sheet=async()=>{const c=document.createElement('canvas');c.width=c.height=size;const a=c.getContext('2d',how);a.drawImage(await picture(n),0,0);return [c,a]}
+     await tryOut(tag+': Image, '+name,async()=>judge((await sheet())[1].getImageData(0,0,size,size).data,n))
+     await tryOut(tag+': Image, '+name+', chip',async()=>judge(chip((await sheet())[0]),n)+', '+chip.took.toFixed(1)+' ms')
+   }
    for(const way of ['canvas','canvas2','chip','frame','frame2','frame3','decoder'])await tryOut(tag+': worker '+way,async()=>{const d=await ask({way,url:at+n});if(d.error)throw Error(d.error);return judge(new Uint8Array(d.bytes),n)+', '+d.took.toFixed(1)+' ms there'+(d.note?', '+d.note:'')})
    for(const [way,turned] of [['bitmap',false],['bitmap',true],['bitmap2',false]])await tryOut(tag+': worker '+way+(turned?' flipY':'')+', chip',async()=>{const d=await ask({way,turned,url:at+n});if(d.error)throw Error(d.error);const kind=what(d.image)+' '+Object.prototype.toString.call(d.image);try{return kind+', '+judge(chip(d.image),n)+', '+chip.took.toFixed(1)+' ms, GL error '+chip.error}catch(e){throw Error(kind+': '+e.message)}})
  }

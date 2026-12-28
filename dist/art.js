@@ -10,9 +10,12 @@ export function group(parent,x=0,y=0,z=0){
   const o=new T.Group()
   parent.add(o);o.position.set(x,y,z);return o
 }
+// What the game paints itself: signs, screens, small patterns. All of it goes to the graphics chip, and Safari reads the
+// canvas back for that. `willReadFrequently` has it keep such a canvas in ordinary memory, where that is quick and safe.
+export const reading={willReadFrequently:true}
 export function paint(w,h,draw){
   const c=document.createElement('canvas');c.width=w;c.height=h
-  draw(c.getContext('2d'),w,h)
+  draw(c.getContext('2d',reading),w,h)
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return map
 }
 // Effect shaders author colour as it should look on screen. Decoding here and encoding with
