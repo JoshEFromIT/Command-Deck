@@ -93,12 +93,13 @@ function drawn(){return new Promise(ok=>window.wanted=()=>{
 const judged=()=>new Promise(ok=>window.judge=ok)
 
 // ---- The server. It also passes on orders and answers.
-const orders=[],answers=new Map();let waiting=null,number=0,page=0
-const hand=()=>{if(waiting&&orders.length){waiting.writeHead(200,{'content-type':'application/json'}).end(orders.shift());waiting=null}}
+// An order stays on the list until it is answered. Whoever asks for the next one before that has been loaded anew.
+const orders=new Map();let waiting=null,number=0,page=0
+const hand=()=>{const [order]=orders.values();if(waiting&&order){waiting.writeHead(200,{'content-type':'application/json'}).end(order.text);waiting=null}}
 const server=createServer(async(q,r)=>{
  const {pathname,search}=new URL(q.url,'http://x'),path=decodeURIComponent(pathname),app=path.startsWith('/app/'),name=path.replace(/^\/(app\/)?/,'')||'index.html'
- if(path==='/orders'){if(+search.slice(1)<page)return r.writeHead(410).end();waiting?.writeHead(204).end();waiting=r;return hand()}
- if(path==='/answers'){let text='';for await(const part of q)text+=part;const {id,...told}=JSON.parse(text);answers.get(id)?.(told);answers.delete(id);return r.end()}
+ if(path==='/orders'){if(+search.slice(1)<page)return r.writeHead(410).end();waiting?.writeHead(204).end();waiting=r;r.on('close',()=>{if(waiting===r)waiting=null});return hand()}
+ if(path==='/answers'){let text='';for await(const part of q)text+=part;const {id,...told}=JSON.parse(text);orders.get(id)?.tell(told);orders.delete(id);return r.end()}
  const listener='<script>('+listen+')('+app+','+page+')</script>'
  if(path==='/bare')return r.writeHead(200,{'content-type':'text/html'}).end('<!doctype html><title>Bare</title>'+listener)
  if(path.startsWith('/known/'))return r.writeHead(200,{'content-type':'image/png'}).end(png(known(+path.slice(7),512),512))
@@ -135,23 +136,32 @@ async function byPhone(){
   .filter(d=>d.name===DEVICE&&/iOS/.test(d.system)).sort((a,b)=>b.system.localeCompare(a.system,'en',{numeric:true}))[0]
  if(!phone)throw Error('There is no '+DEVICE+' here');simctl('bootstatus',phone.udid,'-b')
  const run=(work,...args)=>new Promise((ok,no)=>{
-   const id=++number,late=setTimeout(()=>no(Error('The page has stopped answering')),120000);answers.set(id,({v,e})=>{clearTimeout(late);if(e)no(Error(e));else ok(v)})
-   orders.push(JSON.stringify({id,script:'('+work+')(...'+JSON.stringify(args)+')'}));hand()
+   const id=++number,late=setTimeout(()=>no(Error('The page has stopped answering')),300000)
+   orders.set(id,{text:JSON.stringify({id,script:'('+work+')(...'+JSON.stringify(args)+')'}),tell({v,e}){clearTimeout(late);if(e)no(Error(e));else ok(v)}});hand()
  })
  return {run,name:phone.name+', '+phone.system.replace('iOS-','iOS ').replace('-','.'),pages:[['phone','/']],
-  // The page before goes on living in a tab of its own. It gets no more orders.
-  async open(path){page++;waiting?.writeHead(410).end();waiting=null;simctl('openurl',phone.udid,site+path)},
-  // A phone that folds has two screens, and simctl wants to know which. Of those inside, the lit one answers.
+  // The page before goes on living in a tab of its own. It gets no more orders. A phone on its first day takes
+  // minutes over its first page, so the clock starts when that page asks for something to do.
+  async open(path){
+    page++;waiting?.writeHead(410).end();waiting=null;simctl('openurl',phone.udid,site+path)
+    for(const end=Date.now()+400000;!waiting;await pause(300))if(Date.now()>end)throw Error('Safari does not open the page')
+  },
+  // A phone that folds has two screens, and simctl wants to know which. It is the one as wide as the page believes.
+  // Nothing but the buttons of Apple's Device Hub can unfold it, so here it always plays on the outer one.
   async shot(file){
-    try{simctl('io',phone.udid,'screenshot','--display=internal',file)}
-    catch(e){console.log('No picture of the screen: '+String(e.stderr).trim()+'\n'+String(simctl('io',phone.udid,'enumerate')).slice(0,4000));await fromChip(run,file)}
+    const wide=await run(async()=>Math.round(Math.min(screen.width,screen.height)*devicePixelRatio)),
+      screens=[...String(simctl('io',phone.udid,'enumerate')).matchAll(/Screen ID: (\d+)[^]*?Screen Type: (\w+)\s+Pixel Size: \{(\d+), (\d+)\}/g)].filter(s=>s[2]==='Integrated'),
+      lit=screens.find(s=>Math.min(s[3],s[4])===wide)||screens[0]
+    try{simctl('io',phone.udid,'screenshot',...lit?['--display='+lit[1]]:[],file)}
+    catch(e){console.log('No picture of the screen: '+String(e.stderr).trim());await fromChip(run,file)}
   },
   close:async()=>void simctl('shutdown',phone.udid)}
 }
 const browser=await(DEVICE?byPhone():byDriver()),{run}=browser
 // Not every driver can press a key, so the page is told that one was.
 const key=async code=>{await run(async code=>{const tell=type=>dispatchEvent(new KeyboardEvent(type,{code,bubbles:true,cancelable:true}));tell('keydown');await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,60)));tell('keyup')},code);await pause(700)}
-const until=async(what,test,seconds,...args)=>{for(const end=Date.now()+seconds*1000;Date.now()<end;await pause(300))if(await run(test,...args))return true;wrong.push(what);return false}
+// A simulated phone also simulates its graphics chip, and takes its time.
+const until=async(what,test,seconds,...args)=>{for(const end=Date.now()+seconds*(DEVICE?3000:1000);Date.now()<end;await pause(300))if(await run(test,...args))return true;wrong.push(what);return false}
 // A stop on the way: every pixel of the scene has to be a number, and whoever wants a picture gets one.
 const look=async name=>{
  const flaws=await run(judged);if(flaws)wrong.push(name+': '+flaws+' pixels hold no number, or one beyond all bounds')
@@ -159,15 +169,15 @@ const look=async name=>{
  if(LOG&&mac){execFileSync('sips',['-Z','1000','-s','format','jpeg','-s','formatOptions','60',file,'--out',file+'.jpg'],{stdio:'ignore'});console.log(['@@'+name,...(await readFile(file+'.jpg')).toString('base64').match(/.{1,4000}/g),'@@'].join('\n'))}
 }
 
-// ---- The tour.
-try{
- if(WAYS){await browser.open('/bare');console.log((await ways(run)).join('\n'));if(WAYS==='only')throw Error('Only the ways were asked for')}
+// ---- The tour. What it returns is the last word when nothing is wrong.
+async function tour(){
+ if(WAYS){await browser.open('/bare');console.log((await ways(run)).join('\n'));if(WAYS==='only')return 'Only the ways were asked for'}
  const files=(await readdir(new URL('assets/',root))).filter(f=>f.endsWith('.jpg')).map(f=>'assets/'+f)
  for(const [name,path] of browser.pages){
    await browser.open(path);const t=Date.now()
    if(!await until(name+': the game does not start',async()=>document.getElementById('load')?.hidden===true,120))console.log(await run(async()=>document.body.innerText.slice(0,400)))
    const took=((Date.now()-t)/1000).toFixed(1);await pause(3000);await look(name+'-space')
-   const {bad,kinds,longest,all,off}=await run(pictures,files,2),room=await run(async()=>innerWidth+'×'+innerHeight+' at '+devicePixelRatio)
+   const {bad,kinds,longest,all,off}=await run(pictures,files,2),room=await run(async()=>innerWidth+'×'+innerHeight+' at '+devicePixelRatio+', on a screen of '+screen.width+'×'+screen.height)
    console.log(browser.name+', '+name+' '+room+': started in '+took+' s, '+files.length*2+' pictures unpacked as '+kinds+', '+bad.length+' of them wrong, '+off+' off at most. The page stood still for '+all+' ms, '+longest+' at most')
    if(bad.length)wrong.push(name+': '+bad.length+' pictures come out wrong. '+bad.slice(0,8).join(', '))
    if(name!==browser.pages.at(-1)[0])wrong.push(...(await run(async()=>said)).slice(0,6).map(line=>name+': '+line))
@@ -185,7 +195,9 @@ try{
  const {said,coarse,shaders,place}=await run(async()=>({said,coarse,shaders,place:document.getElementById('place').textContent}))
  console.log('On the way to '+place+': '+shaders+' shaders with pictures, '+coarse.length+' of them read coarsely, '+said.length+' errors')
  if(coarse.length)wrong.push(coarse.length+' shaders read their pictures at the lowest precision: '+[...new Set(coarse)].slice(0,8).join(', '));wrong.push(...said.slice(0,6))
-}finally{await browser.close();server.close()}
-if(wrong.length){console.error('In Safari\'s engine:\n- '+wrong.join('\n- '));process.exit(1)}
-console.log('The game is whole in Safari\'s engine')
-process.exit(0)
+ return 'The game is whole in Safari\'s engine'
+}
+const word=await tour().catch(e=>void wrong.push(e.stack));await browser.close();server.close()
+console.log(wrong.length?'In Safari\'s engine:\n- '+wrong.join('\n- '):word)
+// On a Mac a pipe takes what it is given later, so the process waits for that before it ends.
+process.stdout.write('',()=>process.exit(wrong.length?1:0))
