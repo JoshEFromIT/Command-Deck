@@ -7,12 +7,72 @@ export const keys={KeyN:'missions',KeyO:'dock',KeyH:'nav',KeyC:'cruise',KeyU:'la
 // What is printed on a key, for the help page and the hints on buttons.
 const caps={Comma:',',Period:'.',Semicolon:';',Slash:'/',Equal:'=',Minus:'−',NumpadAdd:'=',NumpadSubtract:'−',ShiftLeft:'Shift',Escape:'Esc',ArrowUp:'Arrows',ArrowDown:'Arrows',Backspace:'⌫',Backslash:'\\'}
 export const keyName=code=>caps[code]||code.replace(/^(Key|Digit)/,'')
+// Xbox controllers on a Mac can arrive in a raw, non-standard order when the browser does not
+// recognise the pad. The HID layer puts the sticks and triggers on different axes and the D-pad
+// on a hat; recent pads also use the sparse face/shoulder/stick button layout. Put those back
+// into the standard layout before reading buttons, so the same bindings work everywhere.
+const xboxPad=g=>/xbox|microsoft|xinput|vendor:\s*045e\b|045e[-:]0?b4[ef]\b/i.test(g?.id||'')
+const nanoPad=g=>/0b4[ef]\b/i.test(g?.id||'')
+const macDesktop=typeof navigator!=='undefined'&&/Macintosh|Mac OS X/.test(navigator.userAgent||'')&&!(navigator.maxTouchPoints>1)
+const button=(pressed=false,value=pressed?1:0)=>({pressed,value})
+const axis=(g,i,fallback=0)=>{const v=g?.axes?.[i];return Number.isFinite(v)?v:fallback}
+const raw=(g,i)=>g?.buttons?.[i]||button()
+const any=(...list)=>{const value=Math.max(0,...list.map(b=>Math.max(0,b?.value||0,b?.pressed?1:0)));return button(list.some(b=>b?.pressed)||value>.5,value)}
+const trigger=v=>{const x=clamp((v+1)/2,0,1);return button(x>.5,x)}
+const triggerAt=(g,i)=>trigger(axis(g,i,-1))
+function hat(dir){
+ const up=dir!==0&&((dir>=-1&&dir<-.7)||(dir>=.95&&dir<=1)),right=dir!==0&&dir>=-.75&&dir<-.1
+ const down=dir!==0&&dir>=-.2&&dir<.45,left=dir!==0&&dir>=.4&&dir<=1
+ return [button(up),button(down),button(left),button(right)]
+}
+function dpadAxes(g,xa,ya){
+ const x=axis(g,xa),y=axis(g,ya),on=v=>v>=-1&&v<=1
+ return [button(on(y)&&y<-.5),button(on(y)&&y>.5),button(on(x)&&x<-.5),button(on(x)&&x>.5)]
+}
+const sparse=(g,lt,rt,pad)=>[
+ raw(g,0),raw(g,1),raw(g,3),raw(g,4),raw(g,6),raw(g,7),triggerAt(g,lt),triggerAt(g,rt),
+ any(raw(g,10),raw(g,16)),raw(g,11),raw(g,13),raw(g,14),...pad,raw(g,12)
+]
+export function naturalPad(g,mac=macDesktop){
+ if(!g||g.mapping==='standard'||!xboxPad(g))return g
+ const n=g.buttons?.length||0,a=g.axes?.length||0
+ if(a<=4&&n>=16)return g
+ // Recent Xbox pads use sparse buttons: A/B on 0/1, X/Y on 3/4, shoulders on 6/7, View/Menu
+ // on 10/11, Xbox on 12 and the stick clicks on 13/14.
+ if(n>=14&&a>=9){
+   const nano=nanoPad(g)
+   // Xbox One / Series Bluetooth: right stick is on 2 and 5, triggers on 3 and 4.
+   // Xbox Nano / raw HID on a Mac: sticks are on 0..3, triggers on 4 and 5.
+   const axes=nano?[axis(g,0),axis(g,1),axis(g,2),axis(g,3)]:[axis(g,0),axis(g,1),axis(g,2),axis(g,5)]
+   return {axes,buttons:sparse(g,nano?4:3,nano?5:4,hat(axis(g,9)))}
+ }
+ // Compact raw HID (Nano on Linux / ChromeOS): sticks on 0..3, triggers on 5 and 4, and the
+ // D-pad as two axes on 6 and 7. On a Mac HID the trigger axes stay in Brake/Accelerator order.
+ if(n>=14&&a===8){
+   const lt=mac?4:5,rt=mac?5:4
+   return {axes:[axis(g,0),axis(g,1),axis(g,2),axis(g,3)],buttons:sparse(g,lt,rt,dpadAxes(g,6,7))}
+ }
+ // Older Xbox One S: face and shoulders are already standard; triggers are on 2 and 5,
+ // right stick on 3 and 4, View/Menu/stick clicks on 6..9 and the D-pad is a hat on 9.
+ if(a>=9&&n>=10)return {axes:[axis(g,0),axis(g,1),axis(g,3),axis(g,4)],buttons:[
+   raw(g,0),raw(g,1),raw(g,2),raw(g,3),raw(g,4),raw(g,5),triggerAt(g,2),triggerAt(g,5),
+   raw(g,6),raw(g,7),raw(g,8),raw(g,9),...hat(axis(g,9)),raw(g,10)
+ ]}
+ // Xbox 360 and older raw HID: triggers are axes 2 and 5, right stick is on 3 and 4, and the
+ // D-pad, Start and Back are buttons.
+ if(a>=5&&n>=14)return {axes:[axis(g,0),axis(g,1),axis(g,3),axis(g,4)],buttons:[
+   raw(g,0),raw(g,1),raw(g,2),raw(g,3),raw(g,4),raw(g,5),triggerAt(g,2),triggerAt(g,5),
+   raw(g,9),raw(g,8),raw(g,6),raw(g,7),raw(g,11),raw(g,12),raw(g,13),raw(g,14),raw(g,10)
+ ]}
+ return g
+}
 export function readPad(g,prev,dz){
+ g=naturalPad(g)
  const axes=Array.from(g?.axes||[],v=>Math.abs(v)<=dz?0:Math.sign(v)*(Math.abs(v)-dz)/(1-dz))
  const held=Array.from(g?.buttons||[],b=>b.pressed||b.value>.35)
  const presses=[]
  held.forEach((v,i)=>{if(v&&!prev[i]&&bindings[i])presses.push(i)})
- const pull=i=>{const b=g?.buttons?.[i];return b?Math.max(b.value||0,b.pressed?1:0):0}
+ const pull=i=>{const b=g?.buttons?.[i];return b?clamp(b.value||(b.pressed?1:0),0,1):0}
  return {axes,held,presses,left:pull(6),right:pull(7),active:axes.some(Boolean)||held.some(Boolean)}
 }
 export const gateSetting=(pos,top,height)=>10*Math.round(clamp((1-(pos-top)/height)*10,0,10))

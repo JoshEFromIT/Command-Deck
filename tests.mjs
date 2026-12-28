@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {Ship,systems,entries,room} from './dist/ship.js'
-import {readPad,bindings} from './dist/controls.js'
+import {readPad,naturalPad,bindings} from './dist/controls.js'
 function run(s,time,trigger=false,step=1/60){
  for(let i=0;i<Math.round(time/step);i++)s.update(step,trigger)
 }
@@ -33,6 +33,45 @@ for(let i=0;i<16;i++){
  assert.equal(a.axes[0],0);assert(a.axes[1]>.8&&a.axes[2]<-.8)
  assert.equal(readPad(pad,a.held,.16).presses.length,0)
  const gone=readPad(null,a.held,.16);assert(!gone.active);assert.deepEqual(readPad(pad,gone.held,.16).presses,[i])
+}
+{// Raw Xbox controllers as macOS browsers can expose them: triggers on axes, rearranged sticks,
+ // face buttons in their raw order and the D-pad on a hat. Every button must reach its binding.
+ const press=(n,...down)=>Array.from({length:n},(_,i)=>({pressed:down.includes(i),value:down.includes(i)?1:0}))
+ // Xbox One / Series Bluetooth or raw HID: axes [LX, LY, RX, LT, RT, RY, _, _, _, hat].
+ const bt={id:'Xbox Wireless Controller',mapping:'',connected:true,
+   axes:[.2,-.3,.5,.8,-1,.6,0,0,0,-.9],buttons:press(17,0,3,6,7,10,11,13,14,16)}
+ const b=readPad(bt,[],.16)
+ assert.deepEqual(Array.from(b.axes.slice(0,4),v=>+v.toFixed(2)),[.05,-.17,.4,.52])
+ assert.deepEqual(b.presses,[0,2,4,5,6,8,9,10,11,12],'A, X, shoulders, LT, Back, sticks and the hat D-pad line up')
+ assert.ok(!b.presses.includes(7),'an idle right trigger does not fire')
+ assert.equal(b.left,.9);assert.equal(b.right,0)
+ assert.deepEqual(readPad(bt,b.held,.16).presses,[],'a held raw button does not repeat')
+ // Xbox 360 / older raw HID: axes [LX, LY, LT, RX, RY, RT], D-pad and Start/Back in buttons.
+ const old={id:'045e-028e-Xbox 360 Controller',mapping:'',connected:true,
+   axes:[0,-.1,-.5,.5,.6,.8],buttons:press(15,1,2,4,5,6,7,8,9,10,11,12,13,14)}
+ const o=readPad(old,[],.16)
+ assert.deepEqual(Array.from(o.axes.slice(0,4),v=>+v.toFixed(2)),[0,0,.4,.52])
+ assert.deepEqual(o.presses,[1,2,4,5,7,8,9,10,11,12,13,14,15],'raw face, shoulders, sticks, Start/Back and D-pad line up')
+ assert.equal(o.left,.25);assert.equal(o.right,.9)
+ // Xbox Nano on Mac HID: sticks on 0..3, triggers on 4/5, D-pad hat on 9, sparse buttons.
+ const nano={id:'Xbox Wireless Controller (Vendor: 045e Product: 0b4f)',mapping:'',connected:true,
+   axes:[.2,-.3,.5,.6,.8,-1,0,0,0,-.9],buttons:press(15,0,3,6,7,10,11,12,13,14)}
+ const nm=readPad(nano,[],.16)
+ assert.deepEqual(Array.from(nm.axes.slice(0,4),v=>+v.toFixed(2)),[.05,-.17,.4,.52])
+ assert.deepEqual(nm.presses,[0,2,4,5,6,8,9,10,11,12],'Nano Mac buttons, triggers and hat reach their bindings')
+ assert.equal(nm.left,.9);assert.equal(nm.right,0)
+ // Compact raw HID: sticks on 0..3, triggers on 5/4, D-pad axes on 6/7.
+ const compact={id:'Xbox Wireless Controller',mapping:'',connected:true,
+   axes:[.2,-.3,.5,.6,-1,.8,-1,1],buttons:press(15,0,3,6,7,10,11,12,13,14)}
+ const cm=readPad(compact,[],.16)
+ assert.deepEqual(cm.presses,[0,2,4,5,6,8,9,10,11,13,14],'compact raw triggers and D-pad axes reach their bindings')
+ assert.equal(cm.left,.9);assert.equal(cm.right,0)
+ const macCompact=naturalPad(compact,true)
+ assert.equal(macCompact.buttons[6].value,0);assert.equal(macCompact.buttons[7].value,.9)
+ // A standard pad is never reinterpreted.
+ const standard={id:'Xbox Wireless Controller',mapping:'standard',connected:true,
+   axes:[0,0,0,0],buttons:press(17,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16)}
+ assert.deepEqual(readPad(standard,[],.16).presses,[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15])
 }
 console.log('Recovery, auto, cancel, deck mapping and controller tests passed')
 
