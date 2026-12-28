@@ -57,8 +57,11 @@ jobs:
           AGAINST: ${{ inputs.against }}
         run: |
           git fetch --depth 1 origin "$AGAINST" && mkdir "$RUNNER_TEMP/older" && git archive FETCH_HEAD dist | tar -x -C "$RUNNER_TEMP/older"
-          DIST="$RUNNER_TEMP/older/dist" SHOTS=shots/older node safari.mjs || echo 'That is the older build'
+          DIST="$RUNNER_TEMP/older/dist" SHOTS=shots/older LOG=1 node safari.mjs || echo 'That is the older build'
       - name: Play in Safari
+        env:
+          LOG: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          WAYS: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: SHOTS=shots node safari.mjs
       - name: Keep the pictures
         if: always()
