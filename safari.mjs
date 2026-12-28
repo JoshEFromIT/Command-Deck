@@ -1,12 +1,13 @@
 // Opens the game in Safari's engine and looks where that engine has tripped it before: pictures that
-// get lost or change places on their way to the walls, and shaders that read depth too coarsely. The
-// other browser test runs in Chromium, which forgives both. Nothing to install from npm.
+// get lost or change places on their way to the walls, shaders that read depth too coarsely, and sums
+// without an answer, which turn into black specks. The other browser test runs in Chromium, which
+// forgives all three. Nothing to install from npm.
 //   Mac:     sudo safaridriver --enable && node safari.mjs          Safari itself
 //   iPhone:  DEVICE='iPhone Duo' node safari.mjs                    a simulated one, on a Mac with Xcode 27
 //   Linux:   sudo apt-get install webkit2gtk-driver xvfb && xvfb-run -a node safari.mjs
 // DIST=folder looks at another build. DECKS=2,7 are the decks to visit. SHOTS=folder keeps a picture of
 // every stop on the way, and LOG=1 also prints them, for whoever can read nothing but the log.
-// WAYS=1 measures which ways to the graphics chip leave a picture as it is.
+// WAYS=1 measures which ways to the graphics chip leave a picture as it is, and WAYS=only does no more.
 import {createServer} from 'node:http'
 import {readFile,readdir,writeFile,mkdir} from 'node:fs/promises'
 import {spawn,execFileSync} from 'node:child_process'
@@ -17,6 +18,7 @@ import {ways,png,known} from './ways.mjs'
 const {DIST='dist',DECKS='2',DEVICE,SHOTS,LOG,WAYS}=process.env,root=pathToFileURL(resolve(import.meta.dirname,DIST)+'/'),mac=process.platform==='darwin'
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.txt':'text/plain','.mp3':'audio/mpeg','.glb':'model/gltf-binary','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}
 const pause=ms=>new Promise(done=>setTimeout(done,ms)),wrong=[]
+for(const end of ['SIGINT','SIGTERM'])process.on(end,()=>process.exit(1))
 
 // ---- What runs in the page.
 // It listens from the first moment on. Under /app/ the page also believes that it is held in a hand,
@@ -29,14 +31,22 @@ function listen(app,asks){
    if(/\bsampler\w+/.test(text)){window.shaders++;if(!text.includes('precision highp sampler2D;'))coarse.push(text.match(/#define SHADER_NAME (\w*)/)?.[1]||'unnamed')}
    return shaderSource.call(this,shader,text)
  }
+ // Once asked to, it goes through the next finished picture of the scene, before the lens has it.
+ const {blitFramebuffer}=WebGL2RenderingContext.prototype
+ WebGL2RenderingContext.prototype.blitFramebuffer=function(...a){
+   blitFramebuffer.apply(this,a);const tell=window.judge,[,,w,h]=a;if(!tell||w<200||!(a[8]&this.COLOR_BUFFER_BIT))return
+   const all=new Float32Array(w*h*4),from=this.getParameter(this.READ_FRAMEBUFFER_BINDING);window.judge=null
+   this.bindFramebuffer(this.READ_FRAMEBUFFER,this.getParameter(this.DRAW_FRAMEBUFFER_BINDING));this.readPixels(0,0,w,h,this.RGBA,this.FLOAT,all);this.bindFramebuffer(this.READ_FRAMEBUFFER,from)
+   let n=0;for(let i=0;i<all.length;i+=4)if(!Number.isFinite(all[i]+all[i+1]+all[i+2]))n++;tell(n)
+ }
  const frame=requestAnimationFrame;window.requestAnimationFrame=f=>frame(t=>{f(t);window.wanted?.()})
  if(app){
    Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'})
    const ask=matchMedia.bind(window);window.matchMedia=q=>/pointer:\s*coarse/.test(q)?{matches:true,media:q,addEventListener(){},removeEventListener(){}}:ask(q)
  }
- // A phone without a driver asks for its orders by itself.
+ // A phone without a driver asks for its orders by itself, until a newer page has taken over.
  if(asks)(async()=>{for(;;)try{
-   const r=await fetch('/orders',{cache:'no-store'});if(r.status!==200)continue
+   const r=await fetch('/orders?'+asks,{cache:'no-store'});if(r.status===410)return;if(r.status!==200)continue
    const {id,script}=await r.json(),told=await (0,eval)(script).then(v=>({id,v}),e=>({id,e:e.message+' '+e.stack}));await fetch('/answers',{method:'POST',body:JSON.stringify(told)})
  }catch{await new Promise(ok=>setTimeout(ok,500))}})()
 }
@@ -78,25 +88,30 @@ function drawn(){return new Promise(ok=>window.wanted=()=>{
  ok({W,H,data:btoa(text)})
 })}
 
+const judged=()=>new Promise(ok=>window.judge=ok)
+
 // ---- The server. It also passes on orders and answers.
-const orders=[],answers=new Map();let waiting=null,number=0
+const orders=[],answers=new Map();let waiting=null,number=0,page=0
 const hand=()=>{if(waiting&&orders.length){waiting.writeHead(200,{'content-type':'application/json'}).end(orders.shift());waiting=null}}
 const server=createServer(async(q,r)=>{
- const path=decodeURIComponent(new URL(q.url,'http://x').pathname),app=path.startsWith('/app/'),name=path.replace(/^\/(app\/)?/,'')||'index.html'
- if(path==='/orders'){waiting?.writeHead(204).end();waiting=r;return hand()}
+ const {pathname,search}=new URL(q.url,'http://x'),path=decodeURIComponent(pathname),app=path.startsWith('/app/'),name=path.replace(/^\/(app\/)?/,'')||'index.html'
+ if(path==='/orders'){if(+search.slice(1)<page)return r.writeHead(410).end();waiting?.writeHead(204).end();waiting=r;return hand()}
  if(path==='/answers'){let text='';for await(const part of q)text+=part;const {id,...told}=JSON.parse(text);answers.get(id)?.(told);answers.delete(id);return r.end()}
+ const listener='<script>('+listen+')('+app+','+page+')</script>'
+ if(path==='/bare')return r.writeHead(200,{'content-type':'text/html'}).end('<!doctype html><title>Bare</title>'+listener)
  if(path.startsWith('/known/'))return r.writeHead(200,{'content-type':'image/png'}).end(png(known(+path.slice(7),512),512))
  try{
-   let body=await readFile(new URL(name,root));if(name==='index.html')body=String(body).replace(/<head[^>]*>/,m=>m+'<script>('+listen+')('+app+','+!!DEVICE+')</script>')
+   let body=await readFile(new URL(name,root));if(name==='index.html')body=String(body).replace(/<head[^>]*>/,m=>m+listener)
    r.writeHead(200,{'content-type':types[extname(name)]||'application/octet-stream','cache-control':'no-store'}).end(body)
  }catch{r.writeHead(404).end()}
 }).listen(0,'127.0.0.1');await new Promise(done=>server.on('listening',done));const site='http://127.0.0.1:'+server.address().port
 
 // ---- Two ways to drive a browser. Both can open a page, run something in it, take a picture and leave.
+const fromChip=async(run,file)=>{const {W,H,data}=await run(drawn);await writeFile(file,png(Buffer.from(data,'base64'),W,H))}
 async function byDriver(){
  const port=20000+Math.floor(Math.random()*20000),driver=mac?spawn('safaridriver',['-p',port],{stdio:'inherit'})
   :spawn('dbus-run-session',['--','WebKitWebDriver','--port='+port],{stdio:'ignore',detached:true,env:{...process.env,WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS:'1',NO_AT_BRIDGE:'1'}})
- driver.on('error',e=>{console.error(e.message);process.exit(1)})
+ driver.on('error',e=>{console.error(e.message);process.exit(1)});process.on('exit',()=>{if(mac)driver.kill();else try{process.kill(-driver.pid)}catch{}})
  const call=async(method,path,body)=>{
    const answer=await fetch('http://127.0.0.1:'+port+path,{method,...body&&{body:JSON.stringify(body),headers:{'content-type':'application/json'}}}),{value}=await answer.json()
    if(value?.error)throw Error(path.split('/').slice(3).join('/')+': '+value.error+', '+value.message);return value
@@ -109,52 +124,61 @@ async function byDriver(){
  return {name:browserName+' '+browserVersion,pages:[['desk','/'],['app','/app/']],run,
   open:path=>call('POST',at+'/url',{url:site+path}),
   // A Mac without a screen shows nothing of the game, so there the frame comes from the chip.
-  async shot(file){if(mac){const {W,H,data}=await run(drawn);await writeFile(file,png(Buffer.from(data,'base64'),W,H))}else await writeFile(file,Buffer.from(await call('GET',at+'/screenshot'),'base64'))},
-  async close(){await call('DELETE',at).catch(()=>{});if(mac)driver.kill();else try{process.kill(-driver.pid)}catch{}}}
+  async shot(file){if(mac)await fromChip(run,file);else await writeFile(file,Buffer.from(await call('GET',at+'/screenshot'),'base64'))},
+  close:()=>call('DELETE',at).catch(()=>{})}
 }
 async function byPhone(){
- const simctl=(...args)=>execFileSync('xcrun',['simctl',...args],{stdio:['ignore','pipe','ignore'],timeout:400000,maxBuffer:1e8})
+ const simctl=(...args)=>execFileSync('xcrun',['simctl',...args],{stdio:['ignore','pipe','pipe'],timeout:400000,maxBuffer:1e8})
  const phone=Object.entries(JSON.parse(simctl('list','devices','available','-j')).devices).flatMap(([system,all])=>all.map(d=>({...d,system:system.split('.').at(-1)})))
   .filter(d=>d.name===DEVICE&&/iOS/.test(d.system)).sort((a,b)=>b.system.localeCompare(a.system,'en',{numeric:true}))[0]
  if(!phone)throw Error('There is no '+DEVICE+' here');simctl('bootstatus',phone.udid,'-b')
- return {name:phone.name+', '+phone.system.replace('iOS-','iOS ').replace('-','.'),pages:[['phone','/']],
-  open:async path=>void simctl('openurl',phone.udid,site+path),
-  run:(work,...args)=>new Promise((ok,no)=>{
-    const id=++number,late=setTimeout(()=>no(Error('The page has stopped answering')),120000);answers.set(id,({v,e})=>{clearTimeout(late);if(e)no(Error(e));else ok(v)})
-    orders.push(JSON.stringify({id,script:'('+work+')(...'+JSON.stringify(args)+')'}));hand()
-  }),
-  shot:async file=>void simctl('io',phone.udid,'screenshot',file),close:async()=>void simctl('shutdown',phone.udid)}
+ const run=(work,...args)=>new Promise((ok,no)=>{
+   const id=++number,late=setTimeout(()=>no(Error('The page has stopped answering')),120000);answers.set(id,({v,e})=>{clearTimeout(late);if(e)no(Error(e));else ok(v)})
+   orders.push(JSON.stringify({id,script:'('+work+')(...'+JSON.stringify(args)+')'}));hand()
+ })
+ return {run,name:phone.name+', '+phone.system.replace('iOS-','iOS ').replace('-','.'),pages:[['phone','/']],
+  // The page before goes on living in a tab of its own. It gets no more orders.
+  async open(path){page++;waiting?.writeHead(410).end();waiting=null;simctl('openurl',phone.udid,site+path)},
+  // A phone that folds has two screens, and simctl wants to know which. Of those inside, the lit one answers.
+  async shot(file){
+    try{simctl('io',phone.udid,'screenshot','--display=internal',file)}
+    catch(e){console.log('No picture of the screen: '+String(e.stderr).trim()+'\n'+String(simctl('io',phone.udid,'enumerate')).slice(0,4000));await fromChip(run,file)}
+  },
+  close:async()=>void simctl('shutdown',phone.udid)}
 }
 const browser=await(DEVICE?byPhone():byDriver()),{run}=browser
 // Not every driver can press a key, so the page is told that one was.
 const key=async code=>{await run(async code=>{const tell=type=>dispatchEvent(new KeyboardEvent(type,{code,bubbles:true,cancelable:true}));tell('keydown');await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,60)));tell('keyup')},code);await pause(700)}
 const until=async(what,test,seconds,...args)=>{for(const end=Date.now()+seconds*1000;Date.now()<end;await pause(300))if(await run(test,...args))return true;wrong.push(what);return false}
-const shot=async name=>{
+// A stop on the way: every pixel of the scene has to be a number, and whoever wants a picture gets one.
+const look=async name=>{
+ const flaws=await run(judged);if(flaws)wrong.push(name+': '+flaws+' pixels are no numbers')
  if(!SHOTS)return;const file=SHOTS+'/'+name+'.png';await mkdir(SHOTS,{recursive:true});await browser.shot(file)
  if(LOG&&mac){execFileSync('sips',['-Z','1000','-s','format','jpeg','-s','formatOptions','60',file,'--out',file+'.jpg'],{stdio:'ignore'});console.log(['@@'+name,...(await readFile(file+'.jpg')).toString('base64').match(/.{1,4000}/g),'@@'].join('\n'))}
 }
 
 // ---- The tour.
 try{
- if(WAYS){await browser.open('/credits.txt');console.log((await ways(run)).join('\n'));if(WAYS==='only')throw Error('Only the ways were asked for')}
+ if(WAYS){await browser.open('/bare');console.log((await ways(run)).join('\n'));if(WAYS==='only')throw Error('Only the ways were asked for')}
  const files=(await readdir(new URL('assets/',root))).filter(f=>f.endsWith('.jpg')).map(f=>'assets/'+f)
  for(const [name,path] of browser.pages){
    await browser.open(path);const t=Date.now()
    if(!await until(name+': the game does not start',async()=>document.getElementById('load')?.hidden===true,120))console.log(await run(async()=>document.body.innerText.slice(0,400)))
-   const took=((Date.now()-t)/1000).toFixed(1);await pause(3000);await shot(name+'-space')
+   const took=((Date.now()-t)/1000).toFixed(1);await pause(3000);await look(name+'-space')
    const {bad,kinds,longest,all,off}=await run(pictures,files,2),room=await run(async()=>innerWidth+'×'+innerHeight+' at '+devicePixelRatio)
    console.log(browser.name+', '+name+' '+room+': started in '+took+' s, '+files.length*2+' pictures unpacked as '+kinds+', '+bad.length+' of them wrong, '+off+' off at most. The page stood still for '+all+' ms, '+longest+' at most')
    if(bad.length)wrong.push(name+': '+bad.length+' pictures come out wrong. '+bad.slice(0,8).join(', '))
    if(name!==browser.pages.at(-1)[0])wrong.push(...(await run(async()=>said)).slice(0,6).map(line=>name+': '+line))
  }
- // Up from the chair, to the wheel, and down to another deck, as anyone would.
- await key('KeyB');await until('nobody gets up from the chair',async()=>document.body.dataset.now==='foot',20);await pause(4000);await shot('bridge')
+ // Under way as seen from outside, in to the bridge and up from the chair, to the wheel, and down to another deck.
+ for(let i=0;i<6;i++)await key('KeyR');await pause(3000);await look('under-way');await key('KeyV')
+ await key('KeyB');await until('nobody gets up from the chair',async()=>document.body.dataset.now==='foot',20);await pause(4000);await look('bridge')
  for(const n of DECKS.split(',')){
    await key('Tab');await key('Digit3');const act='[data-act=room-first-'+(n-1)+']',deck='Deck '+n.padStart(2,'0')
    if(!await until('the list of decks does not open',async act=>!!document.querySelector(act),20,act))break
    await run(async act=>document.querySelector(act).click(),act)
    if(!await until('nobody arrives on deck '+n,async deck=>document.getElementById('figure').textContent===deck&&document.body.dataset.now==='foot',120,deck))break
-   await pause(6000);await shot('deck-'+n)
+   await pause(6000);await look('deck-'+n)
  }
  const {said,coarse,shaders,place}=await run(async()=>({said,coarse,shaders,place:document.getElementById('place').textContent}))
  console.log('On the way to '+place+': '+shaders+' shaders with pictures, '+coarse.length+' of them read coarsely, '+said.length+' errors')

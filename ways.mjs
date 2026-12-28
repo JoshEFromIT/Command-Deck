@@ -1,5 +1,6 @@
-// Which way may a picture take to the graphics chip in this browser? Used by safari.mjs with WAYS=1.
-// Every way is walked with pictures whose pixels are known, and the result is read back from the chip.
+// Which way may a picture take to the graphics chip in this browser, and what does the chip make of sums
+// that have no answer? Used by safari.mjs with WAYS=1. Every way is walked with pictures whose pixels are
+// known, and the result is read back from the chip.
 import {deflateSync,crc32} from 'node:zlib'
 
 // Number `n` of the known pictures: a soft landscape with grain, or for n=0 four plain fields.
@@ -91,4 +92,17 @@ async function walk(known,bench,at){
    }}));return JSON.stringify(results)+', '+took.toFixed(0)+' ms on the page'})
  worker.terminate();return out
 }
-export const ways=run=>run(walk,known.toString(),bench.toString(),'/known/').catch(async e=>[...await run(async()=>window.walked),e.message])
+// Every chip has answers of its own for sums the shader language leaves open. The game may rely on none.
+async function sums(){
+ const gl=document.createElement('canvas').getContext('webgl2'),out=[];gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,1,1,0,gl.RGBA,gl.HALF_FLOAT,null);gl.bindFramebuffer(gl.FRAMEBUFFER,gl.createFramebuffer())
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,gl.getParameter(gl.TEXTURE_BINDING_2D),0);gl.viewport(0,0,1,1)
+ for(const sum of ['pow(-half,1.75)','pow(-half,2.)','pow(-half,two)','pow(none,two)','sqrt(-half)','log2(none)','none/none','two/none','normalize(vec3(none)).x','acos(two)','sqrt(-half)>=0.?1.:0.','isnan(sqrt(-half))?1.:0.','max(sqrt(-half),0.)','smoothstep(1.,0.,half)']){
+   const program=gl.createProgram();for(const [kind,text] of [[gl.VERTEX_SHADER,'void main(){gl_PointSize=1.;gl_Position=vec4(0.,0.,0.,1.);}'],[gl.FRAGMENT_SHADER,'precision highp float;uniform float half_,two,none;out vec4 o;void main(){o=vec4('+sum.replaceAll('half','half_')+',0.,0.,1.);}']]){const shader=gl.createShader(kind);gl.shaderSource(shader,'#version 300 es\n'+text);gl.compileShader(shader);gl.attachShader(program,shader)}
+   gl.linkProgram(program);gl.useProgram(program);for(const [name,value] of [['half_',.5],['two',2],['none',0]])gl.uniform1f(gl.getUniformLocation(program,name),value)
+   const got=new Float32Array(4);gl.drawArrays(gl.POINTS,0,1);gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,got);out.push(sum.padEnd(44)+(got[3]===1?+got[0].toFixed(4):'cannot be asked'))
+ }
+ return out
+}
+export const ways=async run=>[...await run(sums).catch(e=>[e.message]),...await walked(run)]
+const walked=run=>run(walk,known.toString(),bench.toString(),'/known/').catch(async e=>[...await run(async()=>window.walked),e.message])
