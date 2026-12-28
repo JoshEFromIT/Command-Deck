@@ -9,7 +9,8 @@
 // every stop on the way, and LOG=1 also prints them, for whoever can read nothing but the log.
 // WAYS=1 measures which ways to the graphics chip leave a picture as it is, and WAYS=only does no more.
 import {createServer} from 'node:http'
-import {readFile,readdir,writeFile,mkdir} from 'node:fs/promises'
+import {readFile,readdir,writeFile,mkdir,stat} from 'node:fs/promises'
+import {homedir} from 'node:os'
 import {spawn,execFileSync} from 'node:child_process'
 import {resolve,extname} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -17,7 +18,7 @@ import {ways,png,known} from './ways.mjs'
 
 const {DIST='dist',DECKS='2,8',DEVICE,SHOTS,LOG,WAYS}=process.env,root=pathToFileURL(resolve(import.meta.dirname,DIST)+'/'),mac=process.platform==='darwin'
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.txt':'text/plain','.mp3':'audio/mpeg','.glb':'model/gltf-binary','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}
-const pause=ms=>new Promise(done=>setTimeout(done,ms)),wrong=[]
+const pause=ms=>new Promise(done=>setTimeout(done,ms)),wrong=[],born=Date.now()
 for(const end of ['SIGINT','SIGTERM'])process.on(end,()=>process.exit(1))
 
 // ---- What runs in the page.
@@ -97,9 +98,9 @@ const paced=async()=>{const b=[...beats],most=list=>Math.round(Math.max(0,...lis
 
 // ---- The server. It also passes on orders and answers.
 // An order stays on the list until it is answered. Whoever asks for the next one before that has been loaded anew.
-const orders=new Map();let waiting=null,number=0,page=0
+const orders=new Map();let waiting=null,number=0,page=0,loads=0
 const hand=()=>{const [order]=orders.values();if(waiting&&order){waiting.writeHead(200,{'content-type':'application/json'}).end(order.text);waiting=null}}
-const server=createServer(async(q,r)=>{
+async function serve(q,r){
  const {pathname,search}=new URL(q.url,'http://x'),path=decodeURIComponent(pathname),app=path.startsWith('/app/'),name=path.replace(/^\/(app\/)?/,'')||'index.html'
  if(path==='/orders'){if(+search.slice(1)<page)return r.writeHead(410).end();waiting?.writeHead(204).end();waiting=r;r.on('close',()=>{if(waiting===r)waiting=null});return hand()}
  if(path==='/answers'){let text='';for await(const part of q)text+=part;const {id,...told}=JSON.parse(text);orders.get(id)?.tell(told);orders.delete(id);return r.end()}
@@ -107,10 +108,12 @@ const server=createServer(async(q,r)=>{
  if(path==='/bare')return r.writeHead(200,{'content-type':'text/html'}).end('<!doctype html><title>Bare</title>'+listener)
  if(path.startsWith('/known/'))return r.writeHead(200,{'content-type':'image/png'}).end(png(known(+path.slice(7),512),512))
  try{
-   let body=await readFile(new URL(name,root));if(name==='index.html')body=String(body).replace(/<head[^>]*>/,m=>m+listener)
+   let body=await readFile(new URL(name,root));if(name==='index.html'){loads++;body=String(body).replace(/<head[^>]*>/,m=>m+listener)}
    r.writeHead(200,{'content-type':types[extname(name)]||'application/octet-stream','cache-control':'no-store'}).end(body)
  }catch{r.writeHead(404).end()}
-}).listen(0,'127.0.0.1');await new Promise(done=>server.on('listening',done));const site='http://127.0.0.1:'+server.address().port
+}
+// A page may break off in the middle of a word. That is no reason to stop listening.
+const server=createServer((q,r)=>void serve(q,r).catch(()=>r.destroy())).listen(0,'127.0.0.1');await new Promise(done=>server.on('listening',done));const site='http://127.0.0.1:'+server.address().port
 
 // ---- Two ways to drive a browser. Both can open a page, run something in it, take a picture and leave.
 const fromChip=async(run,file)=>{const {W,H,data}=await run(drawn);await writeFile(file,png(Buffer.from(data,'base64'),W,H))}
@@ -172,16 +175,28 @@ const look=async name=>{
  if(LOG&&mac){execFileSync('sips',['-Z','1000','-s','format','jpeg','-s','formatOptions','60',file,'--out',file+'.jpg'],{stdio:'ignore'});console.log(['@@'+name,...(await readFile(file+'.jpg')).toString('base64').match(/.{1,4000}/g),'@@'].join('\n'))}
 }
 
+// ---- What only a Mac can tell: how much memory the engine holds, and which of its parts have crashed and where.
+const held=()=>mac?', '+execFileSync('ps',['-axo','rss=,comm=']).toString().split('\n').flatMap(line=>{const [,kb,part]=line.match(/(\d+) .*WebKit\.(WebContent|GPU)/)||[];return kb>1e5?[part+' '+Math.round(kb/1024)+' MB']:[]}).join(' and '):''
+async function crashes(){
+ const place=homedir()+'/Library/Logs/DiagnosticReports/',told=[]
+ for(const f of mac?(await readdir(place).catch(()=>[])).filter(f=>f.endsWith('.ips')):[])try{
+   if((await stat(place+f)).mtimeMs<born)continue
+   const text=await readFile(place+f,'utf8'),{procName,exception,termination,faultingThread=0,threads=[]}=JSON.parse(text.slice(text.indexOf('\n')))
+   told.push([procName,exception?.type,exception?.signal,exception?.subtype,termination?.indicator,'in',threads[faultingThread]?.frames.slice(0,14).map(k=>k.symbol||'?').join(' < ')].filter(Boolean).join(' ').slice(0,900))
+ }catch(e){told.push(f+' '+e.message)}
+ return told
+}
+
 // ---- The tour. What it returns is the last word when nothing is wrong.
 async function tour(){
  if(WAYS){await browser.open('/bare');console.log((await ways(run)).join('\n'));if(WAYS==='only')return 'Only the ways were asked for'}
  const files=(await readdir(new URL('assets/',root))).filter(f=>f.endsWith('.jpg')).map(f=>'assets/'+f)
  for(const [name,path] of browser.pages){
-   await browser.open(path);const t=Date.now()
+   loads=0;await browser.open(path);const t=Date.now()
    if(!await until(name+': the game does not start',async()=>document.getElementById('load')?.hidden===true,120))console.log(await run(async()=>document.body.innerText.slice(0,400)))
    const took=((Date.now()-t)/1000).toFixed(1);await pause(3000);await look(name+'-space')
    const {bad,kinds,longest,all,off}=await run(pictures,files,2),room=await run(async()=>innerWidth+'×'+innerHeight+' at '+devicePixelRatio+', on a screen of '+screen.width+'×'+screen.height)
-   console.log(browser.name+', '+name+' '+room+': started in '+took+' s, '+files.length*2+' pictures unpacked as '+kinds+', '+bad.length+' of them wrong, '+off+' off at most. The page stood still for '+all+' ms, '+longest+' at most')
+   console.log(browser.name+', '+name+' '+room+': started in '+took+' s, '+files.length*2+' pictures unpacked as '+kinds+', '+bad.length+' of them wrong, '+off+' off at most. The page stood still for '+all+' ms, '+longest+' at most'+held()+(loads>1?'. It was loaded '+loads+' times':''))
    if(bad.length)wrong.push(name+': '+bad.length+' pictures come out wrong. '+bad.slice(0,8).join(', '))
    if(name!==browser.pages.at(-1)[0])wrong.push(...(await run(async()=>said)).slice(0,6).map(line=>name+': '+line))
  }
@@ -194,14 +209,15 @@ async function tour(){
    await run(async act=>{beats.length=0;document.querySelector(act).click()},act);const left=Date.now()
    if(!await until('nobody arrives on deck '+n,async deck=>document.getElementById('figure').textContent===deck&&document.body.dataset.now==='foot',120,deck))break
    const s=(Date.now()-left)/1000,{many,gap,work,all}=await run(paced)
-   console.log('Deck '+n+' after '+s.toFixed(1)+' s and '+many+' pictures. The longest wait for one was '+gap+' ms, of which the page worked '+work+' ms at most, and '+all+' ms in total');await pause(6000);await look('deck-'+n)
+   console.log('Deck '+n+' after '+s.toFixed(1)+' s and '+many+' pictures. The longest wait for one was '+gap+' ms, of which the page worked '+work+' ms at most, and '+all+' ms in total'+held());await pause(6000);await look('deck-'+n)
  }
  const {said,coarse,shaders,place}=await run(async()=>({said,coarse,shaders,place:document.getElementById('place').textContent}))
  console.log('On the way to '+place+': '+shaders+' shaders with pictures, '+coarse.length+' of them read coarsely, '+said.length+' errors')
  if(coarse.length)wrong.push(coarse.length+' shaders read their pictures at the lowest precision: '+[...new Set(coarse)].slice(0,8).join(', '));wrong.push(...said.slice(0,6))
  return 'The game is whole in Safari\'s engine'
 }
-const word=await tour().catch(e=>void wrong.push(e.stack));await browser.close();server.close()
+const word=await tour().catch(e=>void wrong.push(e.stack));for(const c of await crashes())console.log('Crashed: '+c)
+await browser.close();server.close()
 console.log(wrong.length?'In Safari\'s engine:\n- '+wrong.join('\n- '):word)
 // On a Mac a pipe takes what it is given later, so the process waits for that before it ends.
 process.stdout.write('',()=>process.exit(wrong.length?1:0))
