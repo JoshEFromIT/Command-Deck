@@ -114,7 +114,7 @@ try{
    await call('POST',at+'/url',{url:'http://127.0.0.1:'+server.address().port+path});const t=Date.now()
    if(!await until(name+': the game does not start',async()=>document.getElementById('load')?.hidden===true,90))console.log(await run(async()=>document.body.innerText.slice(0,400)))
    const took=((Date.now()-t)/1000).toFixed(1);await pause(3000);await shot(name+'-space')
-   for(const line of new Set(await run(async()=>said)))wrong.push(name+': '+line)
+   for(const line of new Set(await run(async()=>said)))wrong.push(name+', at the start: '+line)
    const {bad,kinds,longest,all,off}=await run(pictures,files,2)
    console.log(browserName,browserVersion,name+': started in '+took+' s, '+files.length*2+' pictures unpacked as '+kinds+', '+bad.length+' of them wrong, '+off+' off at most. The page stood still for '+all+' ms, '+longest+' at most')
    if(bad.length)wrong.push(name+': '+bad.length+' pictures come out wrong. '+bad.slice(0,8).join(', '))

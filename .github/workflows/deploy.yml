@@ -77,7 +77,7 @@ jobs:
   # The closest to a phone that a pipeline can get. It takes minutes to start, so only when asked for.
   iphone:
     if: inputs.device
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
@@ -88,7 +88,19 @@ jobs:
       - name: Play on a simulated iPhone
         env:
           DEVICE: ${{ inputs.device }}
-        run: SHOTS=shots LOG=1 node safari.mjs
+          SHOTS: shots
+          LOG: 1
+        run: node safari.mjs
+      - name: Look at an older build
+        if: always() && inputs.against
+        env:
+          DEVICE: ${{ inputs.device }}
+          AGAINST: ${{ inputs.against }}
+          SHOTS: shots/older
+          LOG: 1
+        run: |
+          git fetch --depth 1 origin "$AGAINST" && mkdir "$RUNNER_TEMP/older" && git archive FETCH_HEAD dist | tar -x -C "$RUNNER_TEMP/older"
+          DIST="$RUNNER_TEMP/older/dist" node safari.mjs || echo 'That is the older build'
 
   deploy:
     needs: [test, safari]

@@ -22,11 +22,15 @@ function mean(data){
  for(let i=0;i<data.length;i+=step,n++)for(let k=0;k<3;k++)sum[k]+=light[data[i+k]]*data[i+3]/255
  return sum.map(v=>v/n)
 }
-// Some browsers blur or blank what a page reads back, so that nobody is recognised by it. Better seen than believed.
+// Some browsers disturb what a page reads from a canvas, so that nobody is recognised by it. Better seen than believed: 64
+// colours go in, as a bitmap file made by hand, and have to come out upside down. Safari would leave plain fields alone.
 const tried=(async()=>{
- for(const [colour,y] of [['#c86432',0],['#3264c8',4]]){pen.fillStyle=colour;pen.fillRect(0,y,8,4)}
- const b=await createImageBitmap(await desk.convertToBlob(),plain),got=pixels(b,8,8,true),is=(i,...colour)=>colour.every((v,k)=>Math.abs(got[i*4+k]-v)<9)
- b.close();postMessage({able:is(9,50,100,200)&&is(49,200,100,50)})
+ const file=new DataView(new ArrayBuffer(246)),colour=(i,k)=>i*37+k*85+i*i*k&255;file.setUint16(0,0x424d)
+ for(const [at,v] of [[2,246],[10,54],[14,40],[18,8],[22,8],[26,24<<16|1],[34,192]])file.setUint32(at,v,true)
+ for(let i=0;i<192;i++)file.setUint8(54+i,colour(i/3|0,i%3))       // the bottom row first, and blue before green and red
+ const b=await createImageBitmap(new Blob([file],{type:'image/bmp'}),plain),got=pixels(b,8,8,true);b.close()
+ let off=0;for(let i=0;i<64;i++)for(let k=0;k<3;k++)off=Math.max(off,Math.abs(got[i*4+2-k]-colour(i,k)))
+ postMessage({able:off<6})
 })().catch(()=>postMessage({able:false}))
 
 let busy=0
