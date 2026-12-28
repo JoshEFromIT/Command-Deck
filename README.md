@@ -149,7 +149,7 @@ npm install --no-save playwright && npx playwright install chromium
 node smoke.mjs
 ```
 
-The fourth plays in Safari's engine, which forgives less than Chromium and is the one inside every iPhone. It compares each picture with its file, checks the precision of every shader, and gets under way and walks from the bridge to deck 2. At each stop it also counts the pixels whose colour is no number, or one beyond all bounds:
+The fourth plays in Safari's engine, which forgives less than Chromium and is the one inside every iPhone. It compares each picture with its file, checks the precision of every shader, and gets under way and rides from the bridge to deck 2, which is built by hand, and to deck 8, which is generated. At each stop it also counts the pixels whose colour is no number, or one beyond all bounds:
 
 ```sh
 sudo safaridriver --enable && node safari.mjs                                  # on a Mac, in Safari itself

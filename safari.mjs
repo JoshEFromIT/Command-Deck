@@ -15,7 +15,7 @@ import {resolve,extname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {ways,png,known} from './ways.mjs'
 
-const {DIST='dist',DECKS='2',DEVICE,SHOTS,LOG,WAYS}=process.env,root=pathToFileURL(resolve(import.meta.dirname,DIST)+'/'),mac=process.platform==='darwin'
+const {DIST='dist',DECKS='2,8',DEVICE,SHOTS,LOG,WAYS}=process.env,root=pathToFileURL(resolve(import.meta.dirname,DIST)+'/'),mac=process.platform==='darwin'
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.txt':'text/plain','.mp3':'audio/mpeg','.glb':'model/gltf-binary','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}
 const pause=ms=>new Promise(done=>setTimeout(done,ms)),wrong=[]
 for(const end of ['SIGINT','SIGTERM'])process.on(end,()=>process.exit(1))
@@ -41,7 +41,8 @@ function listen(app,asks){
    this.bindFramebuffer(this.READ_FRAMEBUFFER,this.getParameter(this.DRAW_FRAMEBUFFER_BINDING));this.readPixels(0,0,w,h,this.RGBA,this.FLOAT,all);this.bindFramebuffer(this.READ_FRAMEBUFFER,from)
    let n=0;for(let i=0;i<all.length;i+=4)if(!(Math.abs(all[i])+Math.abs(all[i+1])+Math.abs(all[i+2])<16e3))n++;tell(n)
  }
- const frame=requestAnimationFrame;window.requestAnimationFrame=f=>frame(t=>{f(t);window.wanted?.()})
+ // Of each picture it keeps when it was begun and how long the page worked on it.
+ const beats=window.beats=[],frame=requestAnimationFrame;window.requestAnimationFrame=f=>frame(t=>{const at=performance.now();f(t);beats.push([at,performance.now()-at]);window.wanted?.()})
  if(app){
    Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'})
    const ask=matchMedia.bind(window);window.matchMedia=q=>/pointer:\s*coarse/.test(q)?{matches:true,media:q,addEventListener(){},removeEventListener(){}}:ask(q)
@@ -91,6 +92,8 @@ function drawn(){return new Promise(ok=>window.wanted=()=>{
 })}
 
 const judged=()=>new Promise(ok=>window.judge=ok)
+// How the pictures came since the list was last emptied. When the page hardly worked on a late one, the chip was busy.
+const paced=async()=>{const b=[...beats],most=list=>Math.round(Math.max(0,...list));return {many:b.length,gap:most(b.slice(1).map(([at],i)=>at-b[i][0])),work:most(b.map(k=>k[1])),all:Math.round(b.reduce((n,k)=>n+k[1],0))}}
 
 // ---- The server. It also passes on orders and answers.
 // An order stays on the list until it is answered. Whoever asks for the next one before that has been loaded anew.
@@ -188,9 +191,10 @@ async function tour(){
  for(const n of DECKS.split(',')){
    await key('Tab');await key('Digit3');const act='[data-act=room-first-'+(n-1)+']',deck='Deck '+n.padStart(2,'0')
    if(!await until('the list of decks does not open',async act=>!!document.querySelector(act),20,act))break
-   await run(async act=>document.querySelector(act).click(),act);const left=Date.now()
+   await run(async act=>{beats.length=0;document.querySelector(act).click()},act);const left=Date.now()
    if(!await until('nobody arrives on deck '+n,async deck=>document.getElementById('figure').textContent===deck&&document.body.dataset.now==='foot',120,deck))break
-   console.log('Deck '+n+' after '+((Date.now()-left)/1000).toFixed(1)+' s');await pause(6000);await look('deck-'+n)
+   const s=(Date.now()-left)/1000,{many,gap,work,all}=await run(paced)
+   console.log('Deck '+n+' after '+s.toFixed(1)+' s and '+many+' pictures. The longest wait for one was '+gap+' ms, of which the page worked '+work+' ms at most, and '+all+' ms in total');await pause(6000);await look('deck-'+n)
  }
  const {said,coarse,shaders,place}=await run(async()=>({said,coarse,shaders,place:document.getElementById('place').textContent}))
  console.log('On the way to '+place+': '+shaders+' shaders with pictures, '+coarse.length+' of them read coarsely, '+said.length+' errors')
