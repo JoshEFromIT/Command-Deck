@@ -188,9 +188,9 @@ async function tour(){
  for(const n of DECKS.split(',')){
    await key('Tab');await key('Digit3');const act='[data-act=room-first-'+(n-1)+']',deck='Deck '+n.padStart(2,'0')
    if(!await until('the list of decks does not open',async act=>!!document.querySelector(act),20,act))break
-   await run(async act=>document.querySelector(act).click(),act)
+   await run(async act=>document.querySelector(act).click(),act);const left=Date.now()
    if(!await until('nobody arrives on deck '+n,async deck=>document.getElementById('figure').textContent===deck&&document.body.dataset.now==='foot',120,deck))break
-   await pause(6000);await look('deck-'+n)
+   console.log('Deck '+n+' after '+((Date.now()-left)/1000).toFixed(1)+' s');await pause(6000);await look('deck-'+n)
  }
  const {said,coarse,shaders,place}=await run(async()=>({said,coarse,shaders,place:document.getElementById('place').textContent}))
  console.log('On the way to '+place+': '+shaders+' shaders with pictures, '+coarse.length+' of them read coarsely, '+said.length+' errors')
