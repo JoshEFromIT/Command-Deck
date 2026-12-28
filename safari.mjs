@@ -11,7 +11,7 @@
 import {createServer} from 'node:http'
 import {readFile,readdir,writeFile,mkdir,stat} from 'node:fs/promises'
 import {homedir} from 'node:os'
-import {spawn,execFileSync} from 'node:child_process'
+import {spawn,execFile,execFileSync} from 'node:child_process'
 import {resolve,extname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {ways,png,known} from './ways.mjs'
@@ -48,6 +48,8 @@ function listen(app,asks){
    Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'})
    const ask=matchMedia.bind(window);window.matchMedia=q=>/pointer:\s*coarse/.test(q)?{matches:true,media:q,addEventListener(){},removeEventListener(){}}:ask(q)
  }
+ // It says when it begins and ends, and when the browser takes its graphics chip away. The game then starts again.
+ if(asks){const tell=what=>void fetch('/diary',{method:'POST',body:what,keepalive:true}).catch(()=>{});tell('begins as '+performance.getEntriesByType('navigation')[0]?.type);addEventListener('pagehide',()=>tell('ends'));addEventListener('webglcontextlost',()=>tell('loses its chip'),true)}
  // A phone without a driver asks for its orders by itself, until a newer page has taken over.
  if(asks)(async()=>{for(;;)try{
    const r=await fetch('/orders?'+asks,{cache:'no-store'});if(r.status===410)return;if(r.status!==200)continue
@@ -98,17 +100,21 @@ const paced=async()=>{const b=[...beats],most=list=>Math.round(Math.max(0,...lis
 
 // ---- The server. It also passes on orders and answers.
 // An order stays on the list until it is answered. Whoever asks for the next one before that has been loaded anew.
-const orders=new Map();let waiting=null,number=0,page=0,loads=0
+const orders=new Map();let waiting=null,number=0,page=0
+// What became of the page since it was opened. When it had to be loaded again, this tells who wanted that.
+let diary=[],since=0;const begin=()=>{diary=[];since=Date.now()},note=what=>diary.push(((Date.now()-since)/1000).toFixed(1)+' s '+what),loads=()=>diary.filter(line=>/asked for/.test(line)).length
 const hand=()=>{const [order]=orders.values();if(waiting&&order){waiting.writeHead(200,{'content-type':'application/json'}).end(order.text);waiting=null}}
 async function serve(q,r){
  const {pathname,search}=new URL(q.url,'http://x'),path=decodeURIComponent(pathname),app=path.startsWith('/app/'),name=path.replace(/^\/(app\/)?/,'')||'index.html'
  if(path==='/orders'){if(+search.slice(1)<page)return r.writeHead(410).end();waiting?.writeHead(204).end();waiting=r;r.on('close',()=>{if(waiting===r)waiting=null});return hand()}
  if(path==='/answers'){let text='';for await(const part of q)text+=part;const {id,...told}=JSON.parse(text);orders.get(id)?.tell(told);orders.delete(id);return r.end()}
  const listener='<script>('+listen+')('+app+','+page+')</script>'
- if(path==='/bare'&&++loads)return r.writeHead(200,{'content-type':'text/html'}).end('<!doctype html><title>Bare</title>'+listener)
+ if(path==='/diary'){let text='';for await(const part of q)text+=part;note(text);return r.end()}
+ if(path==='/bare'||name==='index.html')note('asked for')
+ if(path==='/bare')return r.writeHead(200,{'content-type':'text/html'}).end('<!doctype html><title>Bare</title>'+listener)
  if(path.startsWith('/known/'))return r.writeHead(200,{'content-type':'image/png'}).end(png(known(+path.slice(7),512),512))
  try{
-   let body=await readFile(new URL(name,root));if(name==='index.html'){loads++;body=String(body).replace(/<head[^>]*>/,m=>m+listener)}
+   let body=await readFile(new URL(name,root));if(name==='index.html')body=String(body).replace(/<head[^>]*>/,m=>m+listener)
    r.writeHead(200,{'content-type':types[extname(name)]||'application/octet-stream','cache-control':'no-store'}).end(body)
  }catch{r.writeHead(404).end()}
 }
@@ -147,9 +153,10 @@ async function byPhone(){
  })
  return {run,name:phone.name+', '+phone.system.replace('iOS-','iOS ').replace('-','.'),pages:[['phone','/']],
   // The page before goes on living in a tab of its own. It gets no more orders. A phone on its first day takes
-  // minutes over its first page, so the clock starts when that page asks for something to do.
+  // minutes over its first page, so the clock starts when that page asks for something to do. The server has to be
+  // able to answer all the while, so nobody waits for simctl here.
   async open(path){
-    page++;waiting?.writeHead(410).end();waiting=null;simctl('openurl',phone.udid,site+path)
+    page++;waiting?.writeHead(410).end();waiting=null;begin();await new Promise((ok,no)=>execFile('xcrun',['simctl','openurl',phone.udid,site+path],{timeout:400000},e=>e?no(e):ok()))
     for(const end=Date.now()+400000;!waiting;await pause(300))if(Date.now()>end)throw Error('Safari does not open the page')
   },
   // A phone that folds has two screens, and simctl wants to know which. It is the one as wide as the page believes.
@@ -160,13 +167,6 @@ async function byPhone(){
       lit=screens.find(s=>Math.min(s[3],s[4])===wide)||screens[0]
     try{simctl('io',phone.udid,'screenshot',...lit?['--display='+lit[1]]:[],file)}
     catch(e){console.log('No picture of the screen: '+String(e.stderr).trim());await fromChip(run,file)}
-  },
-  // Why a page had to be loaded again, in the words of the engine and of the system, which may have wanted its memory back.
-  why(){
-    const ask='subsystem BEGINSWITH "com.apple.WebKit" AND ('+['erminat','nresponsive','rocessDid','emory limit','eload','jetsam'].map(w=>'eventMessage CONTAINS "'+w+'"').join(' OR ')+')',
-      show=['show','--last','15m','--style','compact','--predicate'],said=f=>{try{return f()}catch(e){return e.stderr||e.message}}
-    return ['The engine:',said(()=>simctl('spawn',phone.udid,'log',...show,ask)),'The system:',said(()=>execFileSync('log',[...show,'process == "kernel" AND eventMessage CONTAINS "memorystatus"'],{timeout:200000,maxBuffer:1e8}))]
-     .flatMap(t=>String(t).split('\n').slice(0,45)).map(line=>line.slice(0,330)).join('\n')
   },
   close:async()=>void simctl('shutdown',phone.udid)}
 }
@@ -198,14 +198,14 @@ async function crashes(){
 async function tour(){
  if(WAYS){await browser.open('/bare');console.log((await ways(run)).join('\n'));if(WAYS==='only')return 'Only the ways were asked for'}
  // A phone that has just been switched on is busy with itself. An empty page tells whether it keeps what it opens.
- if(DEVICE){loads=0;await browser.open('/bare');await pause(20000);console.log('An empty page was loaded '+loads+(loads>1?' times':' time')+' in its first 20 seconds')}
+ if(DEVICE){await browser.open('/bare');await pause(20000);console.log('An empty page: '+diary.join(', '))}
  const files=(await readdir(new URL('assets/',root))).filter(f=>f.endsWith('.jpg')).map(f=>'assets/'+f)
  for(const [name,path] of browser.pages){
-   loads=0;await browser.open(path);const t=Date.now()
+   begin();await browser.open(path);const t=Date.now()
    if(!await until(name+': the game does not start',async()=>document.getElementById('load')?.hidden===true,120))console.log(await run(async()=>document.body.innerText.slice(0,400)))
    const took=((Date.now()-t)/1000).toFixed(1);await pause(3000);await look(name+'-space')
    const {bad,kinds,longest,all,off}=await run(pictures,files,2),room=await run(async()=>innerWidth+'×'+innerHeight+' at '+devicePixelRatio+', on a screen of '+screen.width+'×'+screen.height)
-   console.log(browser.name+', '+name+' '+room+': started in '+took+' s, '+files.length*2+' pictures unpacked as '+kinds+', '+bad.length+' of them wrong, '+off+' off at most. The page stood still for '+all+' ms, '+longest+' at most'+held()+(loads>1?'. It was loaded '+loads+' times. '+(browser.why?.()||''):''))
+   console.log(browser.name+', '+name+' '+room+': started in '+took+' s, '+files.length*2+' pictures unpacked as '+kinds+', '+bad.length+' of them wrong, '+off+' off at most. The page stood still for '+all+' ms, '+longest+' at most'+held())
    if(bad.length)wrong.push(name+': '+bad.length+' pictures come out wrong. '+bad.slice(0,8).join(', '))
    if(name!==browser.pages.at(-1)[0])wrong.push(...(await run(async()=>said)).slice(0,6).map(line=>name+': '+line))
  }
@@ -226,6 +226,7 @@ async function tour(){
  return 'The game is whole in Safari\'s engine'
 }
 const word=await tour().catch(e=>void wrong.push(e.stack));for(const c of await crashes())console.log('Crashed: '+c)
+if(loads()>1)console.log('The page was loaded '+loads()+' times: '+diary.join(', '))
 await browser.close();server.close()
 console.log(wrong.length?'In Safari\'s engine:\n- '+wrong.join('\n- '):word)
 // On a Mac a pipe takes what it is given later, so the process waits for that before it ends.
