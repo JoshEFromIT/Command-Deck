@@ -13,10 +13,10 @@ export function known(n,size){
  }
  return out
 }
-export function png(n,size){
- const raw=known(n,size),rows=Buffer.alloc((size*4+1)*size);for(let y=0;y<size;y++)rows.set(raw.subarray(y*size*4,(y+1)*size*4),y*(size*4+1)+1)
+export function png(raw,w,h=w){
+ const rows=Buffer.alloc((w*4+1)*h);for(let y=0;y<h;y++)rows.set(raw.subarray(y*w*4,(y+1)*w*4),y*(w*4+1)+1)
  const part=(name,data)=>{const b=Buffer.alloc(data.length+12);b.writeUInt32BE(data.length);b.write(name,4);b.set(data,8);b.writeUInt32BE(crc32(b.subarray(4,data.length+8)),data.length+8);return b}
- const head=Buffer.alloc(13);head.writeUInt32BE(size);head.writeUInt32BE(size,4);head.set([8,6,0,0,0],8)
+ const head=Buffer.alloc(13);head.writeUInt32BE(w);head.writeUInt32BE(h,4);head.set([8,6,0,0,0],8)
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),part('IHDR',head),part('IDAT',deflateSync(rows,{level:1})),part('IEND',Buffer.alloc(0))])
 }
 // Runs in a worker of the page.

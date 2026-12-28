@@ -5,11 +5,12 @@ import {supply,unpack,edition,handheld,soon} from './supply.js'
 import {release} from './pictures.js'
 const T=window.THREE,loader=new GLTFLoader(),shelf=new Map()
 const cutout=(json,i)=>json.materials.some(m=>/MASK|BLEND/.test(m.alphaMode)&&m.pbrMetallicRoughness?.baseColorTexture?.index===i)
-// Comes before the loader's own ways to get at a picture. Those stay in charge of the cut-outs.
+// Comes before the loader's own ways to get at a picture. It would take a bitmap wherever the browser does not call
+// itself Safari, and inside an app on an iPhone it does not, although it is the same engine with the same trouble.
 loader.pluginCallbacks.unshift(parser=>({name:'UNPACKED',loadTexture(i){
  const {json,sourceCache}=parser,t=json.textures[i],n=t.extensions?.EXT_texture_webp?.source??t.source,{bufferView,mimeType:type}=json.images[n]
- if(bufferView===undefined||cutout(json,i))return null
- sourceCache[n]??=parser.getDependency('bufferView',bufferView).then(bytes=>unpack({blob:new Blob([bytes],{type}),most:handheld?512:0}))
+ if(bufferView===undefined)return null
+ sourceCache[n]??=parser.getDependency('bufferView',bufferView).then(bytes=>unpack({blob:new Blob([bytes],{type}),most:handheld?512:0,cut:cutout(json,i)}))
   .then(({image,mean})=>{const map=new T.Texture(image);map.source.mean=mean;return map})
  return parser.loadTextureImage(i,n)
 }}))

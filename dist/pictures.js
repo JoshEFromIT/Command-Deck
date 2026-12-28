@@ -12,7 +12,7 @@ const dot=(mean,clear)=>{const c=document.createElement('canvas');c.width=c.heig
 const bare=image=>!!image?.data
 export const lay=(pen,image)=>bare(image)?pen.putImageData(image,0,0):pen.drawImage(image,0,0)
 // Unpacked, a picture takes twenty times the room of its file. Once the chip has its own copy it is given up, and the dot is
-// left. Without a mean colour to leave behind (cut-outs, which the model loader unpacks itself) it stays.
+// left. Without a mean colour to leave behind (cut-outs, which the browser unpacks in its own way) it stays.
 export const release=source=>{if(bare(source.data)&&source.mean)source.data=dot(source.mean)}
 
 // A file on its way from the stores, or not even ordered yet, and the textures that wait for it.

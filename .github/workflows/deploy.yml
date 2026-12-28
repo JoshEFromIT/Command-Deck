@@ -11,6 +11,9 @@ on:
       against:
         description: Also look at the build of this commit in Safari, for comparison
         default: ''
+      device:
+        description: Also play on this simulated iPhone, for example iPhone Duo
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -70,6 +73,22 @@ jobs:
           name: safari
           path: shots
           if-no-files-found: ignore
+
+  # The closest to a phone that a pipeline can get. It takes minutes to start, so only when asked for.
+  iphone:
+    if: inputs.device
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: sudo safaridriver --enable && xcrun simctl list devices available | grep -i 'iphone\|--'
+      - name: Play on a simulated iPhone
+        env:
+          DEVICE: ${{ inputs.device }}
+        run: SHOTS=shots LOG=1 node safari.mjs
 
   deploy:
     needs: [test, safari]
